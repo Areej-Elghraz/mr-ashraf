@@ -12,6 +12,8 @@ use App\Http\Resources\CategoryResource;
 use App\Models\Category;
 use App\Models\Product;
 use App\Services\CategoryService;
+use App\Support\LimitPolicy;
+use App\Support\QueryContext;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 
@@ -28,21 +30,41 @@ class CategoryController extends Controller
 
     public function index(CategoryIndexRequest $request): JsonResponse
     {
-        $query = Category::query()->applyIndexFilters($request, false);
-        $totalCount = (clone $query)->distinct()->count('categories.id');
-        $query->applyIndexSort(false);
+        return $this->categoryCollection($request, 'تم جلب التصنيفات بنجاح.');
+    }
 
-        $categories = $query->paginateOrLimit($request, 16);
+    /**
+     * Direct (non-soft-deleted, hidden included) Children of an active Parent:
+     * the Admin Category Index constrained to that Parent.
+     */
+    public function children(CategoryIndexRequest $request, Category $category): JsonResponse
+    {
+        // A Child has no Children: not found (never reinterpreted as its siblings).
+        abort_unless($category->parent_id === null, 404);
+
+        $request->query->remove('parent_only');
+        $request->query->set('parent_id', $category->id);
+
+        return $this->categoryCollection($request, 'تم جلب التصنيفات الفرعية بنجاح.');
+    }
+
+    /**
+     * Canonical Admin active Category collection (filters, counts, sort, pagination).
+     */
+    private function categoryCollection(CategoryIndexRequest $request, string $message): JsonResponse
+    {
+        $query = Category::query()->applyIndexFilters($request, 'admin');
+        $totalCount = (clone $query)->distinct()->count('categories.id');
+        $query->applyIndexSort('admin');
+
+        $categories = $query->paginateOrLimit($request);
 
         $data = $this->formatCollectionResponse(
             CategoryResource::collection($categories),
             ['total_count' => $totalCount]
         );
 
-        return $this->successResponse(
-            $data,
-            'تم جلب التصنيفات بنجاح.'
-        );
+        return $this->successResponse($data, $message);
     }
 
     // public function trashed(CategoryIndexRequest $request): JsonResponse
@@ -59,7 +81,7 @@ class CategoryController extends Controller
     //     $totalCount = (clone $query)->distinct()->count('categories.id');
     //     $query->orderByDesc('deleted_at')->orderByDesc('id'); // override sort for trashed
 
-    //     $categories = $query->paginateOrLimit($request, 16);
+    //     $categories = $query->paginateOrLimit($request);
 
     //     $data = $this->formatCollectionResponse(
     //         CategoryResource::collection($categories),
@@ -104,8 +126,7 @@ class CategoryController extends Controller
         $query = (clone $baseQuery)
             ->applyIndexFilters(
                 $request,
-                false,
-                true
+                'trashed'
             );
 
         $totalCount = (clone $query)
@@ -116,10 +137,7 @@ class CategoryController extends Controller
             ->orderByDesc('deleted_at')
             ->orderByDesc('id');
 
-        $categories = $query->paginateOrLimit(
-            $request,
-            16
-        );
+        $categories = $query->paginateOrLimit($request);
 
         $data = $this->formatCollectionResponse(
             CategoryResource::collection($categories),
@@ -140,6 +158,12 @@ class CategoryController extends Controller
         $category = $this->categoryService->createCategory(
             $request->validated(),
             $request->file('image')
+        );
+
+        $category = Category::findForResource(
+            $category->id,
+            QueryContext::ADMIN,
+            $category->parent_id !== null ? ['parent'] : []
         );
 
         return $this->successResponse(
@@ -182,13 +206,44 @@ class CategoryController extends Controller
             ));
         }
 
-        $category = Category::query()
-            ->prepareResourceContext('admin', $includes)
-            ->findOrFail($category->id);
+        $category = Category::findForResource(
+            $category->id,
+            QueryContext::ADMIN,
+            $includes,
+            LimitPolicy::previewLimits($request, ['children'])
+        );
 
         return $this->successResponse(
             new CategoryResource($category),
             'تم جلب التصنيف بنجاح.'
+        );
+    }
+
+    /**
+     * Explicit Trashed Show: resolves ONLY the requested soft-deleted Category (active => 404),
+     * whether it is shown nested (Case A), standalone (Case B) or both (Case C) in the collection.
+     */
+    public function showTrashed(CategoryGetRequest $request, $id): JsonResponse
+    {
+        $includes = [];
+
+        if ($request->has('includes') && is_array($request->includes)) {
+            $includes = array_values(array_intersect(
+                $request->includes,
+                ['parent', 'children']
+            ));
+        }
+
+        $category = Category::findForResource(
+            (int) $id,
+            QueryContext::TRASHED,
+            $includes,
+            LimitPolicy::previewLimits($request, ['children'])
+        );
+
+        return $this->successResponse(
+            new CategoryResource($category),
+            'تم جلب التصنيف المحذوف بنجاح.'
         );
     }
 
@@ -198,6 +253,13 @@ class CategoryController extends Controller
             $category,
             $request->validated(),
             $request->file('image')
+        );
+
+        // Final persisted state (after any re-parenting / conversion).
+        $category = Category::findForResource(
+            $category->id,
+            QueryContext::ADMIN,
+            $category->parent_id !== null ? ['parent'] : []
         );
 
         return $this->successResponse(
@@ -211,7 +273,7 @@ class CategoryController extends Controller
         $this->categoryService->hideCategory($category);
 
         return $this->successResponse(
-            new CategoryResource($category->fresh()),
+            new CategoryResource(Category::findForResource($category->id, QueryContext::ADMIN)),
             'تم إخفاء التصنيف بنجاح.'
         );
     }
@@ -221,7 +283,7 @@ class CategoryController extends Controller
         $this->categoryService->showCategory($category);
 
         return $this->successResponse(
-            new CategoryResource($category->fresh()),
+            new CategoryResource(Category::findForResource($category->id, QueryContext::ADMIN)),
             'تم إظهار التصنيف بنجاح.'
         );
     }
@@ -239,8 +301,16 @@ class CategoryController extends Controller
 
         $this->categoryService->restoreCategory($category);
 
+        // A successful restore leaves the Category active; prepare it in Admin context.
+        // (If another deletion cause still applied it would remain trashed: returned unprepared, as before.)
+        $category = $category->fresh();
+
+        if (! $category->trashed()) {
+            $category = Category::findForResource($category->id, QueryContext::ADMIN);
+        }
+
         return $this->successResponse(
-            new CategoryResource($category->fresh()),
+            new CategoryResource($category),
             'تم استعادة التصنيف بنجاح.'
         );
     }

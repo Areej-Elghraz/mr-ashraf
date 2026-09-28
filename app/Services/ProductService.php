@@ -6,13 +6,13 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductImage;
 use App\Models\Supplier;
+use Carbon\Carbon;
 use Exception;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
-use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
-use Carbon\Carbon;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class ProductService
 {
@@ -20,14 +20,8 @@ class ProductService
 
     public function createProduct(array $data): Product
     {
-        $supplier = Supplier::find($data['supplier_id']);
-        $category = Category::with('parent')->find($data['category_id']);
-        $isExplicitlyHidden = isset($data['is_visible']) && $data['is_visible'] === false;
-
-        $parents = [$supplier, $category];
-        if ($category && $category->parent) {
-            $parents[] = $category->parent;
-        }
+        // Multipart "0"/"1" are parsed like false/true; omitted/null means visible by default.
+        $isExplicitlyHidden = LifecycleService::requestedVisibility($data) === false;
 
         $deliveryAreas = $data['delivery_areas'] ?? [];
         if (isset($data['delivery_available']) && ! $data['delivery_available']) {
@@ -73,7 +67,18 @@ class ProductService
                 $isFirst = false;
             }
 
-            $this->lifecycleService->inheritVisibilityProvenance($product, $parents, $isExplicitlyHidden);
+            // Canonical provenance: inherit every current cause of each dependency
+            // (Supplier, Category, Parent), then record the Product's own cause if requested.
+            foreach ($this->visibilityDependencies($product) as $dependency) {
+                $this->lifecycleService->inheritVisibility($dependency, [$product]);
+            }
+
+            if ($isExplicitlyHidden) {
+                $this->lifecycleService->hide($product, [$product]);
+            }
+
+            // Physical visibility is derived from the recorded causes.
+            $product->refresh();
 
             DB::commit();
 
@@ -148,11 +153,11 @@ class ProductService
                 }
             }
 
-            $explicitVisibility = null;
-            if (array_key_exists('is_visible', $data)) {
-                $explicitVisibility = (bool) $data['is_visible'];
-                unset($data['is_visible']);
-            }
+            // Omitted/null => keep the Product's current self visibility intent.
+            $requestedVisibility = LifecycleService::requestedVisibility($data);
+            unset($data['is_visible']);
+
+            $oldDependencies = $this->visibilityDependencies($product);
 
             $product->fill($data);
             $product->save();
@@ -161,14 +166,41 @@ class ProductService
                 $product->deliveryAreas()->sync($deliveryAreas);
             }
 
-            if ($explicitVisibility === true) {
-                $this->lifecycleService->show($product, [$product]);
-            } elseif ($explicitVisibility === false) {
-                $this->lifecycleService->hide($product, [$product]);
+            // Reconcile inherited causes against the FINAL Supplier/Category/Parent dependencies.
+            if ($product->wasChanged('supplier_id') || $product->wasChanged('category_id')) {
+                $this->lifecycleService->reconcileInheritedVisibility(
+                    $product,
+                    $oldDependencies,
+                    $this->visibilityDependencies($product)
+                );
+            }
+
+            // The Product's own cause is independent of dependency causes.
+            if ($requestedVisibility !== null) {
+                $this->lifecycleService->setSelfVisibility($product, $requestedVisibility);
             }
         });
 
         return $product;
+    }
+
+    /**
+     * The records whose visibility causes a Product inherits: its Supplier, its assigned
+     * Category and, when that Category is a Child, the Parent.
+     *
+     * @return array<int, Supplier|Category>
+     */
+    protected function visibilityDependencies(Product $product): array
+    {
+        $category = Category::withTrashed()
+            ->with(['parent' => fn ($query) => $query->withTrashed()])
+            ->find($product->category_id);
+
+        return array_values(array_filter([
+            Supplier::withTrashed()->find($product->supplier_id),
+            $category,
+            $category?->parent,
+        ]));
     }
 
     public function hideProduct(Product $product): void
@@ -206,7 +238,7 @@ class ProductService
                 $errors[] = 'القسم الرئيسي (Parent Category)';
             }
 
-            $message = 'لا يمكن استعادة المنتج لأن العناصر التالية محذوفة: ' . implode(' و ', $errors) . '.';
+            $message = 'لا يمكن استعادة المنتج لأن العناصر التالية محذوفة: '.implode(' و ', $errors).'.';
             throw new ConflictHttpException($message);
         }
 

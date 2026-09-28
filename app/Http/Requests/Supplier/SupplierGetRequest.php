@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Supplier;
 
+use App\Support\LimitPolicy;
 use Illuminate\Foundation\Http\FormRequest;
 
 class SupplierGetRequest extends FormRequest
@@ -16,6 +17,7 @@ class SupplierGetRequest extends FormRequest
         return [
             'includes' => 'nullable|array',
             'includes.*' => 'string|in:categories',
+            'categories_limit' => LimitPolicy::previewLimitRules(),
         ];
     }
 }

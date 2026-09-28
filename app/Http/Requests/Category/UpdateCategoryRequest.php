@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Category;
 
+use App\Models\Category;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateCategoryRequest extends FormRequest
@@ -17,7 +18,8 @@ class UpdateCategoryRequest extends FormRequest
 
         return [
             'name' => 'sometimes|string|max:255',
-            'parent_id' => 'nullable|exists:categories,id',
+            // Only an active top-level Category can be a Parent (hidden-but-active is valid).
+            'parent_id' => ['nullable', Category::validParentRule()],
             'image' => [
                 'nullable',
                 function ($attribute, $value, $fail) use ($category) {

@@ -3,12 +3,13 @@
 namespace App\Http\Controllers\Public;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Category\CategoryGetRequest;
 use App\Http\Requests\Category\CategoryIndexRequest;
 use App\Http\Resources\CategoryResource;
 use App\Models\Category;
+use App\Support\LimitPolicy;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 class CategoryController extends Controller
 {
@@ -16,21 +17,51 @@ class CategoryController extends Controller
 
     public function index(CategoryIndexRequest $request): JsonResponse
     {
-        $query = Category::public()->applyIndexFilters($request, true);
-        $totalCount = (clone $query)->distinct()->count('categories.id');
-        $query->applyIndexSort(true);
+        return $this->categoryCollection($request, 'تم جلب التصنيفات بنجاح.');
+    }
 
-        $categories = $query->paginateOrLimit($request, 16);
+    /**
+     * Direct Children of a publicly eligible Parent: the Category Index constrained to that Parent.
+     */
+    public function children(CategoryIndexRequest $request, Category $category): JsonResponse
+    {
+        $isEligibleParent = Category::publiclyEligible()
+            ->whereNull('categories.parent_id')
+            ->whereKey($category->id)
+            ->exists();
+
+        // Hidden/ineligible Parent, or a Child (Children have no Children): not-public contract.
+        if (! $isEligibleParent) {
+            return $this->errorResponse(
+                'القسم غير متاح.',
+                null,
+                404
+            );
+        }
+
+        $request->query->remove('parent_only');
+        $request->query->set('parent_id', $category->id);
+
+        return $this->categoryCollection($request, 'تم جلب التصنيفات الفرعية بنجاح.');
+    }
+
+    /**
+     * Canonical Public Category collection (eligibility, filters, counts, sort, pagination).
+     */
+    private function categoryCollection(CategoryIndexRequest $request, string $message): JsonResponse
+    {
+        $query = Category::publiclyEligible()->applyIndexFilters($request, 'public');
+        $totalCount = (clone $query)->distinct()->count('categories.id');
+        $query->applyIndexSort('public');
+
+        $categories = $query->paginateOrLimit($request);
 
         $data = $this->formatCollectionResponse(
             CategoryResource::collection($categories),
             ['total_count' => $totalCount]
         );
 
-        return $this->successResponse(
-            $data,
-            'تم جلب التصنيفات بنجاح.'
-        );
+        return $this->successResponse($data, $message);
     }
 
     // public function show(Request $request, Category $category): JsonResponse
@@ -59,16 +90,8 @@ class CategoryController extends Controller
     //     );
     // }
 
-    public function show(Request $request, Category $category): JsonResponse
+    public function show(CategoryGetRequest $request, Category $category): JsonResponse
     {
-        if (! $category->is_visible) {
-            return $this->errorResponse(
-                'القسم غير متاح.',
-                null,
-                404
-            );
-        }
-
         $includes = [];
 
         if ($request->has('includes') && is_array($request->includes)) {
@@ -78,9 +101,18 @@ class CategoryController extends Controller
             ));
         }
 
-        $category = Category::public()
-            ->prepareResourceContext('public', $includes)
-            ->findOrFail($category->id);
+        $category = Category::publiclyEligible()
+            ->prepareResourceContext('public', $includes, LimitPolicy::previewLimits($request, ['children']))
+            ->find($category->id);
+
+        // Hidden Category, or Child under an ineligible Parent: established not-public contract.
+        if (! $category) {
+            return $this->errorResponse(
+                'القسم غير متاح.',
+                null,
+                404
+            );
+        }
 
         return $this->successResponse(
             new CategoryResource($category),

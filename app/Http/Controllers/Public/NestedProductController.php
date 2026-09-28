@@ -13,6 +13,7 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\Supplier;
 use App\Services\SupplierService;
+use App\Support\LimitPolicy;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -158,7 +159,7 @@ class NestedProductController extends Controller
 
     //     $query->applyIndexSort(true);
 
-    //     $suppliers = $query->paginateOrLimit($request, 4);
+    //     $suppliers = $query->paginateOrLimit($request);
 
     //     if ($request->has('includes') && in_array('categories', $request->includes)) {
     //         app(SupplierService::class)->loadDerivedCategories($suppliers, true);
@@ -193,14 +194,14 @@ class NestedProductController extends Controller
         });
 
         // Apply shared filters/sort
-        $query->applyIndexFilters($request, true);
+        $query->applyIndexFilters($request, 'public');
         $totalCount = (clone $query)->distinct()->count('suppliers.id');
         $query->applyIndexSort(true);
-        $suppliers = $query->paginateOrLimit($request, 4);
+        $suppliers = $query->paginateOrLimit($request);
 
         if ($request->has('includes') && in_array('categories', $request->includes, true)) {
             // app(SupplierService::class)->loadDerivedCategories($suppliers, true);
-            app(SupplierService::class)->loadDerivedCategories($suppliers, 'public');
+            app(SupplierService::class)->loadDerivedCategories($suppliers, 'public', LimitPolicy::previewLimit($request, 'categories'));
         }
 
         $resourceCollection = SupplierResource::collection($suppliers);
@@ -233,11 +234,11 @@ class NestedProductController extends Controller
     //     // Inject supplier_id into request to use the canonical scope's relation constraint
     //     $request->merge(['supplier_id' => $supplierId]);
 
-    //     $query = Category::public()->applyIndexFilters($request, true);
+    //     $query = Category::publiclyEligible()->applyIndexFilters($request, 'public');
     //     $totalCount = (clone $query)->count();
     //     $query->applyIndexSort(true);
 
-    //     $categories = $query->paginateOrLimit($request, 16);
+    //     $categories = $query->paginateOrLimit($request);
 
     //     $data = CategoryResource::collection($categories)->response()->getData(true);
     //     if (! isset($data['meta'])) {
@@ -256,11 +257,11 @@ class NestedProductController extends Controller
         $supplier = Supplier::public()->findOrFail($supplierId);
 
         // Use the canonical Category filtering logic for Supplier-derived categories.
-        $request->merge(['supplier_id' => $supplierId,]);
-        $query = Category::public()->applyIndexFilters($request, true);
+        $request->merge(['supplier_id' => $supplierId]);
+        $query = Category::publiclyEligible()->applyIndexFilters($request, 'public');
         $totalCount = (clone $query)->distinct()->count('categories.id');
-        $query->applyIndexSort(true);
-        $categories = $query->paginateOrLimit($request, 16);
+        $query->applyIndexSort('public');
+        $categories = $query->paginateOrLimit($request);
 
         $resourceCollection = CategoryResource::collection($categories);
         $data = $resourceCollection->response()->getData(true);

@@ -2,15 +2,22 @@
 
 namespace App\Models;
 
+use App\Support\LimitPolicy;
+use App\Support\QueryContext;
+use App\Traits\PaginatesCollections;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Exists;
 
 #[Fillable(['parent_id', 'name', 'image', 'is_visible'])]
 class Category extends Model
 {
-    use HasFactory, SoftDeletes;
+    use HasFactory, PaginatesCollections, SoftDeletes;
 
     public function deletionBlocks()
     {
@@ -24,9 +31,211 @@ class Category extends Model
         ];
     }
 
-    public function scopePublic($query)
+    /**
+     * Canonical Public eligibility for a Category row itself.
+     *
+     * Parent: visible and not soft-deleted.
+     * Child:  visible and not soft-deleted, AND its Parent visible and not soft-deleted.
+     *
+     * Columns are qualified with the query's actual table alias so the scope is also
+     * correct inside self-referencing relation subqueries (parent/children).
+     */
+    public function scopePubliclyEligible($query)
     {
-        return $query->where('is_visible', true);
+        $table = self::queryTableAlias($query);
+
+        return $query->where("{$table}.is_visible", true)
+            ->whereNull("{$table}.deleted_at")
+            ->where(function ($sub) use ($table) {
+                $sub->whereNull("{$table}.parent_id")
+                    ->orWhereIn("{$table}.parent_id", function ($parents) {
+                        $parents->select('eligible_parent_categories.id')
+                            ->from('categories as eligible_parent_categories')
+                            ->where('eligible_parent_categories.is_visible', true)
+                            ->whereNull('eligible_parent_categories.deleted_at');
+                    });
+            });
+    }
+
+    /**
+     * Validation rule for `parent_id` (hierarchy is exactly Parent -> Child): the referenced
+     * Category must exist, not be soft-deleted, and be top-level itself. Hidden-but-active
+     * Parents are valid (visibility is not hierarchy eligibility).
+     */
+    public static function validParentRule(): Exists
+    {
+        return Rule::exists('categories', 'id')
+            ->whereNull('deleted_at')
+            ->whereNull('parent_id');
+    }
+
+    /**
+     * Re-read a Category's final persisted state prepared for CategoryResource in the
+     * given context (counts + requested relationships via prepareResourceContext).
+     *
+     * @param  array<int, string>  $includes
+     * @param  array<string, int>  $previewLimits
+     */
+    public static function findForResource(int $id, string $context, array $includes = [], array $previewLimits = []): self
+    {
+        QueryContext::ensureValid($context);
+
+        $query = match ($context) {
+            QueryContext::PUBLIC => static::query()->publiclyEligible(),
+            QueryContext::ADMIN => static::query(),
+            QueryContext::TRASHED => static::onlyTrashed(),
+        };
+
+        return $query->prepareResourceContext($context, $includes, $previewLimits)->findOrFail($id);
+    }
+
+    /**
+     * Wrap a prepared Category query so the effective Product count is a plain column:
+     * products_count + children_products_count (the latter is 0 for Child rows), i.e. the
+     * same aggregates CategoryResource combines.
+     */
+    public static function withEffectiveProductsCount(QueryBuilder $preparedQuery): QueryBuilder
+    {
+        return $preparedQuery->newQuery()
+            ->fromSub($preparedQuery, 'categories')
+            ->select('categories.*')
+            ->selectRaw('(categories.products_count + categories.children_products_count) as effective_products_count');
+    }
+
+    /**
+     * Trashed-context counts, row-state based (one correlated subquery per count, no N+1).
+     *
+     * Active row (deleted_at IS NULL) => Admin-active definitions.
+     * Trashed row => deletion provenance, DISTINCT records via EXISTS:
+     *   children_count          = direct Children carrying a deletion cause sourced by this Category;
+     *   products_count          = direct Products carrying a Category cause sourced by this Category
+     *                             or by its Parent (same count whether a Child is nested or standalone);
+     *   children_products_count = Products of those Children carrying this Category's cause.
+     */
+    private static function selectTrashedContextCounts($query): void
+    {
+        $categoryMorph = (new self)->getMorphClass();
+        $productMorph = (new Product)->getMorphClass();
+
+        $childCausedByThisCategory = function ($exists) use ($categoryMorph) {
+            $exists->selectRaw('1')
+                ->from('deletion_blocks')
+                ->where('deletion_blocks.blockable_type', $categoryMorph)
+                ->whereColumn('deletion_blocks.blockable_id', 'ctx_children.id')
+                ->where('deletion_blocks.source_type', $categoryMorph)
+                ->whereColumn('deletion_blocks.source_id', 'categories.id');
+        };
+
+        $productCausedBy = function (bool $includeParentCause) use ($categoryMorph, $productMorph) {
+            return function ($exists) use ($categoryMorph, $productMorph, $includeParentCause) {
+                $exists->selectRaw('1')
+                    ->from('deletion_blocks')
+                    ->where('deletion_blocks.blockable_type', $productMorph)
+                    ->whereColumn('deletion_blocks.blockable_id', 'ctx_products.id')
+                    ->where('deletion_blocks.source_type', $categoryMorph)
+                    ->where(function ($source) use ($includeParentCause) {
+                        $source->whereColumn('deletion_blocks.source_id', 'categories.id');
+
+                        if ($includeParentCause) {
+                            $source->orWhereColumn('deletion_blocks.source_id', 'categories.parent_id');
+                        }
+                    });
+            };
+        };
+
+        $counts = [
+            'children_count' => [
+                DB::table('categories as ctx_children')->selectRaw('COUNT(*)')
+                    ->whereColumn('ctx_children.parent_id', 'categories.id')
+                    ->whereNull('ctx_children.deleted_at'),
+                DB::table('categories as ctx_children')->selectRaw('COUNT(*)')
+                    ->whereColumn('ctx_children.parent_id', 'categories.id')
+                    ->whereExists($childCausedByThisCategory),
+            ],
+            'products_count' => [
+                DB::table('products as ctx_products')->selectRaw('COUNT(*)')
+                    ->whereColumn('ctx_products.category_id', 'categories.id')
+                    ->whereNull('ctx_products.deleted_at'),
+                DB::table('products as ctx_products')->selectRaw('COUNT(*)')
+                    ->whereColumn('ctx_products.category_id', 'categories.id')
+                    ->whereExists($productCausedBy(true)),
+            ],
+            'children_products_count' => [
+                DB::table('products as ctx_products')->selectRaw('COUNT(*)')
+                    ->whereNull('ctx_products.deleted_at')
+                    ->whereIn('ctx_products.category_id', function ($children) {
+                        $children->select('ctx_children.id')
+                            ->from('categories as ctx_children')
+                            ->whereColumn('ctx_children.parent_id', 'categories.id')
+                            ->whereNull('ctx_children.deleted_at');
+                    }),
+                DB::table('products as ctx_products')->selectRaw('COUNT(*)')
+                    ->whereIn('ctx_products.category_id', function ($children) use ($childCausedByThisCategory) {
+                        $children->select('ctx_children.id')
+                            ->from('categories as ctx_children')
+                            ->whereColumn('ctx_children.parent_id', 'categories.id')
+                            ->whereExists($childCausedByThisCategory);
+                    })
+                    ->whereExists($productCausedBy(false)),
+            ],
+        ];
+
+        if ($query->getQuery()->columns === null) {
+            $query->select('categories.*');
+        }
+
+        foreach ($counts as $alias => [$active, $trashed]) {
+            $query->selectRaw(
+                "CASE WHEN categories.deleted_at IS NULL THEN ({$active->toSql()}) ELSE ({$trashed->toSql()}) END as {$alias}",
+                array_merge($active->getBindings(), $trashed->getBindings())
+            );
+        }
+    }
+
+    /**
+     * Deterministic Children preview order (window-safe expressions, no select aliases).
+     *
+     * Public: effective public Product count DESC (for a Child: its direct publicly eligible
+     * Products), then id DESC — the Public Category order. Admin/Trashed: id ASC.
+     */
+    private static function orderChildrenPreview($query, string $context): void
+    {
+        if ($context === QueryContext::PUBLIC) {
+            $query->orderByDesc(
+                Product::query()
+                    ->publiclyEligible()
+                    ->selectRaw('COUNT(*)')
+                    ->whereColumn('products.category_id', 'categories.id')
+            )->orderByDesc('categories.id');
+
+            return;
+        }
+
+        $query->orderBy('categories.id');
+    }
+
+    /**
+     * The table name or alias the given Category query selects from.
+     */
+    private static function queryTableAlias($query): string
+    {
+        $from = $query->getQuery()->from;
+
+        return ($position = strripos($from, ' as ')) !== false
+            ? trim(substr($from, $position + 4))
+            : $from;
+    }
+
+    /**
+     * Constrain a related (parent/children) Category query to the given context.
+     */
+    private static function constrainRelatedToContext($query, string $context): void
+    {
+        if ($context === QueryContext::PUBLIC) {
+            $query->publiclyEligible();
+        } elseif ($context === QueryContext::TRASHED) {
+            $query->withTrashed();
+        }
     }
 
     public function parent()
@@ -57,31 +266,29 @@ class Category extends Model
             });
     }
 
-    public function scopeApplyIndexFilters($query, $request, $isPublic = true, $withTrashedRelations = false)
+    public function scopeApplyIndexFilters($query, $request, string $context)
     {
+        QueryContext::ensureValid($context);
+
+        $isPublic = $context === QueryContext::PUBLIC;
+
         $includes = [];
         if ($request->has('includes') && is_array($request->includes)) {
             $includes = $request->includes;
         }
 
-        if ($withTrashedRelations) {
-            $context = 'trashed';
-        } elseif ($isPublic) {
-            $context = 'public';
-        } else {
-            $context = 'admin';
-        }
-
-        $query->prepareResourceContext($context, $includes);
+        $query->prepareResourceContext($context, $includes, LimitPolicy::previewLimits($request, ['children']));
 
         if ($request->has('search') && $request->search) {
             $search = $request->search;
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%")
-                    ->orWhereHas('parent', function ($pq) use ($search) {
+            $query->where(function ($q) use ($search, $context) {
+                $q->where('categories.name', 'like', "%{$search}%")
+                    ->orWhereHas('parent', function ($pq) use ($search, $context) {
+                        self::constrainRelatedToContext($pq, $context);
                         $pq->where('name', 'like', "%{$search}%");
                     })
-                    ->orWhereHas('children', function ($cq) use ($search) {
+                    ->orWhereHas('children', function ($cq) use ($search, $context) {
+                        self::constrainRelatedToContext($cq, $context);
                         $cq->where('name', 'like', "%{$search}%");
                     });
             });
@@ -144,27 +351,32 @@ class Category extends Model
         return $query;
     }
 
-    public function scopeApplyIndexSort($query, $isPublic = true)
+    /**
+     * Public ordering: greatest EFFECTIVE public Product count, then id DESC.
+     *
+     * The effective count is derived from the same prepared aggregates CategoryResource uses
+     * (products_count + children_products_count; the latter is 0 for Child rows). The query is
+     * wrapped so the sum becomes a plain column, keeping cursor pagination on real columns.
+     */
+    public function scopeApplyIndexSort($query, string $context)
     {
-        if ($isPublic) {
-            return $query->orderByDesc('products_count')->orderByDesc('id');
+        QueryContext::ensureValid($context);
+
+        if ($context !== QueryContext::PUBLIC) {
+            return $query;
         }
 
-        return $query;
-    }
+        $baseQuery = $query->getQuery();
 
-    public function scopePaginateOrLimit($query, $request, $defaultLimit = 16)
-    {
-        $limit = $request->input('limit', $defaultLimit);
-        $paginate = filter_var($request->input('paginate', true), FILTER_VALIDATE_BOOLEAN);
+        $withEffectiveCount = self::withEffectiveProductsCount($baseQuery);
 
-        if ($paginate) {
-            return $query->cursorPaginate($limit)->appends($request->query());
-        }
+        $query->setQuery(
+            $baseQuery->newQuery()
+                ->fromSub($withEffectiveCount, 'categories')
+                ->select('categories.*')
+        );
 
-        $limit = min((int) $limit, 50);
-
-        return $query->limit($limit)->get();
+        return $query->orderByDesc('effective_products_count')->orderByDesc('id');
     }
 
     // public function scopePrepareResourceContext($query, $context = 'public', $includes = [])
@@ -281,9 +493,15 @@ class Category extends Model
     //     return $query;
     // }
 
-    public function scopePrepareResourceContext($query, string $context = 'public', array $includes = [])
+    /**
+     * @param  array<int, string>  $includes
+     * @param  array<string, int>  $previewLimits  e.g. ['children' => 4]
+     */
+    public function scopePrepareResourceContext($query, string $context, array $includes = [], array $previewLimits = [])
     {
-        $isPublic = $context === 'public';
+        QueryContext::ensureValid($context);
+
+        $isPublic = $context === QueryContext::PUBLIC;
         $isTrashed = $context === 'trashed';
 
         /*
@@ -295,21 +513,35 @@ class Category extends Model
 
         foreach ($includes as $include) {
             if ($include === 'children') {
-                $includesToLoad['children'] = function ($q) use ($context) {
+                $childrenLimit = $previewLimits['children'] ?? LimitPolicy::defaultPreviewLimit();
+
+                // Bounded per-Parent preview (direct Children only, never recursive).
+                $includesToLoad['children'] = function ($q) use ($context, $childrenLimit) {
                     if ($context === 'trashed') {
-                        $q->onlyTrashed();
+                        // Nested under a trashed Parent = Children carrying that Parent's deletion
+                        // cause (Case A and Case C), by provenance, not by deleted_at.
+                        $q->withTrashed()->whereExists(function ($exists) {
+                            $exists->selectRaw('1')
+                                ->from('deletion_blocks')
+                                ->where('deletion_blocks.blockable_type', (new self)->getMorphClass())
+                                ->whereColumn('deletion_blocks.blockable_id', 'categories.id')
+                                ->where('deletion_blocks.source_type', (new self)->getMorphClass())
+                                ->whereColumn('deletion_blocks.source_id', 'categories.parent_id');
+                        });
                     } elseif ($context === 'public') {
-                        $q->public();
+                        $q->publiclyEligible();
                     }
 
                     $q->prepareResourceContext($context);
+                    self::orderChildrenPreview($q, $context);
+                    $q->limit($childrenLimit);
                 };
             } elseif ($include === 'parent') {
                 $includesToLoad['parent'] = function ($q) use ($context) {
                     if ($context === 'trashed') {
                         $q->withTrashed();
                     } elseif ($context === 'public') {
-                        $q->public();
+                        $q->publiclyEligible();
                     }
 
                     $q->prepareResourceContext($context);
@@ -346,7 +578,7 @@ class Category extends Model
                 },
 
                 'children' => function ($q) {
-                    $q->public();
+                    $q->publiclyEligible();
                 },
             ]);
 
@@ -376,45 +608,7 @@ class Category extends Model
                     }),
             ]);
         } elseif ($isTrashed) {
-            /*
-            * Direct Products in Trash context.
-            *
-            * withTrashed() means both active and soft-deleted Products assigned
-            * directly to the Category are counted.
-            */
-            $query->withCount([
-                'products' => function ($q) {
-                    $q->withTrashed();
-                },
-
-                'children' => function ($q) {
-                    $q->onlyTrashed();
-                },
-            ]);
-
-            /*
-            * Products assigned to direct soft-deleted children.
-            *
-            * This intentionally avoids hasManyThrough because its intermediate
-            * Category SoftDelete scope would exclude the deleted children.
-            */
-            $query->addSelect([
-                'children_products_count' => Product::query()
-                    ->withTrashed()
-                    ->selectRaw('COUNT(*)')
-                    ->whereIn('products.category_id', function ($subQuery) {
-                        $subQuery
-                            ->select('child_categories.id')
-                            ->from('categories as child_categories')
-                            ->whereColumn(
-                                'child_categories.parent_id',
-                                'categories.id'
-                            )
-                            ->whereNotNull(
-                                'child_categories.deleted_at'
-                            );
-                    }),
-            ]);
+            self::selectTrashedContextCounts($query);
         } else {
             /*
             * Admin active context:

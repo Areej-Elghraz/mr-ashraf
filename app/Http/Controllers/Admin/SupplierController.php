@@ -9,10 +9,11 @@ use App\Http\Requests\Supplier\SupplierGetRequest;
 use App\Http\Requests\Supplier\SupplierIndexRequest;
 use App\Http\Requests\Supplier\UpdateSupplierRequest;
 use App\Http\Resources\SupplierResource;
-use App\Models\Category;
 use App\Models\Product;
 use App\Models\Supplier;
 use App\Services\SupplierService;
+use App\Support\LimitPolicy;
+use App\Support\QueryContext;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 
@@ -29,15 +30,15 @@ class SupplierController extends Controller
 
     public function index(SupplierIndexRequest $request): JsonResponse
     {
-        $query = Supplier::query()->applyIndexFilters($request, false);
+        $query = Supplier::query()->applyIndexFilters($request, 'admin');
         $totalCount = (clone $query)->distinct()->count('suppliers.id');
         $query->applyIndexSort(false);
 
-        $suppliers = $query->paginateOrLimit($request, 16);
+        $suppliers = $query->paginateOrLimit($request);
 
         if ($request->has('includes') && in_array('categories', $request->includes)) {
             // app(SupplierService::class)->loadDerivedCategories($suppliers, false);
-            app(SupplierService::class)->loadDerivedCategories($suppliers, 'admin');
+            app(SupplierService::class)->loadDerivedCategories($suppliers, 'admin', LimitPolicy::previewLimit($request, 'categories'));
         }
 
         $data = $this->formatCollectionResponse(
@@ -56,15 +57,15 @@ class SupplierController extends Controller
         $baseQuery = Supplier::onlyTrashed();
         $totalTrashed = (clone $baseQuery)->count('suppliers.id');
 
-        $query = (clone $baseQuery)->applyIndexFilters($request, false);
+        $query = (clone $baseQuery)->applyIndexFilters($request, 'trashed');
         $totalCount = (clone $query)->distinct()->count('suppliers.id');
         $query->orderByDesc('deleted_at')->orderByDesc('id'); // override sort for trashed
 
-        $suppliers = $query->paginateOrLimit($request, 16);
+        $suppliers = $query->paginateOrLimit($request);
 
         if ($request->has('includes') && in_array('categories', $request->includes)) {
             // app(SupplierService::class)->loadDerivedCategories($suppliers, false);
-            app(SupplierService::class)->loadDerivedCategories($suppliers, 'trashed');
+            app(SupplierService::class)->loadDerivedCategories($suppliers, 'trashed', LimitPolicy::previewLimit($request, 'categories'));
             // app(SupplierService::class)->loadDerivedCategories($suppliers, 'admin');
         }
 
@@ -91,7 +92,7 @@ class SupplierController extends Controller
         );
 
         return $this->successResponse(
-            new SupplierResource($supplier),
+            new SupplierResource(Supplier::findForResource($supplier->id, QueryContext::ADMIN)),
             'تم إنشاء المورد بنجاح.',
             201
         );
@@ -130,27 +131,34 @@ class SupplierController extends Controller
 
     public function show(SupplierGetRequest $request, Supplier $supplier): JsonResponse
     {
-        $parentCountQuery = Category::selectRaw('COUNT(DISTINCT IFNULL(categories.parent_id, categories.id))')
-            ->join('products', 'products.category_id', '=', 'categories.id')
-            ->whereColumn('products.supplier_id', 'suppliers.id')
-            ->whereNull('products.deleted_at')
-            ->whereNull('categories.deleted_at');
-
-        $supplier = Supplier::select('suppliers.*')
-            ->selectSub($parentCountQuery, 'parent_categories_count')
-            ->withCount(['products' => function ($q) {
-                $q->whereNull('products.deleted_at');
-            }])
-            ->findOrFail($supplier->id);
+        $supplier = Supplier::findForResource($supplier->id, QueryContext::ADMIN);
 
         if ($request->has('includes') && is_array($request->includes) && in_array('categories', $request->includes, true)) {
             // app(SupplierService::class)->loadDerivedCategories($supplier, false);
-            app(SupplierService::class)->loadDerivedCategories($supplier, 'admin');
+            app(SupplierService::class)->loadDerivedCategories($supplier, 'admin', LimitPolicy::previewLimit($request, 'categories'));
         }
 
         return $this->successResponse(
             new SupplierResource($supplier),
             'تم جلب المورد بنجاح.'
+        );
+    }
+
+    /**
+     * Explicit Trashed Show: resolves ONLY a soft-deleted Supplier (active => 404), with
+     * provenance-aware Trashed counts and (optionally) its bounded derived categories.
+     */
+    public function showTrashed(SupplierGetRequest $request, $id): JsonResponse
+    {
+        $supplier = Supplier::findForResource((int) $id, QueryContext::TRASHED);
+
+        if ($request->has('includes') && is_array($request->includes) && in_array('categories', $request->includes, true)) {
+            app(SupplierService::class)->loadDerivedCategories($supplier, QueryContext::TRASHED, LimitPolicy::previewLimit($request, 'categories'));
+        }
+
+        return $this->successResponse(
+            new SupplierResource($supplier),
+            'تم جلب المورد المحذوف بنجاح.'
         );
     }
 
@@ -164,7 +172,7 @@ class SupplierController extends Controller
         );
 
         return $this->successResponse(
-            new SupplierResource($supplier),
+            new SupplierResource(Supplier::findForResource($supplier->id, QueryContext::ADMIN)),
             'تم تحديث المورد بنجاح.'
         );
     }
@@ -174,7 +182,7 @@ class SupplierController extends Controller
         $this->supplierService->hideSupplier($supplier);
 
         return $this->successResponse(
-            new SupplierResource($supplier->fresh()),
+            new SupplierResource(Supplier::findForResource($supplier->id, QueryContext::ADMIN)),
             'تم إخفاء المورد بنجاح.'
         );
     }
@@ -184,7 +192,7 @@ class SupplierController extends Controller
         $this->supplierService->showSupplier($supplier);
 
         return $this->successResponse(
-            new SupplierResource($supplier->fresh()),
+            new SupplierResource(Supplier::findForResource($supplier->id, QueryContext::ADMIN)),
             'تم إظهار المورد بنجاح.'
         );
     }
@@ -202,8 +210,16 @@ class SupplierController extends Controller
 
         $this->supplierService->restoreSupplier($supplier);
 
+        // A successful restore leaves the Supplier active; prepare it in Admin context.
+        // (If another deletion cause still applied it would remain trashed: returned unprepared, as before.)
+        $supplier = $supplier->fresh();
+
+        if (! $supplier->trashed()) {
+            $supplier = Supplier::findForResource($supplier->id, QueryContext::ADMIN);
+        }
+
         return $this->successResponse(
-            new SupplierResource($supplier->fresh()),
+            new SupplierResource($supplier),
             'تم استعادة المورد بنجاح.'
         );
     }
@@ -235,7 +251,7 @@ class SupplierController extends Controller
         $supplier->update(['is_verified' => true]);
 
         return $this->successResponse(
-            new SupplierResource($supplier->fresh()),
+            new SupplierResource(Supplier::findForResource($supplier->id, QueryContext::ADMIN)),
             'تم توثيق المورد بنجاح.'
         );
     }
@@ -245,7 +261,7 @@ class SupplierController extends Controller
         $supplier->update(['is_verified' => false]);
 
         return $this->successResponse(
-            new SupplierResource($supplier->fresh()),
+            new SupplierResource(Supplier::findForResource($supplier->id, QueryContext::ADMIN)),
             'تم إلغاء توثيق المورد بنجاح.'
         );
     }

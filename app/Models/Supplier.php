@@ -3,18 +3,37 @@
 namespace App\Models;
 
 use App\Services\CategoryService;
+use App\Support\LimitPolicy;
+use App\Support\QueryContext;
+use App\Traits\PaginatesCollections;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Support\Facades\DB;
 
 #[Fillable(['manager', 'name', 'logo', 'cover', 'description', 'is_visible', 'is_verified'])]
 class Supplier extends Model
 {
-    use HasFactory, SoftDeletes;
+    use HasFactory, PaginatesCollections, SoftDeletes;
 
     protected $with = ['contacts'];
+
+    /**
+     * Re-read a Supplier's final persisted state prepared for SupplierResource in the
+     * given context (counts via prepareResourceContext; contacts via $with).
+     */
+    public static function findForResource(int $id, string $context): self
+    {
+        QueryContext::ensureValid($context);
+
+        $query = match ($context) {
+            QueryContext::PUBLIC => static::public(),
+            QueryContext::ADMIN => static::query(),
+            QueryContext::TRASHED => static::onlyTrashed(),
+        };
+
+        return $query->prepareResourceContext($context)->findOrFail($id);
+    }
 
     protected function casts(): array
     {
@@ -39,125 +58,109 @@ class Supplier extends Model
         return $this->hasMany(Product::class);
     }
 
-    // public function scopeApplyIndexFilters($query, $request, $isPublic = true)
-    public function scopeApplyIndexFilters($query, $request, string $context = 'public')
+    public function scopeApplyIndexFilters($query, $request, string $context)
     {
-        $isPublic = $context === 'public';
+        QueryContext::ensureValid($context);
+
+        $isTrashed = $context === 'trashed';
+
         if ($request->has('search') && $request->search) {
             $search = $request->search;
-            $query->where(function ($q) use ($search, $isPublic) {
+            $query->where(function ($q) use ($search, $context, $isTrashed) {
                 $q->where('name', 'like', "%{$search}%")
                     ->orWhere('manager', 'like', "%{$search}%")
-                    ->orWhereHas('products', function ($pq) use ($search, $isPublic) {
-                        if ($isPublic) {
-                            $pq->publiclyEligible();
-                        }
-                        $pq->whereHas('category', function ($cq) use ($search) {
-                            $cq->where('name', 'like', "%{$search}%")
-                                ->orWhereHas('parent', function ($pq2) use ($search) {
-                                    $pq2->where('name', 'like', "%{$search}%");
+                    ->orWhereHas('products', function ($pq) use ($search, $context, $isTrashed) {
+                        $pq->forSupplierContext($context)
+                            ->whereHas('category', function ($cq) use ($search, $isTrashed) {
+                                if ($isTrashed) {
+                                    $cq->withTrashed();
+                                }
+
+                                $cq->where(function ($nameQuery) use ($search, $isTrashed) {
+                                    $nameQuery->where('name', 'like', "%{$search}%")
+                                        ->orWhereHas('parent', function ($pq2) use ($search, $isTrashed) {
+                                            if ($isTrashed) {
+                                                $pq2->withTrashed();
+                                            }
+
+                                            $pq2->where('name', 'like', "%{$search}%");
+                                        });
                                 });
-                        });
+                            });
                     });
             });
         }
 
         if ($request->has('category_ids') && is_array($request->category_ids)) {
             $categoryService = app(CategoryService::class);
-            $expandedCategoryIds = $categoryService->getExpandedCategoryIds($request->category_ids);
+            $expandedCategoryIds = $categoryService->getExpandedCategoryIds($request->category_ids, $isTrashed);
 
-            $query->whereHas('products', function ($q) use ($expandedCategoryIds, $isPublic) {
-                if ($isPublic) {
-                    $q->publiclyEligible();
-                }
-                $q->whereIn('category_id', $expandedCategoryIds);
+            $query->whereHas('products', function ($q) use ($expandedCategoryIds, $context) {
+                $q->forSupplierContext($context)
+                    ->whereIn('products.category_id', $expandedCategoryIds);
             });
         }
 
+        // `categories` is derived through Products (SupplierService::loadDerivedCategories).
+        $includes = [];
+
         if ($request->has('includes') && is_array($request->includes)) {
-            $includes = [];
-
-            foreach ($request->includes as $include) {
-                if ($include !== 'categories') {
-                    $includes[] = $include;
-                }
-            }
-
-            $query->prepareResourceContext(
-                $context,
-                $includes
-            );
-        } else {
-            $query->prepareResourceContext($context);
+            $includes = array_values(array_diff($request->includes, ['categories']));
         }
+
+        $query->prepareResourceContext(
+            $context,
+            $includes,
+            LimitPolicy::previewLimits($request, ['products'])
+        );
 
         return $query;
     }
 
-    public function scopePrepareResourceContext($query, $context = 'public', $includes = [])
+    /**
+     * Prepare counts and eager loads for the given context.
+     *
+     * products_count          = Products applicable to the Supplier in this context.
+     * parent_categories_count = DISTINCT Parent Categories mapped from those Products
+     *                           (Product on Parent => Parent, Product on Child => Child.parent).
+     *
+     * `products` include = bounded per-Supplier preview of the same applicable Products,
+     * in canonical Product listing order. The counts above always describe the full set.
+     *
+     * @param  array<int, string>  $includes
+     * @param  array<string, int>  $previewLimits  e.g. ['products' => 4]
+     */
+    public function scopePrepareResourceContext($query, string $context, array $includes = [], array $previewLimits = [])
     {
-        $isPublic = ($context === 'public');
-        $isTrashed = ($context === 'trashed');
+        QueryContext::ensureValid($context);
 
-        if (! empty($includes)) {
-            $query->with($includes);
+        if (in_array('products', $includes, true)) {
+            $productsLimit = $previewLimits['products'] ?? LimitPolicy::defaultPreviewLimit();
+            $referenceTime = now();
+
+            $query->with(['products' => function ($q) use ($context, $productsLimit, $referenceTime) {
+                $q->forSupplierContext($context)
+                    ->orderByCanonicalListing($referenceTime)
+                    ->limit($productsLimit);
+            }]);
         }
 
-        $parentCountQuery = Category::selectRaw('COUNT(DISTINCT IFNULL(categories.parent_id, categories.id))')
-            ->join('products', 'products.category_id', '=', 'categories.id')
-            ->whereColumn('products.supplier_id', 'suppliers.id');
+        $parentCountQuery = Product::query()
+            ->forSupplierContext($context)
+            ->join('categories as mapped_categories', 'mapped_categories.id', '=', 'products.category_id')
+            ->whereColumn('products.supplier_id', 'suppliers.id')
+            ->selectRaw('COUNT(DISTINCT COALESCE(mapped_categories.parent_id, mapped_categories.id))');
 
-        if ($isTrashed) {
-            // Trashed Supplier: Count products that were deleted by this supplier
-            $parentCountQuery->where(function ($q) {
-                $q->whereNull('products.deleted_at')
-                    ->orWhereExists(function ($sub) {
-                        $sub->select(DB::raw(1))
-                            ->from('deletion_blocks')
-                            ->whereColumn('deletion_blocks.target_id', 'products.id')
-                            ->where('deletion_blocks.target_type', Product::class)
-                            ->whereColumn('deletion_blocks.source_id', 'suppliers.id')
-                            ->where('deletion_blocks.source_type', self::class);
-                    });
-            });
-            // Categories themselves don't cascade delete from supplier, so they must be active or we don't count them?
-            // Actually, just ignore category deleted_at for trashed supplier since they are independent.
-        } else {
-            $parentCountQuery->whereNull('products.deleted_at')
-                ->whereNull('categories.deleted_at');
+        if ($context === 'admin') {
+            $parentCountQuery->whereNull('mapped_categories.deleted_at');
         }
 
-        if ($isPublic) {
-            $parentCountQuery->where('products.is_visible', true)
-                ->where('categories.is_visible', true);
-        }
-
-        // 1. MUST select before withCount to preserve column overwriting
+        // Select before withCount so the count column is not overwritten.
         $query->select('suppliers.*')->selectSub($parentCountQuery, 'parent_categories_count');
 
-        // 2. Then apply withCount
-        if ($isPublic) {
-            $query->withCount(['products' => function ($q) {
-                $q->publiclyEligible();
-            }]);
-        } elseif ($isTrashed) {
-            $query->withCount(['products' => function ($q) {
-                // Count active products + products deleted by this supplier
-                $q->withTrashed()->where(function ($query) {
-                    $query->whereNull('products.deleted_at')
-                        ->orWhereExists(function ($sub) {
-                            $sub->select(DB::raw(1))
-                                ->from('deletion_blocks')
-                                ->whereColumn('deletion_blocks.target_id', 'products.id')
-                                ->where('deletion_blocks.target_type', Product::class)
-                                ->whereColumn('deletion_blocks.source_id', 'suppliers.id')
-                                ->where('deletion_blocks.source_type', self::class);
-                        });
-                });
-            }]);
-        } else {
-            $query->withCount('products');
-        }
+        $query->withCount(['products' => function ($q) use ($context) {
+            $q->forSupplierContext($context);
+        }]);
 
         return $query;
     }
@@ -173,19 +176,5 @@ class Supplier extends Model
         // Trashed endpoints override the sorting (deleted_at), but regular admin uses this:
         return $query->orderByDesc('created_at')
             ->orderByDesc('id');
-    }
-
-    public function scopePaginateOrLimit($query, $request, $defaultLimit = 16)
-    {
-        $limit = $request->input('limit', $defaultLimit);
-        $paginate = filter_var($request->input('paginate', true), FILTER_VALIDATE_BOOLEAN);
-
-        if ($paginate) {
-            return $query->cursorPaginate($limit)->appends($request->query());
-        }
-
-        $limit = min((int) $limit, 50); // Hard cap for unpaginated
-
-        return $query->limit($limit)->get();
     }
 }

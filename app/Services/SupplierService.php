@@ -5,8 +5,15 @@ namespace App\Services;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\Supplier;
+use App\Support\LimitPolicy;
+use App\Support\QueryContext;
 use Exception;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Pagination\CursorPaginator;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -69,10 +76,13 @@ class SupplierService
     //     }
     // }
 
-    public function loadDerivedCategories($suppliers, string $context = 'admin'): void
+    /**
+     * Load each Supplier's derived `categories` as a bounded per-Supplier preview
+     * (at most $limit DISTINCT mapped Parent Categories per Supplier).
+     */
+    public function loadDerivedCategories($suppliers, string $context, ?int $limit = null): void
     {
-        $isPublic = $context === 'public';
-        $isTrashed = $context === 'trashed';
+        QueryContext::ensureValid($context);
 
         /*
         * Normalize:
@@ -83,19 +93,19 @@ class SupplierService
         if ($suppliers instanceof Supplier) {
             $supplierCollection = collect([$suppliers]);
         } elseif (
-            $suppliers instanceof \Illuminate\Pagination\CursorPaginator
-            || $suppliers instanceof \Illuminate\Pagination\LengthAwarePaginator
-            || $suppliers instanceof \Illuminate\Pagination\Paginator
+            $suppliers instanceof CursorPaginator
+            || $suppliers instanceof LengthAwarePaginator
+            || $suppliers instanceof Paginator
         ) {
             $supplierCollection = $suppliers->getCollection();
-        } elseif ($suppliers instanceof \Illuminate\Support\Collection) {
+        } elseif ($suppliers instanceof Collection) {
             $supplierCollection = $suppliers;
         } else {
             $supplierCollection = collect($suppliers);
         }
 
         $supplierCollection = $supplierCollection
-            ->filter(fn($supplier) => $supplier instanceof Supplier)
+            ->filter(fn ($supplier) => $supplier instanceof Supplier)
             ->values();
 
         if ($supplierCollection->isEmpty()) {
@@ -114,45 +124,9 @@ class SupplierService
         * Product on Parent => Parent itself
         * Product on Child  => Child's Parent
         */
-        $productsQuery = Product::query()
-            ->whereIn('products.supplier_id', $supplierIds);
-
-        if ($isPublic) {
-            $productsQuery->publiclyEligible();
-        } elseif ($isTrashed) {
-            $productMorph = (new Product)->getMorphClass();
-            $supplierMorph = (new Supplier)->getMorphClass();
-
-            $productsQuery
-                ->withTrashed()
-                ->where(function ($q) use ($productMorph, $supplierMorph) {
-                    $q->whereNull('products.deleted_at')
-                        ->orWhereExists(function ($sub) use ($productMorph, $supplierMorph) {
-                            $sub->selectRaw('1')
-                                ->from('deletion_blocks')
-                                ->whereColumn(
-                                    'deletion_blocks.blockable_id',
-                                    'products.id'
-                                )
-                                ->where(
-                                    'deletion_blocks.blockable_type',
-                                    $productMorph
-                                )
-                                ->whereColumn(
-                                    'deletion_blocks.source_id',
-                                    'products.supplier_id'
-                                )
-                                ->where(
-                                    'deletion_blocks.source_type',
-                                    $supplierMorph
-                                );
-                        });
-                });
-        } else {
-            $productsQuery->whereNull('products.deleted_at');
-        }
-
-        $results = $productsQuery
+        $pairs = Product::query()
+            ->forSupplierContext($context)
+            ->whereIn('products.supplier_id', $supplierIds)
             ->join('categories', 'products.category_id', '=', 'categories.id')
             ->select(
                 'products.supplier_id',
@@ -161,7 +135,13 @@ class SupplierService
                 )
             )
             ->distinct()
-            ->get();
+            ->toBase();
+
+        $results = $this->boundDerivedCategoryPairs(
+            $pairs,
+            $context,
+            $limit ?? LimitPolicy::defaultPreviewLimit()
+        );
 
         $categoryIds = $results
             ->pluck('parent_category_id')
@@ -173,25 +153,23 @@ class SupplierService
         /*
         * CategoryResource counts are GLOBAL Category counts
         * for the current context — never Supplier-specific.
+        *
+        * Trashed: mapped Parent Categories must not disappear merely
+        * because the Category row itself is soft-deleted.
         */
-        $categoriesQuery = Category::query()
-            ->whereIn('categories.id', $categoryIds);
+        $categoriesQuery = $context === 'trashed'
+            ? Category::withTrashed()
+            : Category::query();
 
-        if ($isPublic) {
-            $categoriesQuery->public();
+        $categoriesQuery->whereIn('categories.id', $categoryIds);
 
-            $categoryContext = 'public';
-        } else {
-            /*
-            * Supplier being trashed does NOT make its Categories trashed.
-            * Category counts remain global Admin Category counts.
-            */
-            $categoryContext = 'admin';
+        if ($context === 'public') {
+            $categoriesQuery->publiclyEligible();
         }
 
         $categories = $categoriesQuery
             ->prepareResourceContext(
-                $categoryContext,
+                $context,
                 ['parent']
             )
             ->get()
@@ -217,6 +195,52 @@ class SupplierService
                 )
             );
         }
+    }
+
+    /**
+     * Rank each Supplier's DISTINCT (supplier_id, parent_category_id) pairs with the canonical
+     * Category order for the context and keep the first $limit per Supplier — in SQL, one query.
+     *
+     * Public: effective public Product count DESC, id DESC (same aggregates as CategoryResource).
+     * Admin/Trashed: id ASC.
+     *
+     * @return Collection<int, object{supplier_id: int, parent_category_id: int, preview_rank: int}>
+     */
+    private function boundDerivedCategoryPairs(QueryBuilder $pairs, string $context, int $limit): Collection
+    {
+        $ranked = DB::query()
+            ->fromSub($pairs, 'pairs')
+            ->select('pairs.supplier_id', 'pairs.parent_category_id');
+
+        if ($context === 'public') {
+            $eligibleCategories = Category::publiclyEligible()
+                ->whereIn('categories.id', DB::query()->fromSub($pairs, 'candidate_pairs')->select('candidate_pairs.parent_category_id'))
+                ->prepareResourceContext('public')
+                ->toBase();
+
+            $ranked->joinSub(
+                Category::withEffectiveProductsCount($eligibleCategories),
+                'ranked_categories',
+                'ranked_categories.id',
+                '=',
+                'pairs.parent_category_id'
+            )->selectRaw('ROW_NUMBER() OVER (PARTITION BY pairs.supplier_id ORDER BY ranked_categories.effective_products_count DESC, ranked_categories.id DESC) as preview_rank');
+        } else {
+            $ranked->join('categories as ranked_categories', 'ranked_categories.id', '=', 'pairs.parent_category_id');
+
+            if ($context === 'admin') {
+                $ranked->whereNull('ranked_categories.deleted_at');
+            }
+
+            $ranked->selectRaw('ROW_NUMBER() OVER (PARTITION BY pairs.supplier_id ORDER BY ranked_categories.id ASC) as preview_rank');
+        }
+
+        return DB::query()
+            ->fromSub($ranked, 'ranked_pairs')
+            ->where('ranked_pairs.preview_rank', '<=', $limit)
+            ->orderBy('ranked_pairs.supplier_id')
+            ->orderBy('ranked_pairs.preview_rank')
+            ->get();
     }
 
     // public function loadDerivedCategories($suppliers, bool $isPublic): void
@@ -333,7 +357,8 @@ class SupplierService
             $coverPath = $cover->store('suppliers/covers', 'public');
         }
 
-        $isVisible = $data['is_visible'] ?? true;
+        // Omitted/null => visible by default; multipart "0"/"1" parsed like false/true.
+        $isVisible = LifecycleService::requestedVisibility($data) ?? true;
         unset($data['is_visible']);
         $data['is_visible'] = true; // Always start physical state as true to let hideSupplier add blocks
         $data['is_verified'] = $data['is_verified'] ?? false;
@@ -402,11 +427,9 @@ class SupplierService
             $shouldReplaceCover = true;
         }
 
-        $requestedIsVisible = null;
-        if (array_key_exists('is_visible', $data)) {
-            $requestedIsVisible = $data['is_visible'];
-            unset($data['is_visible']);
-        }
+        // Multipart "0"/"1" are parsed like false/true; omitted/null => no visibility change.
+        $requestedIsVisible = LifecycleService::requestedVisibility($data);
+        unset($data['is_visible']);
 
         $phone = null;
         if (array_key_exists('phone', $data)) {

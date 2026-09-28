@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Category;
 
+use App\Support\LimitPolicy;
 use Illuminate\Foundation\Http\FormRequest;
 
 class CategoryIndexRequest extends FormRequest
@@ -16,11 +17,12 @@ class CategoryIndexRequest extends FormRequest
         return [
             'parent_id' => 'nullable|integer|exists:categories,id',
             'search' => 'nullable|string',
-            'limit' => 'nullable|integer|min:1|max:100',
+            'limit' => LimitPolicy::collectionLimitRules(),
             'paginate' => 'nullable|boolean',
             'parent_only' => 'nullable|boolean',
             'includes' => 'nullable|array',
             'includes.*' => 'string|in:children,parent',
+            'children_limit' => LimitPolicy::previewLimitRules(),
         ];
     }
 }

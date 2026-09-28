@@ -12,10 +12,11 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\VisibilityBlock;
 use App\Services\ProductService;
+use App\Support\QueryContext;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Validation\ValidationException;
 use Illuminate\Pagination\CursorPaginator;
+use Illuminate\Validation\ValidationException;
 
 class ProductController extends Controller
 {
@@ -145,7 +146,7 @@ class ProductController extends Controller
 
     public function store(StoreProductRequest $request): JsonResponse
     {
-        $category = Category::with(['parent' => fn($q) => $q->withTrashed()])->find($request->category_id);
+        $category = Category::with(['parent' => fn ($q) => $q->withTrashed()])->find($request->category_id);
         if ($category && $category->parent_id && $category->parent && $category->parent->trashed()) {
             throw ValidationException::withMessages([
                 'category_id' => 'Cannot assign Product to a Category whose Parent is deleted.',
@@ -154,8 +155,10 @@ class ProductController extends Controller
 
         $product = $this->productService->createProduct($request->validated());
 
+        $product->loadResourceRelations(['supplier', 'category', 'images', 'deliveryAreas'], 'admin');
+
         return $this->successResponse(
-            new ProductResource($product->load(['supplier', 'category.parent', 'images', 'deliveryAreas'])),
+            new ProductResource($product),
             'تم إضافة المنتج بنجاح.',
             201
         );
@@ -194,12 +197,34 @@ class ProductController extends Controller
         );
     }
 
+    /**
+     * Explicit Trashed Show: resolves ONLY a soft-deleted Product (active => 404) and prepares
+     * its relationships in the Trashed context (soft-deleted dependencies stay visible).
+     */
+    public function showTrashed(ProductGetRequest $request, $id): JsonResponse
+    {
+        $includes = [];
+
+        if ($request->has('includes') && is_array($request->includes)) {
+            $includes = array_values(array_intersect($request->includes, ['supplier', 'category', 'images', 'deliveryAreas']));
+        }
+
+        $product = Product::onlyTrashed()
+            ->withResourceRelations($includes, QueryContext::TRASHED)
+            ->findOrFail($id);
+
+        return $this->successResponse(
+            new ProductResource($product),
+            'تم جلب تفاصيل المنتج المحذوف بنجاح.'
+        );
+    }
+
     public function update(UpdateProductRequest $request, $id): JsonResponse
     {
         $product = Product::withTrashed()->findOrFail($id);
 
         if ($request->has('category_id')) {
-            $category = Category::with(['parent' => fn($q) => $q->withTrashed()])->find($request->category_id);
+            $category = Category::with(['parent' => fn ($q) => $q->withTrashed()])->find($request->category_id);
             if ($category && $category->parent_id && $category->parent && $category->parent->trashed()) {
                 throw ValidationException::withMessages([
                     'category_id' => 'Cannot assign Product to a Category whose Parent is deleted.',
@@ -207,10 +232,16 @@ class ProductController extends Controller
             }
         }
 
-        $product = $this->productService->updateProduct($product, $request->validated());
+        $product = $this->productService->updateProduct($product, $request->validated())->fresh();
+
+        // Admin may update a soft-deleted Product; its relationships then follow Trashed semantics.
+        $product->loadResourceRelations(
+            ['supplier', 'category', 'images', 'deliveryAreas'],
+            $product->trashed() ? 'trashed' : 'admin'
+        );
 
         return $this->successResponse(
-            new ProductResource($product->fresh(['supplier', 'category.parent', 'images', 'deliveryAreas'])),
+            new ProductResource($product),
             'تم تحديث المنتج بنجاح.'
         );
     }

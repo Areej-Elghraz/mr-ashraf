@@ -21,36 +21,169 @@ class LifecycleService
         }
 
         DB::transaction(function () use ($source, $targets) {
-            $now = Carbon::now();
-            $sourceType = $source->getMorphClass();
-            $sourceId = $source->id;
+            $this->applyVisibilitySource($source->getMorphClass(), $source->id, $targets);
+        });
+    }
 
-            $targetMap = []; // to update is_visible later
+    /**
+     * Copy every visibility cause currently blocking $from onto $targets (additive).
+     *
+     * Used when a Category is attached under a Parent: the targets inherit the Parent's
+     * blocker sources, so later removing a source (e.g. showing the Parent) behaves correctly.
+     */
+    public function inheritVisibility(Model $from, array $targets): void
+    {
+        if (empty($targets)) {
+            return;
+        }
 
-            foreach ($targets as $target) {
-                $blockableType = $target->getMorphClass();
-                $blockableId = $target->id;
+        $sources = VisibilityBlock::where('blockable_type', $from->getMorphClass())
+            ->where('blockable_id', $from->id)
+            ->get(['source_type', 'source_id']);
 
-                $targetMap[$blockableType][] = $blockableId;
+        if ($sources->isEmpty()) {
+            return;
+        }
 
-                VisibilityBlock::firstOrCreate([
-                    'blockable_type' => $blockableType,
-                    'blockable_id' => $blockableId,
-                    'source_type' => $sourceType,
-                    'source_id' => $sourceId,
-                ], [
-                    'created_at' => $now,
-                ]);
-            }
-
-            // Set is_visible = false for all targets immediately
-            foreach ($targetMap as $type => $ids) {
-                $modelClass = Relation::getMorphedModel($type);
-                if ($modelClass) {
-                    $modelClass::withTrashed()->whereIn('id', $ids)->update(['is_visible' => false]);
-                }
+        DB::transaction(function () use ($sources, $targets) {
+            foreach ($sources as $source) {
+                $this->applyVisibilitySource($source->source_type, $source->source_id, $targets);
             }
         });
+    }
+
+    /**
+     * Reconcile the causes a target inherits from its dependencies after those dependencies change.
+     *
+     * The applicable set is derived from the FINAL dependencies: causes reachable only through the
+     * old dependencies are removed, every cause of the new dependencies is ensured (no duplicates),
+     * and causes still reachable through the new graph are never removed. Causes from any other
+     * source (e.g. the target's own) are untouched. Physical visibility is then recalculated.
+     *
+     * @param  array<int, Model|null>  $oldDependencies
+     * @param  array<int, Model|null>  $newDependencies
+     */
+    public function reconcileInheritedVisibility(Model $target, array $oldDependencies, array $newDependencies): void
+    {
+        $oldSources = $this->visibilitySourcesOf($oldDependencies);
+        $newSources = $this->visibilitySourcesOf($newDependencies);
+
+        $staleSources = array_diff_key($oldSources, $newSources);
+        unset($staleSources[$target->getMorphClass().':'.$target->id]);
+
+        DB::transaction(function () use ($target, $staleSources, $newSources) {
+            foreach ($staleSources as [$sourceType, $sourceId]) {
+                VisibilityBlock::where('blockable_type', $target->getMorphClass())
+                    ->where('blockable_id', $target->id)
+                    ->where('source_type', $sourceType)
+                    ->where('source_id', $sourceId)
+                    ->delete();
+            }
+
+            foreach ($newSources as [$sourceType, $sourceId]) {
+                $this->applyVisibilitySource($sourceType, $sourceId, [$target]);
+            }
+
+            $this->recalculateVisibility([$target->getMorphClass() => [$target->id]]);
+        });
+    }
+
+    /**
+     * Idempotently set a record's OWN visibility intent (its self-source cause only).
+     * External causes are never touched; no lifecycle churn when the intent is unchanged.
+     */
+    public function setSelfVisibility(Model $model, bool $visible): void
+    {
+        $hasSelfCause = VisibilityBlock::where('blockable_type', $model->getMorphClass())
+            ->where('blockable_id', $model->id)
+            ->where('source_type', $model->getMorphClass())
+            ->where('source_id', $model->id)
+            ->exists();
+
+        if (! $visible && ! $hasSelfCause) {
+            $this->hide($model, [$model]);
+        } elseif ($visible && $hasSelfCause) {
+            $this->show($model, [$model]);
+        }
+    }
+
+    /**
+     * The requested self-visibility from validated input (`nullable|boolean`).
+     *
+     * Omitted or null => null (no change / default). Multipart "0"/"1" are parsed like
+     * false/true; only values the boolean validation rule already accepts reach here.
+     */
+    public static function requestedVisibility(array $data): ?bool
+    {
+        if (! array_key_exists('is_visible', $data) || $data['is_visible'] === null) {
+            return null;
+        }
+
+        return filter_var($data['is_visible'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+    }
+
+    /**
+     * Distinct visibility causes currently blocking any of the given models, keyed by "type:id".
+     *
+     * @param  array<int, Model|null>  $models
+     * @return array<string, array{0: string, 1: int}>
+     */
+    private function visibilitySourcesOf(array $models): array
+    {
+        $models = array_values(array_filter($models));
+
+        if (empty($models)) {
+            return [];
+        }
+
+        $blocks = VisibilityBlock::where(function ($query) use ($models) {
+            foreach ($models as $model) {
+                $query->orWhere(function ($blockable) use ($model) {
+                    $blockable->where('blockable_type', $model->getMorphClass())
+                        ->where('blockable_id', $model->id);
+                });
+            }
+        })->get(['source_type', 'source_id']);
+
+        $sources = [];
+        foreach ($blocks as $block) {
+            $sources[$block->source_type.':'.$block->source_id] = [$block->source_type, (int) $block->source_id];
+        }
+
+        return $sources;
+    }
+
+    /**
+     * Record one visibility source on all targets and hide them physically.
+     */
+    private function applyVisibilitySource(string $sourceType, int $sourceId, array $targets): void
+    {
+        $now = Carbon::now();
+        $targetMap = []; // to update is_visible later
+
+        foreach ($targets as $target) {
+            $blockableType = $target->getMorphClass();
+            $blockableId = $target->id;
+
+            $targetMap[$blockableType][] = $blockableId;
+
+            VisibilityBlock::firstOrCreate([
+                'blockable_type' => $blockableType,
+                'blockable_id' => $blockableId,
+                'source_type' => $sourceType,
+                'source_id' => $sourceId,
+            ], [
+                'created_at' => $now,
+            ]);
+        }
+
+        // Set is_visible = false for all targets immediately
+        foreach ($targetMap as $type => $ids) {
+            $modelClass = Relation::getMorphedModel($type);
+            if ($modelClass) {
+                $modelClass::withTrashed()->whereIn('id', $ids)->update(['is_visible' => false]);
+            }
+        }
     }
 
     /**
@@ -224,73 +357,5 @@ class LifecycleService
                 $modelClass::withTrashed()->whereIn('id', $unblockedIds)->update(['deleted_at' => null]);
             }
         }
-    }
-
-    /**
-     * Inherit visibility provenance for a newly created record from its parents.
-     */
-    public function inheritVisibilityProvenance(Model $target, array $parents, bool $isExplicitlyHidden): void
-    {
-        DB::transaction(function () use ($target, $parents, $isExplicitlyHidden) {
-            $now = Carbon::now();
-            $blockableType = $target->getMorphClass();
-            $blockableId = $target->id;
-            $blocksToInsert = [];
-            $uniqueSources = []; // track source_type + source_id
-
-            // Gather blocks from parents
-            foreach ($parents as $parent) {
-                if (! $parent) {
-                    continue;
-                }
-
-                $parentType = $parent->getMorphClass();
-                $parentId = $parent->id;
-
-                $parentBlocks = VisibilityBlock::where('blockable_type', $parentType)
-                    ->where('blockable_id', $parentId)
-                    ->get();
-
-                foreach ($parentBlocks as $block) {
-                    $key = $block->source_type.'_'.$block->source_id;
-                    if (! isset($uniqueSources[$key])) {
-                        $uniqueSources[$key] = true;
-                        $blocksToInsert[] = [
-                            'blockable_type' => $blockableType,
-                            'blockable_id' => $blockableId,
-                            'source_type' => $block->source_type,
-                            'source_id' => $block->source_id,
-                            'created_at' => $now,
-                            'updated_at' => $now,
-                        ];
-                    }
-                }
-            }
-
-            // Self-source block if explicitly hidden
-            if ($isExplicitlyHidden) {
-                $key = $blockableType.'_'.$blockableId;
-                if (! isset($uniqueSources[$key])) {
-                    $uniqueSources[$key] = true;
-                    $blocksToInsert[] = [
-                        'blockable_type' => $blockableType,
-                        'blockable_id' => $blockableId,
-                        'source_type' => $blockableType,
-                        'source_id' => $blockableId,
-                        'created_at' => $now,
-                        'updated_at' => $now,
-                    ];
-                }
-            }
-
-            if (! empty($blocksToInsert)) {
-                VisibilityBlock::insert($blocksToInsert);
-                $target->is_visible = false;
-                $target->saveQuietly();
-            } else {
-                $target->is_visible = true;
-                $target->saveQuietly();
-            }
-        });
     }
 }

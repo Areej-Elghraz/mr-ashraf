@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Category;
 
+use App\Support\LimitPolicy;
 use Illuminate\Foundation\Http\FormRequest;
 
 class CategoryGetRequest extends FormRequest
@@ -16,6 +17,7 @@ class CategoryGetRequest extends FormRequest
         return [
             'includes' => 'nullable|array',
             'includes.*' => 'string|in:children,parent',
+            'children_limit' => LimitPolicy::previewLimitRules(),
         ];
     }
 }

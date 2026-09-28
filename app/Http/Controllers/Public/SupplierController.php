@@ -3,15 +3,15 @@
 namespace App\Http\Controllers\Public;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Supplier\SupplierGetRequest;
 use App\Http\Requests\Supplier\SupplierIndexRequest;
 use App\Http\Resources\SupplierResource;
-use App\Models\Category;
 use App\Models\Supplier;
 use App\Services\SupplierService;
+use App\Support\LimitPolicy;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class SupplierController extends Controller
 {
@@ -19,15 +19,15 @@ class SupplierController extends Controller
 
     public function index(SupplierIndexRequest $request): JsonResponse
     {
-        $query = Supplier::public()->applyIndexFilters($request, true);
+        $query = Supplier::public()->applyIndexFilters($request, 'public');
         $totalCount = (clone $query)->distinct()->count('suppliers.id');
         $query->applyIndexSort(true);
 
-        $suppliers = $query->paginateOrLimit($request, 6);
+        $suppliers = $query->paginateOrLimit($request);
 
         if ($request->has('includes') && in_array('categories', $request->includes)) {
             // app(SupplierService::class)->loadDerivedCategories($suppliers, true);
-            app(SupplierService::class)->loadDerivedCategories($suppliers, 'public');
+            app(SupplierService::class)->loadDerivedCategories($suppliers, 'public', LimitPolicy::previewLimit($request, 'categories'));
         }
 
         $data = $this->formatCollectionResponse(
@@ -87,7 +87,7 @@ class SupplierController extends Controller
     //     );
     // }
 
-    public function show(Request $request, Supplier $supplier): JsonResponse
+    public function show(SupplierGetRequest $request, Supplier $supplier): JsonResponse
     {
         if (! $supplier->is_visible) {
             return $this->errorResponse(
@@ -97,26 +97,13 @@ class SupplierController extends Controller
             );
         }
 
-        $parentCountQuery = Category::selectRaw('COUNT(DISTINCT IFNULL(categories.parent_id, categories.id))')
-            ->join('products', 'products.category_id', '=', 'categories.id')
-            ->whereColumn('products.supplier_id', 'suppliers.id')
-            ->whereNull('products.deleted_at')
-            ->where('products.is_visible', true)
-            ->whereNull('categories.deleted_at')
-            ->where('categories.is_visible', true);
-
-        $supplier = Supplier::select('suppliers.*')
-            ->selectSub($parentCountQuery, 'parent_categories_count')
-            ->withCount([
-                'products' => function ($q) {
-                    $q->publiclyEligible();
-                },
-            ])
+        $supplier = Supplier::public()
+            ->prepareResourceContext('public')
             ->findOrFail($supplier->id);
 
         if ($request->has('includes') && is_array($request->includes) && in_array('categories', $request->includes, true)) {
             // app(SupplierService::class)->loadDerivedCategories($supplier, true);
-            app(SupplierService::class)->loadDerivedCategories($supplier, 'public');
+            app(SupplierService::class)->loadDerivedCategories($supplier, 'public', LimitPolicy::previewLimit($request, 'categories'));
         }
 
         return $this->successResponse(

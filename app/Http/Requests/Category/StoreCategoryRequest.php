@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Category;
 
+use App\Models\Category;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -16,7 +17,8 @@ class StoreCategoryRequest extends FormRequest
     {
         return [
             'name' => 'required|string|max:255',
-            'parent_id' => 'nullable|exists:categories,id',
+            // Only an active top-level Category can be a Parent (hidden-but-active is valid).
+            'parent_id' => ['nullable', Category::validParentRule()],
             'image' => [
                 Rule::requiredIf(empty($this->input('parent_id'))),
                 'nullable',

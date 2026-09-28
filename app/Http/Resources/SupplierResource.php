@@ -28,6 +28,8 @@ class SupplierResource extends JsonResource
             'products_count' => $this->products_count ?? 0,
             'parent_categories_count' => $this->parent_categories_count ?? 0,
             'categories' => CategoryResource::collection($this->whenLoaded('derivedCategories')),
+            // Bounded preview; products_count above describes the full applicable set.
+            'products' => ProductResource::collection($this->whenLoaded('products')),
         ];
     }
 }

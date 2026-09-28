@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\QueryContext;
+use App\Traits\PaginatesCollections;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -37,7 +39,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 ])]
 class Product extends Model
 {
-    use HasFactory, SoftDeletes;
+    use HasFactory, PaginatesCollections, SoftDeletes;
 
     protected function casts(): array
     {
@@ -70,14 +72,45 @@ class Product extends Model
                 $q->where('suppliers.is_visible', true)->whereNull('suppliers.deleted_at');
             })
             ->whereHas('category', function ($q) {
-                $q->where('categories.is_visible', true)->whereNull('categories.deleted_at')
-                    ->where(function ($sub) {
-                        $sub->whereNull('categories.parent_id')
-                            ->orWhereHas('parent', function ($p) {
-                                $p->where('categories.is_visible', true)->whereNull('categories.deleted_at');
-                            });
+                // Canonical Category eligibility (Child requires an eligible Parent).
+                $q->publiclyEligible();
+            });
+    }
+
+    /**
+     * Constrain Products to those applicable to their Supplier in the given context.
+     *
+     * public  => canonical publicly eligible Products.
+     * admin   => non-soft-deleted Products, hidden included.
+     * trashed => non-soft-deleted Products plus Products holding a deletion block
+     *            sourced by their own Supplier (cascade provenance, overlapping causes kept).
+     */
+    public function scopeForSupplierContext($query, string $context)
+    {
+        QueryContext::ensureValid($context);
+
+        if ($context === 'public') {
+            return $query->publiclyEligible();
+        }
+
+        if ($context === 'trashed') {
+            $productMorph = (new self)->getMorphClass();
+            $supplierMorph = (new Supplier)->getMorphClass();
+
+            return $query->withTrashed()->where(function ($q) use ($productMorph, $supplierMorph) {
+                $q->whereNull('products.deleted_at')
+                    ->orWhereExists(function ($sub) use ($productMorph, $supplierMorph) {
+                        $sub->selectRaw('1')
+                            ->from('deletion_blocks')
+                            ->where('deletion_blocks.blockable_type', $productMorph)
+                            ->whereColumn('deletion_blocks.blockable_id', 'products.id')
+                            ->where('deletion_blocks.source_type', $supplierMorph)
+                            ->whereColumn('deletion_blocks.source_id', 'products.supplier_id');
                     });
             });
+        }
+
+        return $query;
     }
 
     public function scopeFeatured($query, $referenceTime = null)
@@ -142,28 +175,36 @@ class Product extends Model
     public function scopeApplyIndexFilters($query, $request, $context = 'admin', $referenceTime = null)
     {
         $isPublic = $context === 'public';
+        // Trashed context: soft-deleted dependencies must stay matchable (query-enabling only).
+        $isTrashed = $context === 'trashed';
         if ($request->has('search')) {
             $search = $request->search;
-            $query->where(function ($q) use ($search, $isPublic) {
+            $query->where(function ($q) use ($search, $isPublic, $isTrashed) {
                 $q->where('products.name', 'like', "%{$search}%")
-                    ->orWhereHas('supplier', function ($sup) use ($search, $isPublic) {
+                    ->orWhereHas('supplier', function ($sup) use ($search, $isPublic, $isTrashed) {
                         if ($isPublic) {
                             $sup->public();
+                        } elseif ($isTrashed) {
+                            $sup->withTrashed();
                         }
                         $sup->where(function ($s2) use ($search) {
                             $s2->where('name', 'like', "%{$search}%")
                                 ->orWhere('manager', 'like', "%{$search}%");
                         });
                     })
-                    ->orWhereHas('category', function ($cat) use ($search, $isPublic) {
+                    ->orWhereHas('category', function ($cat) use ($search, $isPublic, $isTrashed) {
                         if ($isPublic) {
-                            $cat->public();
+                            $cat->publiclyEligible();
+                        } elseif ($isTrashed) {
+                            $cat->withTrashed();
                         }
-                        $cat->where(function ($c2) use ($search, $isPublic) {
+                        $cat->where(function ($c2) use ($search, $isPublic, $isTrashed) {
                             $c2->where('name', 'like', "%{$search}%")
-                                ->orWhereHas('parent', function ($parent) use ($search, $isPublic) {
+                                ->orWhereHas('parent', function ($parent) use ($search, $isPublic, $isTrashed) {
                                     if ($isPublic) {
-                                        $parent->public();
+                                        $parent->publiclyEligible();
+                                    } elseif ($isTrashed) {
+                                        $parent->withTrashed();
                                     }
                                     $parent->where('name', 'like', "%{$search}%");
                                 });
@@ -180,9 +221,13 @@ class Product extends Model
 
         if ($request->has('category_ids')) {
             $categoryIds = $request->category_ids;
-            $query->where(function ($q) use ($categoryIds) {
+            $query->where(function ($q) use ($categoryIds, $isTrashed) {
                 $q->whereIn('category_id', $categoryIds)
-                    ->orWhereHas('category', function ($c) use ($categoryIds) {
+                    ->orWhereHas('category', function ($c) use ($categoryIds, $isTrashed) {
+                        if ($isTrashed) {
+                            $c->withTrashed();
+                        }
+
                         $c->whereIn('parent_id', $categoryIds);
                     });
             });
@@ -277,7 +322,7 @@ class Product extends Model
                 ->fromSub(function ($q) use ($baseQuery, $timeObj) {
                     $q->from('products')
                         ->mergeWheres($baseQuery->wheres ?: [], $baseQuery->bindings['where'] ?? [])
-                        ->selectRaw('products.*, (CASE WHEN products.featured_from <= ? AND products.featured_until >= ? AND products.featured_cancelled_at IS NULL THEN 1 ELSE 0 END) as current_featured_sort', [$timeObj, $timeObj]);
+                        ->selectRaw('products.*, '.self::CURRENTLY_FEATURED_SQL.' as current_featured_sort', [$timeObj, $timeObj]);
                 }, 'products')
         );
 
@@ -286,21 +331,21 @@ class Product extends Model
             ->orderByDesc('id');
     }
 
-    public function scopePaginateOrLimit($query, $request)
+    /**
+     * 1 when the Product is currently Featured at the bound reference time (bind it twice), else 0.
+     */
+    public const CURRENTLY_FEATURED_SQL = '(CASE WHEN products.featured_from <= ? AND products.featured_until >= ? AND products.featured_cancelled_at IS NULL THEN 1 ELSE 0 END)';
+
+    /**
+     * Canonical Product listing order as plain ORDER BY expressions (currently Featured,
+     * latest created_at, id) for queries that cannot be wrapped, e.g. per-parent eager-load
+     * previews. One consistent internal reference time is used; it is not exposed.
+     */
+    public function scopeOrderByCanonicalListing($query, Carbon $referenceTime)
     {
-        $limit = $request->input('limit', 16);
-        $paginate = $request->input('paginate', true);
-
-        // Ensure paginate is treated as a boolean
-        $paginate = filter_var($paginate, FILTER_VALIDATE_BOOLEAN);
-
-        if ($paginate) {
-            return $query->cursorPaginate($limit)->appends($request->query());
-        }
-
-        $limit = min((int) $limit, 50); // Hard cap for unpaginated
-
-        return $query->limit($limit)->get();
+        return $query->orderByRaw(self::CURRENTLY_FEATURED_SQL.' desc', [$referenceTime, $referenceTime])
+            ->orderByDesc('products.created_at')
+            ->orderByDesc('products.id');
     }
 
     // public function scopeWithResourceRelations($query, array $includes, string $context = 'public')
@@ -315,7 +360,7 @@ class Product extends Model
     //         //             ['parent']
     //         //         );
     //         //     };
-    //         // } 
+    //         // }
     //         if ($include === 'category') {
     //             $relations['category'] = function ($q) use ($context) {
     //                 if ($context === 'trashed') {
@@ -346,11 +391,21 @@ class Product extends Model
     //     return $query;
     // }
 
-    public function scopeWithResourceRelations(
-        $query,
-        array $includes,
-        string $context = 'public'
-    ) {
+    /**
+     * Canonical eager-load definitions for ProductResource relationships.
+     *
+     * Supplier and Category are prepared with their own context-aware counts
+     * (Supplier::prepareResourceContext / Category::prepareResourceContext) so nested
+     * Resources never fall back to missing counts. Used by both query eager loading
+     * (scopeWithResourceRelations) and single-model loading (loadResourceRelations).
+     *
+     * @param  array<int, string>  $includes
+     * @return array<int|string, mixed>
+     */
+    public static function resourceRelations(array $includes, string $context): array
+    {
+        QueryContext::ensureValid($context);
+
         $relations = [];
 
         foreach ($includes as $include) {
@@ -375,8 +430,7 @@ class Product extends Model
                         $q->withTrashed();
                     }
 
-                    // لو عندك Supplier prepareResourceContext
-                    // استخدميه هنا حسب الـcontext.
+                    $q->prepareResourceContext($context);
                 };
 
                 continue;
@@ -391,6 +445,32 @@ class Product extends Model
                 $relations[] = $include;
             }
         }
+
+        return $relations;
+    }
+
+    /**
+     * Load ProductResource relationships on an already-retrieved Product.
+     *
+     * @param  array<int, string>  $includes
+     */
+    public function loadResourceRelations(array $includes, string $context): static
+    {
+        $relations = self::resourceRelations($includes, $context);
+
+        if (! empty($relations)) {
+            $this->load($relations);
+        }
+
+        return $this;
+    }
+
+    public function scopeWithResourceRelations(
+        $query,
+        array $includes,
+        string $context
+    ) {
+        $relations = self::resourceRelations($includes, $context);
 
         if (! empty($relations)) {
             $query->with($relations);

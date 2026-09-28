@@ -25,12 +25,15 @@ class CategoryService
 
     /**
      * Gets an array of category IDs including all descendants.
+     *
+     * $withTrashed includes soft-deleted children (Trashed context).
      */
-    public function getExpandedCategoryIds(array $categoryIds): array
+    public function getExpandedCategoryIds(array $categoryIds, bool $withTrashed = false): array
     {
         $allIds = collect($categoryIds);
 
-        $children = Category::whereIn('parent_id', $categoryIds)->pluck('id');
+        $childrenQuery = $withTrashed ? Category::withTrashed() : Category::query();
+        $children = $childrenQuery->whereIn('parent_id', $categoryIds)->pluck('id');
         if ($children->isNotEmpty()) {
             $allIds = $allIds->merge($children);
         }
@@ -49,7 +52,8 @@ class CategoryService
             $imagePath = $image->store('categories', 'public');
         }
 
-        $isVisible = $data['is_visible'] ?? true;
+        // Omitted/null => visible by default; multipart "0"/"1" parsed like false/true.
+        $isVisible = LifecycleService::requestedVisibility($data) ?? true;
         unset($data['is_visible']);
         $data['is_visible'] = true; // Always start physical state as true to let hideCategory add blocks
 
@@ -58,6 +62,9 @@ class CategoryService
 
             $data['image'] = $imagePath;
             $category = Category::create($data);
+
+            // A Child inherits its Parent's visibility causes (provenance, not just the flag).
+            $this->inheritParentVisibility($category, $this->getCategoryTargets($category));
 
             if (! $isVisible) {
                 $this->hideCategory($category);
@@ -108,16 +115,20 @@ class CategoryService
             $shouldReplaceImage = true;
         }
 
-        $requestedIsVisible = null;
-        if (array_key_exists('is_visible', $data)) {
-            $requestedIsVisible = $data['is_visible'];
-            unset($data['is_visible']);
-        }
+        // Multipart "0"/"1" are parsed like false/true; omitted/null => no visibility change.
+        $requestedIsVisible = LifecycleService::requestedVisibility($data);
+        unset($data['is_visible']);
+
+        $oldParentId = $category->parent_id !== null ? (int) $category->parent_id : null;
 
         try {
             DB::beginTransaction();
 
             $category->update($data);
+
+            if ($category->wasChanged('parent_id')) {
+                $this->moveParentVisibilityProvenance($category, $oldParentId);
+            }
 
             if ($requestedIsVisible !== null) {
                 if ($requestedIsVisible === false) {
@@ -160,6 +171,41 @@ class CategoryService
         }
 
         return $targets;
+    }
+
+    /**
+     * Apply the current Parent's visibility causes to the Category and its lifecycle targets.
+     */
+    protected function inheritParentVisibility(Category $category, array $targets): void
+    {
+        if ($category->parent_id === null) {
+            return;
+        }
+
+        $parent = Category::withTrashed()->find($category->parent_id);
+
+        if ($parent) {
+            $this->lifecycleService->inheritVisibility($parent, $targets);
+        }
+    }
+
+    /**
+     * Re-parenting: drop causes sourced by the OLD Parent, then inherit the NEW Parent's causes.
+     * Self-source and unrelated (Supplier/Product/other) causes are left untouched.
+     */
+    protected function moveParentVisibilityProvenance(Category $category, ?int $oldParentId): void
+    {
+        $targets = $this->getCategoryTargets($category);
+
+        if ($oldParentId !== null) {
+            $oldParent = Category::withTrashed()->find($oldParentId);
+
+            if ($oldParent) {
+                $this->lifecycleService->show($oldParent, $targets);
+            }
+        }
+
+        $this->inheritParentVisibility($category, $targets);
     }
 
     public function hideCategory(Category $category): void

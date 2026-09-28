@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Product;
 
+use App\Support\LimitPolicy;
 use Illuminate\Foundation\Http\FormRequest;
 
 class ProductIndexRequest extends FormRequest
@@ -43,7 +44,7 @@ class ProductIndexRequest extends FormRequest
             'price_ranges.*.max' => 'nullable|numeric|min:0|gte:price_ranges.*.min',
             'new' => 'nullable|boolean',
             'featured' => 'nullable|boolean',
-            'limit' => 'nullable|integer|min:1|max:50',
+            'limit' => LimitPolicy::collectionLimitRules(),
             'includes' => 'nullable|array',
             'includes.*' => 'string|in:supplier,category,category.parent,images,mainImage,galleryImages,deliveryAreas',
             'featured_reference_time' => 'nullable|integer',
