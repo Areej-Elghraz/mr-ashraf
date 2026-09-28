@@ -1,0 +1,53 @@
+<?php
+
+namespace App\Http\Requests\Product;
+
+use Illuminate\Foundation\Http\FormRequest;
+
+class ProductIndexRequest extends FormRequest
+{
+    /**
+     * Determine if the user is authorized to make this request.
+     */
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $priceRanges = $this->input('price_ranges', []);
+
+        foreach ($priceRanges as &$range) {
+            if (isset($range['max']) && ! isset($range['min'])) {
+                $range['min'] = 0;
+            }
+        }
+
+        $this->merge([
+            'price_ranges' => $priceRanges,
+        ]);
+    }
+
+    public function rules(): array
+    {
+        return [
+            'search' => 'nullable|string',
+            'supplier_ids' => 'nullable|array',
+            'supplier_ids.*' => 'integer',
+            'category_ids' => 'nullable|array',
+            'category_ids.*' => 'integer',
+            'price_ranges' => 'nullable|array',
+            'price_ranges.*' => 'array',
+            'price_ranges.*.min' => 'nullable|numeric|min:0',
+            'price_ranges.*.max' => 'nullable|numeric|min:0|gte:price_ranges.*.min',
+            'new' => 'nullable|boolean',
+            'featured' => 'nullable|boolean',
+            'limit' => 'nullable|integer|min:1|max:50',
+            'includes' => 'nullable|array',
+            'includes.*' => 'string|in:supplier,category,category.parent,images,mainImage,galleryImages,deliveryAreas',
+            'featured_reference_time' => 'nullable|integer',
+            'paginate' => 'nullable|boolean',
+        ];
+    }
+}

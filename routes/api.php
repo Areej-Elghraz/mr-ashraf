@@ -1,0 +1,139 @@
+<?php
+
+use App\Http\Controllers\Admin\DashboardStatisticController;
+use App\Http\Controllers\Admin\ProductImageController;
+use App\Http\Controllers\Admin\TrashedCountsController;
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\Public\AboutController;
+use App\Http\Controllers\Public\CategoryController;
+use App\Http\Controllers\Public\NestedProductController;
+use App\Http\Controllers\Public\PlatformContent\AppLinkController;
+use App\Http\Controllers\Public\PlatformContent\ContactInformationController;
+use App\Http\Controllers\Public\PlatformContent\FaqController;
+use App\Http\Controllers\Public\PlatformContent\PlatformStatisticController;
+use App\Http\Controllers\Public\PlatformContent\SocialLinkController;
+use App\Http\Controllers\Public\ProductController;
+use App\Http\Controllers\Public\SupplierController;
+use Illuminate\Support\Facades\Route;
+
+Route::prefix('v1')->group(function () {
+    Route::prefix('auth')->group(function () {
+        Route::post('login', [AuthController::class, 'login'])->middleware('throttle:5,1');
+        Route::post('forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:3,1');
+        Route::post('verify-otp', [AuthController::class, 'verifyOtp'])->middleware('throttle:5,1');
+        Route::post('reset-password', [AuthController::class, 'resetPassword']);
+
+        Route::middleware(['auth:sanctum', 'abilities:refresh'])->group(function () {
+            Route::post('refresh', [AuthController::class, 'refresh']);
+        });
+
+        Route::middleware(['auth:sanctum', 'abilities:access'])->group(function () {
+            Route::get('me', [AuthController::class, 'me']);
+            Route::post('logout', [AuthController::class, 'logout']);
+            Route::post('change-password', [AuthController::class, 'changePassword']);
+
+            // Initiation
+            Route::post('change-email', [AuthController::class, 'changeEmailInitiate']);
+            Route::post('change-phone', [AuthController::class, 'changePhoneInitiate']);
+
+            // Verification
+            Route::post('change-email/verify', [AuthController::class, 'changeEmailVerify']);
+            Route::post('change-phone/verify', [AuthController::class, 'changePhoneVerify']);
+        });
+    });
+
+    // Public Routes
+    Route::prefix('public')->group(function () {
+        Route::prefix('platform')->group(function () {
+            Route::get('about', [AboutController::class, 'show']);
+            Route::get('contact-information', [ContactInformationController::class, 'show']);
+            Route::get('statistics', [PlatformStatisticController::class, 'index']);
+            Route::get('social-links', [SocialLinkController::class, 'index']);
+            Route::get('app-links', [AppLinkController::class, 'index']);
+            Route::get('faqs', [FaqController::class, 'index']);
+        });
+
+        Route::prefix('suppliers')->group(function () {
+            Route::get('/', [SupplierController::class, 'index']);
+            Route::get('{supplier}', [SupplierController::class, 'show']);
+            Route::get('{supplier}/products', [NestedProductController::class, 'indexBySupplier']);
+            Route::get('{supplier}/categories', [NestedProductController::class, 'categoriesBySupplier']);
+        });
+
+        Route::prefix('categories')->group(function () {
+            Route::get('/', [CategoryController::class, 'index']);
+            Route::get('{category}', [CategoryController::class, 'show']);
+            Route::get('{category}/products', [NestedProductController::class, 'indexByCategory']);
+            Route::get('{category}/suppliers', [NestedProductController::class, 'suppliersByCategory']);
+        });
+
+        Route::prefix('products')->group(function () {
+            Route::get('/', [ProductController::class, 'index']);
+            Route::get('{product}', [ProductController::class, 'show']);
+            Route::get('{product}/similar-products', [NestedProductController::class, 'similarProducts']);
+            Route::get('{product}/supplier-other-products', [NestedProductController::class, 'supplierOtherProducts']);
+        });
+    });
+
+    // Admin Routes
+    Route::prefix('admin')->middleware(['auth:sanctum', 'abilities:access'])->group(function () {
+        Route::get('dashboard/statistics', [DashboardStatisticController::class, 'index']);
+
+        Route::get('trashed-counts', [TrashedCountsController::class, 'index']);
+
+        Route::prefix('platform')->group(function () {
+            Route::get('about', [App\Http\Controllers\Admin\AboutController::class, 'show']);
+            Route::patch('about', [App\Http\Controllers\Admin\AboutController::class, 'update']);
+
+            Route::get('contact-information', [App\Http\Controllers\Admin\PlatformContent\ContactInformationController::class, 'show']);
+            Route::put('contact-information', [App\Http\Controllers\Admin\PlatformContent\ContactInformationController::class, 'update']);
+
+            Route::get('social-links', [App\Http\Controllers\Admin\PlatformContent\SocialLinkController::class, 'index']);
+            Route::put('social-links/{social_link}', [App\Http\Controllers\Admin\PlatformContent\SocialLinkController::class, 'update']);
+
+            Route::get('app-links', [App\Http\Controllers\Admin\PlatformContent\AppLinkController::class, 'index']);
+            Route::put('app-links/{app_link}', [App\Http\Controllers\Admin\PlatformContent\AppLinkController::class, 'update']);
+
+            Route::apiResource('faqs', App\Http\Controllers\Admin\PlatformContent\FaqController::class);
+        });
+
+        Route::prefix('categories')->group(function () {
+            Route::get('trashed', [App\Http\Controllers\Admin\CategoryController::class, 'trashed']);
+            Route::post('{id}/restore', [App\Http\Controllers\Admin\CategoryController::class, 'restore']);
+            Route::delete('{id}/force', [App\Http\Controllers\Admin\CategoryController::class, 'forceDelete']);
+            Route::get('{id}/delete-impact', [App\Http\Controllers\Admin\CategoryController::class, 'deleteImpact']);
+            Route::post('{category}/hide', [App\Http\Controllers\Admin\CategoryController::class, 'hide']);
+            Route::post('{category}/show', [App\Http\Controllers\Admin\CategoryController::class, 'showEndpoint']);
+        });
+        Route::apiResource('categories', App\Http\Controllers\Admin\CategoryController::class);
+
+        Route::prefix('suppliers')->group(function () {
+            Route::get('trashed', [App\Http\Controllers\Admin\SupplierController::class, 'trashed']);
+            Route::post('{id}/restore', [App\Http\Controllers\Admin\SupplierController::class, 'restore']);
+            Route::delete('{id}/force', [App\Http\Controllers\Admin\SupplierController::class, 'forceDelete']);
+            Route::get('{id}/delete-impact', [App\Http\Controllers\Admin\SupplierController::class, 'deleteImpact']);
+            Route::post('{supplier}/hide', [App\Http\Controllers\Admin\SupplierController::class, 'hide']);
+            Route::post('{supplier}/show', [App\Http\Controllers\Admin\SupplierController::class, 'showEndpoint']);
+            Route::post('{supplier}/verify', [App\Http\Controllers\Admin\SupplierController::class, 'verify']);
+            Route::post('{supplier}/unverify', [App\Http\Controllers\Admin\SupplierController::class, 'unverify']);
+        });
+        Route::apiResource('suppliers', App\Http\Controllers\Admin\SupplierController::class);
+
+        Route::prefix('products')->group(function () {
+            Route::get('trashed', [App\Http\Controllers\Admin\ProductController::class, 'trashed']);
+            Route::post('{id}/restore', [App\Http\Controllers\Admin\ProductController::class, 'restore']);
+            Route::delete('{id}/force', [App\Http\Controllers\Admin\ProductController::class, 'forceDelete']);
+            Route::get('{id}/delete-impact', [App\Http\Controllers\Admin\ProductController::class, 'deleteImpact']);
+            Route::post('{id}/hide', [App\Http\Controllers\Admin\ProductController::class, 'hide']);
+            Route::post('{id}/show', [App\Http\Controllers\Admin\ProductController::class, 'showProduct']);
+            Route::post('{id}/cancel-featured', [App\Http\Controllers\Admin\ProductController::class, 'cancelFeatured']);
+
+            // Image Endpoints
+            Route::post('{id}/images', [ProductImageController::class, 'store']);
+            Route::delete('{id}/images/{image}', [ProductImageController::class, 'destroy']);
+            Route::patch('{product}/images/{image}/set-primary', [ProductImageController::class, 'setPrimary']);
+            Route::post('{product}/images/change-primary', [ProductImageController::class, 'changePrimary']);
+        });
+        Route::apiResource('products', App\Http\Controllers\Admin\ProductController::class);
+    });
+});

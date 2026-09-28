@@ -1,0 +1,88 @@
+<?php
+
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Auth\AuthenticationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Configuration\Exceptions;
+use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\Http\Middleware\CheckAbilities;
+use Laravel\Sanctum\Http\Middleware\CheckForAnyAbility;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+
+return Application::configure(basePath: dirname(__DIR__))
+    ->withRouting(
+        web: __DIR__.'/../routes/web.php',
+        api: __DIR__.'/../routes/api.php',
+        commands: __DIR__.'/../routes/console.php',
+        health: '/up',
+    )
+    ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->alias([
+            'abilities' => CheckAbilities::class,
+            'ability' => CheckForAnyAbility::class,
+        ]);
+
+        $middleware->redirectGuestsTo(fn (Request $request) => ($request->is('api/*') || $request->expectsJson()) ? null : route('login')
+        );
+    })
+    ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->shouldRenderJsonWhen(
+            fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
+        );
+
+        $exceptions->render(function (Throwable $e, Request $request) {
+            if ($request->is('api/*') || $request->expectsJson()) {
+
+                $status = 500;
+                $message = 'حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى لاحقًا.';
+                $errors = (object) [];
+
+                if ($e instanceof ValidationException) {
+                    $status = 422;
+                    $message = 'البيانات المدخلة غير صحيحة.';
+                    $errors = $e->errors();
+                } elseif ($e instanceof AuthenticationException) {
+                    $status = 401;
+                    $message = 'يجب تسجيل الدخول للوصول إلى هذا المورد.';
+                } elseif ($e instanceof AccessDeniedHttpException || $e instanceof AuthorizationException) {
+                    $status = 403;
+                    $message = 'ليس لديك صلاحية لتنفيذ هذا الإجراء.';
+                } elseif ($e instanceof ModelNotFoundException || $e instanceof NotFoundHttpException) {
+                    $status = 404;
+                    $message = 'المورد المطلوب غير موجود.';
+                } elseif ($e instanceof ConflictHttpException) {
+                    $status = 409;
+                    $message = $e->getMessage() ?: 'يوجد تعارض في الحالة الحالية.';
+                } elseif ($e instanceof ThrottleRequestsException) {
+                    $status = 429;
+                    $message = 'تم إرسال عدد كبير من الطلبات. يرجى المحاولة مرة أخرى لاحقًا.';
+                } elseif ($e instanceof MethodNotAllowedHttpException) {
+                    $status = 405;
+                    $message = 'طريقة الطلب غير مسموح بها لهذا المسار.';
+                } elseif ($e instanceof BadRequestHttpException) {
+                    $status = 400;
+                    $message = 'الطلب غير صالح.';
+                } elseif ($e instanceof HttpException) {
+                    $status = $e->getStatusCode();
+                    if ($status < 500 && $e->getMessage()) {
+                        $message = $e->getMessage();
+                    }
+                }
+
+                return response()->json([
+                    'success' => false,
+                    'message' => $message,
+                    'errors' => $errors,
+                ], $status);
+            }
+        });
+    })->create();
