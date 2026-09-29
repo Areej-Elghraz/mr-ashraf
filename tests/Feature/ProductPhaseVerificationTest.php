@@ -271,14 +271,14 @@ class ProductPhaseVerificationTest extends TestCase
 
         // Soft-deleted supplier -> Product Create rejected
         $this->asAdmin()->postJson('/api/v1/admin/products', [
-            'name' => 'Test', 'price' => 10, 'supplier_id' => $supplier->id, 'category_id' => $category->id, 'images' => [$image],
+            'name' => 'Test', 'price' => 10, 'supplier_id' => $supplier->id, 'category_id' => $category->id, 'images' => [['file' => $image, 'is_primary' => true]],
         ])->assertStatus(422)->assertJsonValidationErrors(['supplier_id']);
 
         // Soft-deleted category -> rejected
         $supplier = Supplier::factory()->create();
         $category->delete(); // soft delete
         $this->asAdmin()->postJson('/api/v1/admin/products', [
-            'name' => 'Test', 'price' => 10, 'supplier_id' => $supplier->id, 'category_id' => $category->id, 'images' => [$image],
+            'name' => 'Test', 'price' => 10, 'supplier_id' => $supplier->id, 'category_id' => $category->id, 'images' => [['file' => $image, 'is_primary' => true]],
         ])->assertStatus(422)->assertJsonValidationErrors(['category_id']);
 
         // Child with soft-deleted Parent -> rejected
@@ -286,13 +286,13 @@ class ProductPhaseVerificationTest extends TestCase
         $child = Category::factory()->create(['parent_id' => $parent->id]);
         $parent->delete();
         $this->asAdmin()->postJson('/api/v1/admin/products', [
-            'name' => 'Test', 'price' => 10, 'supplier_id' => $supplier->id, 'category_id' => $child->id, 'images' => [$image],
+            'name' => 'Test', 'price' => 10, 'supplier_id' => $supplier->id, 'category_id' => $child->id, 'images' => [['file' => $image, 'is_primary' => true]],
         ])->assertStatus(422)->assertJsonValidationErrors(['category_id']);
 
         // Real Parent Category with parent_id=null -> valid
         $parent = Category::factory()->create();
         $validProduct = $this->asAdmin()->postJson('/api/v1/admin/products', [
-            'name' => 'Test', 'price' => 10, 'supplier_id' => $supplier->id, 'category_id' => $parent->id, 'images' => [$image],
+            'name' => 'Test', 'price' => 10, 'supplier_id' => $supplier->id, 'category_id' => $parent->id, 'images' => [['file' => $image, 'is_primary' => true]],
         ])->json('data');
 
         // UPDATE tests

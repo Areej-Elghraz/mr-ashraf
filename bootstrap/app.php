@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\PostTooLargeException;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -68,6 +69,10 @@ return Application::configure(basePath: dirname(__DIR__))
                 } elseif ($e instanceof MethodNotAllowedHttpException) {
                     $status = 405;
                     $message = 'طريقة الطلب غير مسموح بها لهذا المسار.';
+                } elseif ($e instanceof PostTooLargeException) {
+                    // Whole request body exceeded post_max_size (before validation could run).
+                    $status = 413;
+                    $message = 'حجم البيانات المرفوعة يتجاوز الحد المسموح به.';
                 } elseif ($e instanceof BadRequestHttpException) {
                     $status = 400;
                     $message = 'الطلب غير صالح.';

@@ -11,8 +11,9 @@ class SupplierFactory extends Factory
         return [
             'manager' => $this->faker->name(),
             'name' => $this->faker->company(),
-            'logo' => $this->faker->imageUrl(),
-            'cover' => $this->faker->imageUrl(),
+            // Relative public-disk paths, like production rows (no physical file is created).
+            'logo' => 'suppliers/logos/'.$this->faker->uuid().'.jpg',
+            'cover' => 'suppliers/covers/'.$this->faker->uuid().'.jpg',
             'description' => $this->faker->sentence(),
             'is_visible' => true,
             'is_verified' => true,

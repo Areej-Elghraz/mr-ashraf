@@ -21,8 +21,9 @@ class CategoryIndexRequest extends FormRequest
             'paginate' => 'nullable|boolean',
             'parent_only' => 'nullable|boolean',
             'includes' => 'nullable|array',
-            'includes.*' => 'string|in:children,parent',
+            'includes.*' => 'string|in:children,parent,products',
             'children_limit' => LimitPolicy::previewLimitRules(),
+            'products_limit' => LimitPolicy::previewLimitRules(),
         ];
     }
 }

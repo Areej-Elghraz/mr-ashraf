@@ -2,9 +2,11 @@
 
 namespace App\Console\Commands;
 
+use App\Models\About;
 use App\Models\Category;
 use App\Models\ProductImage;
 use App\Models\Supplier;
+use App\Support\ImageStorage;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Storage;
@@ -31,61 +33,38 @@ class CleanOrphanFiles extends Command
     public function handle()
     {
         $graceHours = (int) config('mr_ashraf.orphan_file_grace_hours', 24);
-        $disk = Storage::disk('public');
-        $directories = ['categories']; // Add more as more models get images
+        $disk = Storage::disk(ImageStorage::DISK);
 
         $this->info("Starting orphan file cleanup. Grace period: {$graceHours} hours.");
 
-        // Get all in-use category images
-        // We include soft-deleted models too, because their images shouldn't be deleted until forceDelete
-        $inUseCategoryImages = Category::withTrashed()
-            ->whereNotNull('image')
-            ->pluck('image')
-            ->toArray();
-
-        $inUseSupplierLogos = Supplier::withTrashed()
-            ->whereNotNull('logo')
-            ->pluck('logo')
-            ->toArray();
-
-        $inUseSupplierCovers = Supplier::withTrashed()
-            ->whereNotNull('cover')
-            ->pluck('cover')
-            ->toArray();
-
-        $inUseProductImages = ProductImage::pluck('path')
-            ->toArray();
-
-        $allInUseImages = collect(array_merge(
-            $inUseCategoryImages,
-            $inUseSupplierLogos,
-            $inUseSupplierCovers,
-            $inUseProductImages
-        ));
-
-        $directories = ['categories', 'suppliers/logos', 'suppliers/covers', 'products'];
+        // Soft-deleted rows keep their files until force delete, so they count as in use.
+        $allInUseImages = collect()
+            ->merge(Category::withTrashed()->whereNotNull('image')->pluck('image'))
+            ->merge(Supplier::withTrashed()->whereNotNull('logo')->pluck('logo'))
+            ->merge(Supplier::withTrashed()->whereNotNull('cover')->pluck('cover'))
+            ->merge(ProductImage::query()->pluck('path'))
+            ->merge(About::query()->whereNotNull('image')->pluck('image'))
+            ->flip();
 
         $deletedCount = 0;
 
-        foreach ($directories as $dir) {
+        foreach (ImageStorage::directories() as $dir) {
             if (! $disk->exists($dir)) {
                 continue;
             }
 
-            $files = $disk->files($dir);
+            // Recursive: covers nested legacy paths such as products/{id}/...
+            foreach ($disk->allFiles($dir) as $file) {
+                if ($allInUseImages->has($file)) {
+                    continue;
+                }
 
-            foreach ($files as $file) {
-                // If the file is not in the database
-                if (! $allInUseImages->contains($file)) {
-                    // Check if it's older than the grace period
-                    $lastModified = $disk->lastModified($file);
-                    $fileAgeHours = Carbon::createFromTimestamp($lastModified)->diffInHours(now());
+                $fileAgeHours = Carbon::createFromTimestamp($disk->lastModified($file))->diffInHours(now());
 
-                    if ($fileAgeHours >= $graceHours) {
-                        $disk->delete($file);
-                        $this->line("Deleted orphan file: {$file}");
-                        $deletedCount++;
-                    }
+                if ($fileAgeHours >= $graceHours) {
+                    $disk->delete($file);
+                    $this->line("Deleted orphan file: {$file}");
+                    $deletedCount++;
                 }
             }
         }

@@ -16,8 +16,9 @@ class CategoryGetRequest extends FormRequest
     {
         return [
             'includes' => 'nullable|array',
-            'includes.*' => 'string|in:children,parent',
+            'includes.*' => 'string|in:children,parent,products',
             'children_limit' => LimitPolicy::previewLimitRules(),
+            'products_limit' => LimitPolicy::previewLimitRules(),
         ];
     }
 }

@@ -9,6 +9,7 @@ use App\Http\Resources\SupplierResource;
 use App\Models\Supplier;
 use App\Services\SupplierService;
 use App\Support\LimitPolicy;
+use App\Support\QueryContext;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -97,11 +98,14 @@ class SupplierController extends Controller
             );
         }
 
-        $supplier = Supplier::public()
-            ->prepareResourceContext('public')
-            ->findOrFail($supplier->id);
+        $supplier = Supplier::findForResource(
+            $supplier->id,
+            QueryContext::PUBLIC,
+            $request->contextIncludes(),
+            $request->previewLimits()
+        );
 
-        if ($request->has('includes') && is_array($request->includes) && in_array('categories', $request->includes, true)) {
+        if ($request->wantsCategories()) {
             // app(SupplierService::class)->loadDerivedCategories($supplier, true);
             app(SupplierService::class)->loadDerivedCategories($supplier, 'public', LimitPolicy::previewLimit($request, 'categories'));
         }

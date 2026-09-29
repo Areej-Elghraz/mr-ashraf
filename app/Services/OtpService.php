@@ -14,7 +14,7 @@ class OtpService
     {
         $cooldown = config('mr_ashraf.otp_resend_cooldown_minutes', 2);
         if (Cache::has("otp_cooldown_{$purpose}_{$user->id}")) {
-            throw new \Exception('Please wait before requesting another OTP.');
+            throw new \Exception('يرجى الانتظار قبل طلب رمز تحقق جديد.');
         }
 
         $otp = (string) random_int(100000, 999999);

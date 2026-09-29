@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Product;
 
+use App\Support\ImagePolicy;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreProductImageRequest extends FormRequest
@@ -17,7 +18,7 @@ class StoreProductImageRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'image' => 'required|image|mimes:jpeg,png,jpg,webp|max:5120',
+            'image' => ['required', ImagePolicy::rule()],
         ];
     }
 }

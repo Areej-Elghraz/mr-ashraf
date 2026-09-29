@@ -3,7 +3,9 @@
 namespace App\Http\Requests\Category;
 
 use App\Models\Category;
+use App\Support\ImagePolicy;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class UpdateCategoryRequest extends FormRequest
 {
@@ -20,21 +22,31 @@ class UpdateCategoryRequest extends FormRequest
             'name' => 'sometimes|string|max:255',
             // Only an active top-level Category can be a Parent (hidden-but-active is valid).
             'parent_id' => ['nullable', Category::validParentRule()],
+            // Omitted image preserves the current one. A Category that ENDS as a Parent
+            // (including Child -> Parent conversion) must have an image: required only
+            // when it has none yet. requiredIf is implicit, so it also runs when omitted.
             'image' => [
-                'nullable',
-                function ($attribute, $value, $fail) use ($category) {
-                    $parentId = $this->has('parent_id') ? $this->input('parent_id') : ($category ? $category->parent_id : null);
-                    $isParent = empty($parentId);
+                Rule::requiredIf(function () use ($category) {
+                    $finalParentId = $this->has('parent_id')
+                        ? $this->input('parent_id')
+                        : $category?->parent_id;
 
-                    if ($isParent && empty($value) && empty($category?->image)) {
-                        $fail('صورة القسم الرئيسي مطلوبة.');
-                    }
-                },
-                'image',
-                'mimes:jpeg,png,jpg,webp',
-                'max:2048',
+                    return empty($finalParentId) && empty($category?->image);
+                }),
+                'nullable',
+                ImagePolicy::rule(),
             ],
             'is_visible' => 'nullable|boolean',
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'image.required' => 'صورة القسم الرئيسي مطلوبة.',
         ];
     }
 }

@@ -97,12 +97,12 @@ class CategoryController extends Controller
         if ($request->has('includes') && is_array($request->includes)) {
             $includes = array_values(array_intersect(
                 $request->includes,
-                ['parent', 'children']
+                ['parent', 'children', 'products']
             ));
         }
 
         $category = Category::publiclyEligible()
-            ->prepareResourceContext('public', $includes, LimitPolicy::previewLimits($request, ['children']))
+            ->prepareResourceContext('public', $includes, LimitPolicy::previewLimits($request, ['children', 'products']))
             ->find($category->id);
 
         // Hidden Category, or Child under an ineligible Parent: established not-public contract.

@@ -6,6 +6,7 @@ use App\Support\LimitPolicy;
 use App\Support\QueryContext;
 use App\Traits\PaginatesCollections;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -215,6 +216,169 @@ class Category extends Model
     }
 
     /**
+     * Attach the bounded `products` preview to each Category (relation `products`).
+     *
+     * Same Product set as the prepared products_count / children_products_count for the
+     * context, so a Parent previews its direct Products + Products of its applicable direct
+     * Children (no grandchildren) and a Child previews its direct Products only:
+     *
+     * public  => canonical publicly eligible Products (eligible direct Children only);
+     * admin   => non-soft-deleted Products (hidden included) of the Category and of its
+     *            non-soft-deleted direct Children;
+     * trashed => row-state based like the Trashed counts: an active row uses the Admin
+     *            definition; a trashed row uses deletion provenance (direct Products caused by
+     *            this Category or its Parent; Children and their Products caused by this Category).
+     *
+     * Canonical Product order (currently Featured, created_at DESC, id DESC) evaluated at one
+     * internal reference time (not exposed), limited per Category with ROW_NUMBER() in ONE query.
+     */
+    public static function loadProductsPreview(EloquentCollection $categories, string $context, int $limit): void
+    {
+        QueryContext::ensureValid($context);
+
+        $categories = $categories->filter(fn ($category) => $category instanceof self);
+
+        if ($categories->isEmpty()) {
+            return;
+        }
+
+        $candidateQueries = [];
+
+        if ($context === QueryContext::TRASHED) {
+            [$trashedRows, $activeRows] = $categories->partition(fn (self $category) => $category->deleted_at !== null);
+
+            if ($activeRows->isNotEmpty()) {
+                $candidateQueries = self::productPreviewCandidates(QueryContext::ADMIN, $activeRows->modelKeys());
+            }
+
+            if ($trashedRows->isNotEmpty()) {
+                $candidateQueries = array_merge($candidateQueries, self::trashedProductPreviewCandidates($trashedRows->modelKeys()));
+            }
+        } else {
+            $candidateQueries = self::productPreviewCandidates($context, $categories->modelKeys());
+        }
+
+        $candidates = array_shift($candidateQueries);
+
+        foreach ($candidateQueries as $candidateQuery) {
+            $candidates->unionAll($candidateQuery);
+        }
+
+        $referenceTime = now();
+        $featured = Product::CURRENTLY_FEATURED_SQL;
+
+        $ranked = Product::query()
+            ->withTrashed()
+            ->joinSub($candidates, 'preview_candidates', 'preview_candidates.preview_product_id', '=', 'products.id')
+            ->select('products.*', 'preview_candidates.preview_owner_id')
+            // Serialized is_featured uses the same internal evaluation time as the order.
+            ->selectRaw("{$featured} as current_featured_sort", [$referenceTime, $referenceTime])
+            ->selectRaw(
+                "ROW_NUMBER() OVER (PARTITION BY preview_candidates.preview_owner_id ORDER BY {$featured} DESC, products.created_at DESC, products.id DESC) as preview_rank",
+                [$referenceTime, $referenceTime]
+            );
+
+        $previews = Product::query()
+            ->withTrashed()
+            ->fromSub($ranked, 'products')
+            ->where('preview_rank', '<=', $limit)
+            ->orderBy('preview_owner_id')
+            ->orderBy('preview_rank')
+            ->get()
+            ->groupBy(fn (Product $product) => (int) $product->preview_owner_id);
+
+        foreach ($categories as $category) {
+            $category->setRelation(
+                'products',
+                (new Product)->newCollection($previews->get($category->getKey(), collect())->values()->all())
+            );
+        }
+    }
+
+    /**
+     * Public / Admin preview candidates: (preview_owner_id, preview_product_id) rows.
+     *
+     * @param  array<int, int>  $categoryIds
+     * @return array<int, QueryBuilder>
+     */
+    private static function productPreviewCandidates(string $context, array $categoryIds): array
+    {
+        $isPublic = $context === QueryContext::PUBLIC;
+
+        $direct = Product::query()
+            ->whereIn('products.category_id', $categoryIds)
+            ->select('products.category_id as preview_owner_id', 'products.id as preview_product_id');
+
+        $viaChildren = Product::query()
+            ->join('categories as preview_children', 'preview_children.id', '=', 'products.category_id')
+            ->whereIn('preview_children.parent_id', $categoryIds)
+            ->whereNull('preview_children.deleted_at')
+            ->select('preview_children.parent_id as preview_owner_id', 'products.id as preview_product_id');
+
+        if ($isPublic) {
+            $direct->publiclyEligible();
+            $viaChildren->publiclyEligible()->where('preview_children.is_visible', true);
+        }
+
+        return [$direct->toBase(), $viaChildren->toBase()];
+    }
+
+    /**
+     * Trashed-row preview candidates by deletion provenance (mirrors selectTrashedContextCounts).
+     *
+     * @param  array<int, int>  $categoryIds
+     * @return array<int, QueryBuilder>
+     */
+    private static function trashedProductPreviewCandidates(array $categoryIds): array
+    {
+        $categoryMorph = (new self)->getMorphClass();
+        $productMorph = (new Product)->getMorphClass();
+
+        $productCausedBy = function (string $sourceColumn, ?string $alternativeSourceColumn = null) use ($categoryMorph, $productMorph) {
+            return function ($exists) use ($categoryMorph, $productMorph, $sourceColumn, $alternativeSourceColumn) {
+                $exists->selectRaw('1')
+                    ->from('deletion_blocks')
+                    ->where('deletion_blocks.blockable_type', $productMorph)
+                    ->whereColumn('deletion_blocks.blockable_id', 'products.id')
+                    ->where('deletion_blocks.source_type', $categoryMorph)
+                    ->where(function ($source) use ($sourceColumn, $alternativeSourceColumn) {
+                        $source->whereColumn('deletion_blocks.source_id', $sourceColumn);
+
+                        if ($alternativeSourceColumn !== null) {
+                            $source->orWhereColumn('deletion_blocks.source_id', $alternativeSourceColumn);
+                        }
+                    });
+            };
+        };
+
+        // Direct Products carrying a Category cause sourced by this Category or by its Parent.
+        $direct = Product::query()
+            ->withTrashed()
+            ->join('categories as preview_owner', 'preview_owner.id', '=', 'products.category_id')
+            ->whereIn('preview_owner.id', $categoryIds)
+            ->whereExists($productCausedBy('preview_owner.id', 'preview_owner.parent_id'))
+            ->select('preview_owner.id as preview_owner_id', 'products.id as preview_product_id');
+
+        // Products of Children deleted by this Category, carrying this Category's cause.
+        $viaChildren = Product::query()
+            ->withTrashed()
+            ->join('categories as preview_children', 'preview_children.id', '=', 'products.category_id')
+            ->whereIn('preview_children.parent_id', $categoryIds)
+            ->whereExists(function ($exists) use ($categoryMorph) {
+                $exists->selectRaw('1')
+                    ->from('deletion_blocks')
+                    ->where('deletion_blocks.blockable_type', $categoryMorph)
+                    ->whereColumn('deletion_blocks.blockable_id', 'preview_children.id')
+                    ->where('deletion_blocks.source_type', $categoryMorph)
+                    ->whereColumn('deletion_blocks.source_id', 'preview_children.parent_id');
+            })
+            ->whereExists($productCausedBy('preview_children.parent_id'))
+            ->select('preview_children.parent_id as preview_owner_id', 'products.id as preview_product_id');
+
+        return [$direct->toBase(), $viaChildren->toBase()];
+    }
+
+    /**
      * The table name or alias the given Category query selects from.
      */
     private static function queryTableAlias($query): string
@@ -277,7 +441,7 @@ class Category extends Model
             $includes = $request->includes;
         }
 
-        $query->prepareResourceContext($context, $includes, LimitPolicy::previewLimits($request, ['children']));
+        $query->prepareResourceContext($context, $includes, LimitPolicy::previewLimits($request, ['children', 'products']));
 
         if ($request->has('search') && $request->search) {
             $search = $request->search;
@@ -546,6 +710,18 @@ class Category extends Model
 
                     $q->prepareResourceContext($context);
                 };
+            } elseif ($include === 'products') {
+                $productsLimit = $previewLimits['products'] ?? LimitPolicy::defaultPreviewLimit();
+
+                // Bounded per-Category Products preview, attached once the Categories are
+                // retrieved (one windowed query for the whole page; never per Category).
+                $query->afterQuery(function ($categories) use ($context, $productsLimit) {
+                    if ($categories instanceof EloquentCollection) {
+                        self::loadProductsPreview($categories, $context, $productsLimit);
+                    }
+
+                    return $categories;
+                });
             }
         }
 

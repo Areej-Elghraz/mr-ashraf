@@ -30,6 +30,8 @@ class CategoryResource extends JsonResource
             'products_count' => $totalProductsCount,
             'children' => CategoryResource::collection($this->whenLoaded('children')),
             'parent' => new CategoryResource($this->whenLoaded('parent')),
+            // Bounded preview; products_count above describes the full applicable set.
+            'products' => ProductResource::collection($this->whenLoaded('products')),
         ];
     }
 }

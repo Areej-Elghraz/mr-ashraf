@@ -12,6 +12,7 @@ use App\Http\Resources\CategoryResource;
 use App\Models\Category;
 use App\Models\Product;
 use App\Services\CategoryService;
+use App\Services\LifecycleService;
 use App\Support\LimitPolicy;
 use App\Support\QueryContext;
 use App\Traits\ApiResponseTrait;
@@ -202,7 +203,7 @@ class CategoryController extends Controller
         if ($request->has('includes') && is_array($request->includes)) {
             $includes = array_values(array_intersect(
                 $request->includes,
-                ['parent', 'children']
+                ['parent', 'children', 'products']
             ));
         }
 
@@ -210,7 +211,7 @@ class CategoryController extends Controller
             $category->id,
             QueryContext::ADMIN,
             $includes,
-            LimitPolicy::previewLimits($request, ['children'])
+            LimitPolicy::previewLimits($request, ['children', 'products'])
         );
 
         return $this->successResponse(
@@ -230,7 +231,7 @@ class CategoryController extends Controller
         if ($request->has('includes') && is_array($request->includes)) {
             $includes = array_values(array_intersect(
                 $request->includes,
-                ['parent', 'children']
+                ['parent', 'children', 'products']
             ));
         }
 
@@ -238,7 +239,7 @@ class CategoryController extends Controller
             (int) $id,
             QueryContext::TRASHED,
             $includes,
-            LimitPolicy::previewLimits($request, ['children'])
+            LimitPolicy::previewLimits($request, ['children', 'products'])
         );
 
         return $this->successResponse(
@@ -278,8 +279,15 @@ class CategoryController extends Controller
         );
     }
 
-    public function showEndpoint(Category $category): JsonResponse
+    public function showEndpoint(LifecycleService $lifecycle, Category $category): JsonResponse
     {
+        // External causes (e.g. a hidden Parent) keep it hidden: 409, nothing removed.
+        $blockers = $lifecycle->externalVisibilityBlockers($category);
+
+        if (! empty($blockers)) {
+            return $this->visibilityBlockedResponse('التصنيف', $blockers);
+        }
+
         $this->categoryService->showCategory($category);
 
         return $this->successResponse(
@@ -292,7 +300,11 @@ class CategoryController extends Controller
     {
         $this->categoryService->softDeleteCategory($category);
 
-        return $this->successResponse([], 'تم حذف التصنيف بنجاح.');
+        // The deleted Resource with provenance-aware Trashed counts.
+        return $this->successResponse(
+            new CategoryResource(Category::findForResource($category->id, QueryContext::TRASHED)),
+            'تم حذف التصنيف بنجاح.'
+        );
     }
 
     public function restore($id): JsonResponse

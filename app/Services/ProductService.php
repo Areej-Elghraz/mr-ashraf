@@ -6,13 +6,13 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductImage;
 use App\Models\Supplier;
+use App\Support\ImageStorage;
 use Carbon\Carbon;
-use Exception;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Throwable;
 
 class ProductService
 {
@@ -30,12 +30,9 @@ class ProductService
             $deliveryAreas = [];
         }
 
-        $imageFiles = $data['images'] ?? [];
+        // Validated shape: images[i] = ['file' => UploadedFile, 'is_primary' => bool-ish].
+        $images = $this->normalizeCreateImages($data['images'] ?? []);
         $physicalFilesToKeep = [];
-
-        if (count($imageFiles) > 4) {
-            throw new \InvalidArgumentException('Maximum 4 images allowed.');
-        }
 
         DB::beginTransaction();
         try {
@@ -54,17 +51,15 @@ class ProductService
                 $product->deliveryAreas()->sync($deliveryAreas);
             }
 
-            $isFirst = true;
-            foreach ($imageFiles as $file) {
-                $path = $file->store('product_images', 'public');
+            foreach ($images as $image) {
+                $path = ImageStorage::store($image['file'], ImageStorage::PRODUCT_IMAGES);
                 $physicalFilesToKeep[] = $path;
 
                 ProductImage::create([
                     'product_id' => $product->id,
                     'path' => $path,
-                    'is_primary' => $isFirst,
+                    'is_primary' => $image['is_primary'],
                 ]);
-                $isFirst = false;
             }
 
             // Canonical provenance: inherit every current cause of each dependency
@@ -83,13 +78,172 @@ class ProductService
             DB::commit();
 
             return $product;
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             DB::rollBack();
-            foreach ($physicalFilesToKeep as $path) {
-                Storage::disk('public')->delete($path);
-            }
+            ImageStorage::delete($physicalFilesToKeep, 'product create rollback');
             throw $e;
         }
+    }
+
+    /**
+     * Defensive re-check of the Store image contract (1-4 images, exactly one primary).
+     *
+     * @param  array<int, mixed>  $images
+     * @return array<int, array{file: UploadedFile, is_primary: bool}>
+     */
+    protected function normalizeCreateImages(array $images): array
+    {
+        $normalized = [];
+
+        foreach ($images as $image) {
+            if (! is_array($image) || ! (($image['file'] ?? null) instanceof UploadedFile)) {
+                throw ValidationException::withMessages(['images' => 'بيانات الصور غير صالحة.']);
+            }
+
+            $normalized[] = [
+                'file' => $image['file'],
+                'is_primary' => filter_var($image['is_primary'] ?? false, FILTER_VALIDATE_BOOLEAN),
+            ];
+        }
+
+        $primaries = count(array_filter($normalized, fn (array $image) => $image['is_primary']));
+
+        if ($normalized === [] || count($normalized) > self::MAX_IMAGES || $primaries !== 1) {
+            throw ValidationException::withMessages([
+                'images' => 'يجب رفع من 1 إلى 4 صور مع تحديد صورة رئيسية واحدة فقط.',
+            ]);
+        }
+
+        return $normalized;
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | Product image mutations
+    |--------------------------------------------------------------------------
+    |
+    | Invariants: 1..4 images, exactly one primary, no reordering. Files are stored
+    | before the transaction and removed if it fails; replaced/deleted files are removed
+    | only after commit. Each mutation is a qualifying Product edit: the future "New"
+    | window hook belongs at the marked point inside its transaction.
+    */
+
+    public const MAX_IMAGES = 4;
+
+    public function addImage(Product $product, UploadedFile $file): ProductImage
+    {
+        $this->ensureImageCapacity($product);
+
+        $path = ImageStorage::store($file, ImageStorage::PRODUCT_IMAGES);
+
+        try {
+            return DB::transaction(function () use ($product, $path) {
+                $this->lockProduct($product);
+                $this->ensureImageCapacity($product);
+
+                $image = $product->images()->create([
+                    'path' => $path,
+                    // Only a Product without images (legacy data) gets its first image as primary.
+                    'is_primary' => ! $product->images()->where('is_primary', true)->exists(),
+                ]);
+
+                // Future hook: qualifying Product edit (image add).
+
+                return $image;
+            });
+        } catch (Throwable $e) {
+            ImageStorage::delete($path, 'product image add rollback');
+
+            throw $e;
+        }
+    }
+
+    public function deleteImage(Product $product, ProductImage $image): void
+    {
+        DB::transaction(function () use ($product, $image) {
+            $this->lockProduct($product);
+
+            if ($product->images()->count() <= 1) {
+                throw ValidationException::withMessages([
+                    'image' => 'لا يمكن حذف الصورة الوحيدة للمنتج.',
+                ]);
+            }
+
+            if ($image->is_primary) {
+                throw ValidationException::withMessages([
+                    'image' => 'لا يمكن حذف الصورة الرئيسية. قم بتعيين صورة أخرى كرئيسية أولاً.',
+                ]);
+            }
+
+            $image->delete();
+
+            // Future hook: qualifying Product edit (image delete).
+        });
+
+        ImageStorage::delete($image->path, 'product image delete');
+    }
+
+    /**
+     * @return bool false when the image was already the primary one (no change)
+     */
+    public function setPrimaryImage(Product $product, ProductImage $image): bool
+    {
+        if ($image->is_primary) {
+            return false;
+        }
+
+        DB::transaction(function () use ($product, $image) {
+            $this->lockProduct($product);
+
+            $product->images()->update(['is_primary' => false]);
+            $image->update(['is_primary' => true]);
+
+            // Future hook: qualifying Product edit (primary change).
+        });
+
+        return true;
+    }
+
+    /**
+     * Replace the primary image's file; the old file is removed only after commit.
+     */
+    public function replacePrimaryImage(Product $product, ProductImage $primaryImage, UploadedFile $file): void
+    {
+        $oldPath = $primaryImage->path;
+        $newPath = ImageStorage::store($file, ImageStorage::PRODUCT_IMAGES);
+
+        try {
+            DB::transaction(function () use ($product, $primaryImage, $newPath) {
+                $this->lockProduct($product);
+
+                $primaryImage->update(['path' => $newPath]);
+
+                // Future hook: qualifying Product edit (primary replacement).
+            });
+        } catch (Throwable $e) {
+            ImageStorage::delete($newPath, 'product primary replacement rollback');
+
+            throw $e;
+        }
+
+        ImageStorage::delete($oldPath, 'product primary replacement');
+    }
+
+    protected function ensureImageCapacity(Product $product): void
+    {
+        if ($product->images()->count() >= self::MAX_IMAGES) {
+            throw ValidationException::withMessages([
+                'image' => 'المنتج يحتوي بالفعل على الحد الأقصى من الصور وهو 4.',
+            ]);
+        }
+    }
+
+    /**
+     * Serialize concurrent image mutations of the same Product (row lock inside the transaction).
+     */
+    protected function lockProduct(Product $product): void
+    {
+        Product::query()->whereKey($product->id)->lockForUpdate()->first();
     }
 
     public function updateProduct(Product $product, array $data): Product
@@ -271,12 +425,7 @@ class ProductService
             $this->lifecycleService->cleanProvenanceForForceDeletedRecords('product', $productIds);
         });
 
-        foreach ($physicalFilesToDelete as $file) {
-            try {
-                Storage::disk('public')->delete($file);
-            } catch (Exception $e) {
-                Log::error("Failed to clean up file after product force delete: {$file}");
-            }
-        }
+        // Only after commit: a failed force delete keeps every file.
+        ImageStorage::delete($physicalFilesToDelete, 'product force delete');
     }
 }

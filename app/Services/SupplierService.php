@@ -5,9 +5,9 @@ namespace App\Services;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\Supplier;
+use App\Support\ImageStorage;
 use App\Support\LimitPolicy;
 use App\Support\QueryContext;
-use Exception;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\CursorPaginator;
@@ -15,8 +15,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 class SupplierService
 {
@@ -349,12 +348,13 @@ class SupplierService
         $logoPath = null;
         $coverPath = null;
 
-        if ($logo) {
-            $logoPath = $logo->store('suppliers/logos', 'public');
-        }
+        try {
+            $logoPath = $logo ? ImageStorage::store($logo, ImageStorage::SUPPLIER_LOGOS) : null;
+            $coverPath = $cover ? ImageStorage::store($cover, ImageStorage::SUPPLIER_COVERS) : null;
+        } catch (Throwable $e) {
+            ImageStorage::delete($logoPath, 'supplier create file write failure');
 
-        if ($cover) {
-            $coverPath = $cover->store('suppliers/covers', 'public');
+            throw $e;
         }
 
         // Omitted/null => visible by default; multipart "0"/"1" parsed like false/true.
@@ -388,15 +388,9 @@ class SupplierService
             DB::commit();
 
             return $supplier;
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             DB::rollBack();
-
-            if ($logoPath) {
-                Storage::disk('public')->delete($logoPath);
-            }
-            if ($coverPath) {
-                Storage::disk('public')->delete($coverPath);
-            }
+            ImageStorage::delete([$logoPath, $coverPath], 'supplier create rollback');
 
             throw $e;
         }
@@ -415,16 +409,30 @@ class SupplierService
         $shouldReplaceLogo = false;
         $shouldReplaceCover = false;
 
-        if ($newLogo) {
-            $newLogoPath = $newLogo->store('suppliers/logos', 'public');
-            $data['logo'] = $newLogoPath;
-            $shouldReplaceLogo = true;
+        try {
+            if ($newLogo) {
+                $newLogoPath = ImageStorage::store($newLogo, ImageStorage::SUPPLIER_LOGOS);
+                $data['logo'] = $newLogoPath;
+                $shouldReplaceLogo = true;
+            }
+
+            if ($newCover) {
+                $newCoverPath = ImageStorage::store($newCover, ImageStorage::SUPPLIER_COVERS);
+                $data['cover'] = $newCoverPath;
+                $shouldReplaceCover = true;
+            }
+        } catch (Throwable $e) {
+            ImageStorage::delete($newLogoPath, 'supplier update file write failure');
+
+            throw $e;
         }
 
-        if ($newCover) {
-            $newCoverPath = $newCover->store('suppliers/covers', 'public');
-            $data['cover'] = $newCoverPath;
-            $shouldReplaceCover = true;
+        // An omitted logo/cover preserves the current file (never null it out).
+        if (! $newLogo) {
+            unset($data['logo']);
+        }
+        if (! $newCover) {
+            unset($data['cover']);
         }
 
         // Multipart "0"/"1" are parsed like false/true; omitted/null => no visibility change.
@@ -471,27 +479,22 @@ class SupplierService
             }
 
             DB::commit();
-
-            if ($shouldReplaceLogo && $oldLogoPath) {
-                Storage::disk('public')->delete($oldLogoPath);
-            }
-            if ($shouldReplaceCover && $oldCoverPath) {
-                Storage::disk('public')->delete($oldCoverPath);
-            }
-
-            return $supplier;
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             DB::rollBack();
-
-            if ($newLogoPath) {
-                Storage::disk('public')->delete($newLogoPath);
-            }
-            if ($newCoverPath) {
-                Storage::disk('public')->delete($newCoverPath);
-            }
+            ImageStorage::delete([$newLogoPath, $newCoverPath], 'supplier update rollback');
 
             throw $e;
         }
+
+        // Old files removed only after the new paths are committed.
+        if ($shouldReplaceLogo && $oldLogoPath && $oldLogoPath !== $newLogoPath) {
+            ImageStorage::delete($oldLogoPath, 'supplier logo replacement');
+        }
+        if ($shouldReplaceCover && $oldCoverPath && $oldCoverPath !== $newCoverPath) {
+            ImageStorage::delete($oldCoverPath, 'supplier cover replacement');
+        }
+
+        return $supplier;
     }
 
     protected function getSupplierTargets(Supplier $supplier): array
@@ -560,12 +563,6 @@ class SupplierService
         });
 
         // After successful commit, delete physical files
-        foreach ($physicalFilesToDelete as $file) {
-            try {
-                Storage::disk('public')->delete($file);
-            } catch (Exception $e) {
-                Log::error("Failed to clean up file after supplier force delete: {$file}", ['exception' => $e->getMessage()]);
-            }
-        }
+        ImageStorage::delete($physicalFilesToDelete, 'supplier force delete');
     }
 }

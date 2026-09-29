@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests\Product;
 
+use App\Support\ImagePolicy;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class StoreProductRequest extends FormRequest
 {
@@ -55,13 +57,42 @@ class StoreProductRequest extends FormRequest
             'featured_from' => 'nullable|date|required_with:featured_until',
             'featured_until' => 'nullable|date|required_with:featured_from|after_or_equal:featured_from',
 
-            // Images (1-4 array, images[0] is primary)
-            'images' => 'required|array|min:1|max:4',
-            'images.*' => 'image|mimes:jpeg,png,jpg,webp|max:5120',
+            // Images: 1-4 entries, each images[i][file] + images[i][is_primary]; exactly one primary.
+            'images' => ['required', 'array', 'min:1', 'max:4'],
+            'images.*' => ['required', 'array:file,is_primary'],
+            'images.*.file' => ['required', ImagePolicy::rule()],
+            'images.*.is_primary' => ['required', 'boolean'],
 
             // Delivery Areas
             'delivery_areas' => 'nullable|array',
             'delivery_areas.*' => 'exists:governorates,id',
+        ];
+    }
+
+    /**
+     * Exactly one submitted image must be marked primary.
+     *
+     * @return array<int, callable>
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator) {
+                $images = $this->input('images');
+
+                if (! is_array($images) || $validator->errors()->has('images')) {
+                    return;
+                }
+
+                $primaries = collect($images)
+                    ->filter(fn ($image) => is_array($image)
+                        && filter_var($image['is_primary'] ?? null, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) === true)
+                    ->count();
+
+                if ($primaries !== 1) {
+                    $validator->errors()->add('images', 'يجب تحديد صورة رئيسية واحدة فقط من بين الصور المرفوعة.');
+                }
+            },
         ];
     }
 }

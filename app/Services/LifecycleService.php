@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Models\Category;
 use App\Models\DeletionBlock;
+use App\Models\Product;
 use App\Models\VisibilityBlock;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -11,6 +13,43 @@ use Illuminate\Support\Facades\DB;
 
 class LifecycleService
 {
+    /**
+     * Visibility causes on $model whose source is NOT $model itself, classified for the API
+     * (stable order of recording, unique): 'supplier', 'category' (a Product's assigned
+     * Category), 'parent_category' (a Category's Parent / a Product's Category Parent), 'product'.
+     *
+     * @return array<int, string>
+     */
+    public function externalVisibilityBlockers(Model $model): array
+    {
+        $blocks = VisibilityBlock::where('blockable_type', $model->getMorphClass())
+            ->where('blockable_id', $model->id)
+            ->where(function ($query) use ($model) {
+                $query->where('source_type', '!=', $model->getMorphClass())
+                    ->orWhere('source_id', '!=', $model->id);
+            })
+            ->orderBy('id')
+            ->get(['source_type', 'source_id']);
+
+        $categoryMorph = (new Category)->getMorphClass();
+        $assignedCategoryId = $model instanceof Product ? $model->category_id : null;
+
+        $dependencies = [];
+        foreach ($blocks as $block) {
+            if ($block->source_type === $categoryMorph) {
+                $dependencies[] = $assignedCategoryId !== null && (int) $block->source_id === (int) $assignedCategoryId
+                    ? 'category'
+                    : 'parent_category';
+
+                continue;
+            }
+
+            $dependencies[] = $block->source_type;
+        }
+
+        return array_values(array_unique($dependencies));
+    }
+
     /**
      * Apply a visibility block from $source to all $targets.
      */

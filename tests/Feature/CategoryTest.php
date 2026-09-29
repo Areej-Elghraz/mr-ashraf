@@ -300,14 +300,15 @@ class CategoryTest extends TestCase
             'source_type' => 'category', 'source_id' => $child->id,
         ]);
 
-        // Show child directly
-        // Expected: Child direct block removed, Parent block remains, physical is_visible remains false
+        // Show child directly while the Parent still blocks it.
+        // Canonical contract: 409 with blocking_dependencies; no cause is removed.
         $response = $this->withHeaders(['Authorization' => "Bearer $token"])
             ->postJson("/api/v1/admin/categories/{$child->id}/show");
 
-        $response->assertStatus(200);
+        $response->assertStatus(409)
+            ->assertJsonPath('errors.blocking_dependencies', ['parent_category']);
 
-        $this->assertDatabaseMissing('visibility_blocks', [
+        $this->assertDatabaseHas('visibility_blocks', [
             'blockable_type' => 'category', 'blockable_id' => $child->id,
             'source_type' => 'category', 'source_id' => $child->id,
         ]);

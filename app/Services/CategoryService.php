@@ -4,12 +4,11 @@ namespace App\Services;
 
 use App\Models\Category;
 use App\Models\Product;
-use Exception;
+use App\Support\ImageStorage;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Throwable;
 
 class CategoryService
 {
@@ -49,7 +48,7 @@ class CategoryService
         $imagePath = null;
 
         if ($image) {
-            $imagePath = $image->store('categories', 'public');
+            $imagePath = ImageStorage::store($image, ImageStorage::CATEGORIES);
         }
 
         // Omitted/null => visible by default; multipart "0"/"1" parsed like false/true.
@@ -73,12 +72,9 @@ class CategoryService
             DB::commit();
 
             return $category;
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             DB::rollBack();
-
-            if ($imagePath) {
-                Storage::disk('public')->delete($imagePath);
-            }
+            ImageStorage::delete($imagePath, 'category create rollback');
 
             throw $e;
         }
@@ -110,9 +106,12 @@ class CategoryService
         $shouldReplaceImage = false;
 
         if ($newImage) {
-            $newImagePath = $newImage->store('categories', 'public');
+            $newImagePath = ImageStorage::store($newImage, ImageStorage::CATEGORIES);
             $data['image'] = $newImagePath;
             $shouldReplaceImage = true;
+        } else {
+            // Omitted (or empty) image preserves the current one; Update never clears it.
+            unset($data['image']);
         }
 
         // Multipart "0"/"1" are parsed like false/true; omitted/null => no visibility change.
@@ -139,21 +138,19 @@ class CategoryService
             }
 
             DB::commit();
-
-            if ($shouldReplaceImage && $oldImagePath) {
-                Storage::disk('public')->delete($oldImagePath);
-            }
-
-            return $category;
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             DB::rollBack();
-
-            if ($newImagePath) {
-                Storage::disk('public')->delete($newImagePath);
-            }
+            ImageStorage::delete($newImagePath, 'category update rollback');
 
             throw $e;
         }
+
+        // Old file removed only after the new path is committed.
+        if ($shouldReplaceImage && $oldImagePath && $oldImagePath !== $newImagePath) {
+            ImageStorage::delete($oldImagePath, 'category image replacement');
+        }
+
+        return $category;
     }
 
     protected function getCategoryTargets(Category $category): array
@@ -288,13 +285,6 @@ class CategoryService
         });
 
         // After successful commit, delete physical files
-        foreach ($physicalFilesToDelete as $file) {
-            try {
-                Storage::disk('public')->delete($file);
-            } catch (Exception $e) {
-                // Safely log cleanup failure
-                Log::error("Failed to clean up file after category force delete: {$file}", ['exception' => $e->getMessage()]);
-            }
-        }
+        ImageStorage::delete($physicalFilesToDelete, 'category force delete');
     }
 }

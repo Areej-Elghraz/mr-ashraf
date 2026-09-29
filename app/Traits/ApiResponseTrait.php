@@ -80,7 +80,31 @@ trait ApiResponseTrait
         return response()->json([
             'success' => false,
             'message' => $message,
-            'errors' => $errors,
+            // Canonical empty errors value is an object ({}), never null.
+            'errors' => empty($errors) ? new \stdClass : $errors,
         ], $code);
+    }
+
+    /**
+     * 409 for a Show (visibility) action blocked by external visibility causes.
+     *
+     * @param  array<int, string>  $dependencies  e.g. ['supplier', 'category', 'parent_category']
+     */
+    protected function visibilityBlockedResponse(string $entityLabel, array $dependencies): JsonResponse
+    {
+        $labels = [
+            'supplier' => 'المورد',
+            'category' => 'التصنيف',
+            'parent_category' => 'التصنيف الرئيسي',
+            'product' => 'المنتج',
+        ];
+
+        $names = implode(' و', array_map(fn (string $dependency) => $labels[$dependency] ?? $dependency, $dependencies));
+
+        return $this->errorResponse(
+            "لا يمكن إظهار {$entityLabel} قبل إظهار {$names} التابع له.",
+            ['blocking_dependencies' => array_values($dependencies)],
+            409
+        );
     }
 }

@@ -47,7 +47,7 @@ class ProductCreateVisibilityTest extends TestCase
             'price' => 150,
             'supplier_id' => $supplier->id,
             'category_id' => $category->id,
-            'images' => [UploadedFile::fake()->image('main.jpg')],
+            'images' => [['file' => UploadedFile::fake()->image('main.jpg'), 'is_primary' => true]],
         ], $overrides));
     }
 

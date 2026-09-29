@@ -20,6 +20,9 @@ class AboutTest extends TestCase
 
         Sanctum::actingAs($admin, ['access']);
 
+        // About must end with an image: an existing one is preserved when omitted.
+        About::create(['image' => 'about/existing.jpg']);
+
         $response = $this->patchJson('/api/v1/admin/platform/about', [
             'name' => 'Ashraf',
             'bio' => 'A great bio',

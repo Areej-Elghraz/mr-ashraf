@@ -15,7 +15,8 @@ class ContactInformationController extends Controller
 
     public function show(): JsonResponse
     {
-        $contactInfo = ContactInformation::firstOrCreate([]);
+        // Read-only: an unconfigured row is returned as an unsaved empty model (no DB write on GET).
+        $contactInfo = ContactInformation::query()->first() ?? new ContactInformation;
 
         return $this->successResponse(
             new ContactInformationResource($contactInfo),

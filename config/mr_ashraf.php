@@ -21,4 +21,22 @@ return [
         'default' => (int) env('RELATIONSHIP_PREVIEW_LIMIT_DEFAULT', 4),
         'max' => (int) env('RELATIONSHIP_PREVIEW_LIMIT_MAX', 16),
     ],
+
+    /*
+    | Canonical image policy (App\Support\ImagePolicy) for every standard V1 image input.
+    | Formats are validated by file CONTENT (MIME), not by extension; SVG is explicitly allowed.
+    | Uploaded bytes are stored unchanged (no compression / resizing / re-encoding).
+    |
+    | Deployment: PHP upload_max_filesize >= 10M, post_max_size >= 48M (Product: up to 4 images),
+    | and the web-server request-body limit >= 48 MB. See README "Deployment requirements".
+    */
+    'images' => [
+        'mimes' => ['jpeg', 'jpg', 'png', 'gif', 'svg', 'webp'],
+        'max_kb' => (int) env('IMAGE_MAX_SIZE_KB', 10240),
+    ],
+
+    /*
+    | files:clean-orphans deletes unreferenced image files older than this many hours.
+    */
+    'orphan_file_grace_hours' => (int) env('ORPHAN_FILE_GRACE_HOURS', 24),
 ];

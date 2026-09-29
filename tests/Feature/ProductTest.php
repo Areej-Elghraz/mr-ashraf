@@ -11,6 +11,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class ProductTest extends TestCase
@@ -67,9 +68,9 @@ class ProductTest extends TestCase
         ];
 
         $images = [
-            UploadedFile::fake()->create('1.jpg', 100, 'image/jpeg'),
-            UploadedFile::fake()->create('2.jpg', 100, 'image/jpeg'),
-            UploadedFile::fake()->create('3.jpg', 100, 'image/jpeg'),
+            ['file' => UploadedFile::fake()->create('1.jpg', 100, 'image/jpeg'), 'is_primary' => false],
+            ['file' => UploadedFile::fake()->create('2.jpg', 100, 'image/jpeg'), 'is_primary' => true],
+            ['file' => UploadedFile::fake()->create('3.jpg', 100, 'image/jpeg'), 'is_primary' => false],
         ];
 
         $service = app(ProductService::class);
@@ -79,20 +80,27 @@ class ProductTest extends TestCase
         $this->assertCount(3, $product->images);
         $this->assertEquals(1, $product->images()->where('is_primary', true)->count());
         $this->assertEquals(2, $product->images()->where('is_primary', false)->count());
+        // The flagged entry (second) is the primary one, not simply the first.
+        $this->assertTrue($product->images()->orderBy('id')->get()[1]->is_primary);
     }
 
     public function test_product_service_rejects_more_than_4_images()
     {
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(ValidationException::class);
 
         $service = app(ProductService::class);
         $supplier = Supplier::factory()->create();
         $category = Category::factory()->create();
 
+        $images = array_map(
+            fn ($i) => ['file' => UploadedFile::fake()->create("{$i}.jpg", 100, 'image/jpeg'), 'is_primary' => $i === 0],
+            range(0, 4)
+        );
+
         $service->createProduct([
             'supplier_id' => $supplier->id,
             'category_id' => $category->id,
-            'images' => array_fill(0, 5, UploadedFile::fake()->create('test.jpg', 100, 'image/jpeg')),
+            'images' => $images,
         ]);
     }
 }

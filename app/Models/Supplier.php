@@ -20,9 +20,13 @@ class Supplier extends Model
 
     /**
      * Re-read a Supplier's final persisted state prepared for SupplierResource in the
-     * given context (counts via prepareResourceContext; contacts via $with).
+     * given context (counts + requested `products` preview via prepareResourceContext;
+     * contacts via $with).
+     *
+     * @param  array<int, string>  $includes
+     * @param  array<string, int>  $previewLimits
      */
-    public static function findForResource(int $id, string $context): self
+    public static function findForResource(int $id, string $context, array $includes = [], array $previewLimits = []): self
     {
         QueryContext::ensureValid($context);
 
@@ -32,7 +36,7 @@ class Supplier extends Model
             QueryContext::TRASHED => static::onlyTrashed(),
         };
 
-        return $query->prepareResourceContext($context)->findOrFail($id);
+        return $query->prepareResourceContext($context, $includes, $previewLimits)->findOrFail($id);
     }
 
     protected function casts(): array
@@ -140,6 +144,9 @@ class Supplier extends Model
 
             $query->with(['products' => function ($q) use ($context, $productsLimit, $referenceTime) {
                 $q->forSupplierContext($context)
+                    // Serialized is_featured uses the same internal evaluation time as the order.
+                    ->select('products.*')
+                    ->selectRaw(Product::CURRENTLY_FEATURED_SQL.' as current_featured_sort', [$referenceTime, $referenceTime])
                     ->orderByCanonicalListing($referenceTime)
                     ->limit($productsLimit);
             }]);

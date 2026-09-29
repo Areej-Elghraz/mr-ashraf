@@ -84,7 +84,8 @@ class ProductResource extends JsonResource
         ];
 
         if ($this->delivery_available) {
-            $delivery['areas'] = $this->whenLoaded('deliveryAreas');
+            // Public representation only ({id, name}); omitted when not loaded (as before).
+            $delivery['areas'] = DeliveryAreaResource::collection($this->whenLoaded('deliveryAreas'));
             $delivery['period'] = [
                 'from_days' => $this->delivery_from_days,
                 'to_days' => $this->delivery_to_days,
@@ -93,11 +94,18 @@ class ProductResource extends JsonResource
 
         $isAdmin = $request->routeIs('admin.*') || $request->is('api/v1/admin/*');
 
-        $isCurrentlyFeatured = $this->featured_from !== null
-            && $this->featured_from <= now()
-            && $this->featured_until !== null
-            && $this->featured_until >= now()
-            && $this->featured_cancelled_at === null;
+        // Collections prepared with the canonical Featured ordering carry `current_featured_sort`,
+        // evaluated at the traversal reference time; serialize that same value. Otherwise
+        // (single Show, etc.) evaluate the current state.
+        $attributes = $this->resource->getAttributes();
+
+        $isCurrentlyFeatured = array_key_exists('current_featured_sort', $attributes)
+            ? (bool) $attributes['current_featured_sort']
+            : $this->featured_from !== null
+                && $this->featured_from <= now()
+                && $this->featured_until !== null
+                && $this->featured_until >= now()
+                && $this->featured_cancelled_at === null;
 
         $response = [
             'id' => $this->id,
@@ -112,7 +120,7 @@ class ProductResource extends JsonResource
                 return $this->images->map(function ($image) {
                     return [
                         'id' => $image->id,
-                        'url' => url('storage/' . $image->path),
+                        'url' => url('storage/'.$image->path),
                         'is_primary' => (bool) $image->is_primary,
                     ];
                 });
@@ -120,7 +128,7 @@ class ProductResource extends JsonResource
             'mainImage' => $this->whenLoaded('mainImage', function () {
                 return [
                     'id' => $this->mainImage->id,
-                    'url' => url('storage/' . $this->mainImage->path),
+                    'url' => url('storage/'.$this->mainImage->path),
                     'is_primary' => true,
                 ];
             }),
@@ -128,7 +136,7 @@ class ProductResource extends JsonResource
                 return $this->galleryImages->map(function ($image) {
                     return [
                         'id' => $image->id,
-                        'url' => url('storage/' . $image->path),
+                        'url' => url('storage/'.$image->path),
                         'is_primary' => false,
                     ];
                 });

@@ -11,6 +11,7 @@ use App\Http\Requests\Supplier\UpdateSupplierRequest;
 use App\Http\Resources\SupplierResource;
 use App\Models\Product;
 use App\Models\Supplier;
+use App\Services\LifecycleService;
 use App\Services\SupplierService;
 use App\Support\LimitPolicy;
 use App\Support\QueryContext;
@@ -131,9 +132,14 @@ class SupplierController extends Controller
 
     public function show(SupplierGetRequest $request, Supplier $supplier): JsonResponse
     {
-        $supplier = Supplier::findForResource($supplier->id, QueryContext::ADMIN);
+        $supplier = Supplier::findForResource(
+            $supplier->id,
+            QueryContext::ADMIN,
+            $request->contextIncludes(),
+            $request->previewLimits()
+        );
 
-        if ($request->has('includes') && is_array($request->includes) && in_array('categories', $request->includes, true)) {
+        if ($request->wantsCategories()) {
             // app(SupplierService::class)->loadDerivedCategories($supplier, false);
             app(SupplierService::class)->loadDerivedCategories($supplier, 'admin', LimitPolicy::previewLimit($request, 'categories'));
         }
@@ -150,9 +156,14 @@ class SupplierController extends Controller
      */
     public function showTrashed(SupplierGetRequest $request, $id): JsonResponse
     {
-        $supplier = Supplier::findForResource((int) $id, QueryContext::TRASHED);
+        $supplier = Supplier::findForResource(
+            (int) $id,
+            QueryContext::TRASHED,
+            $request->contextIncludes(),
+            $request->previewLimits()
+        );
 
-        if ($request->has('includes') && is_array($request->includes) && in_array('categories', $request->includes, true)) {
+        if ($request->wantsCategories()) {
             app(SupplierService::class)->loadDerivedCategories($supplier, QueryContext::TRASHED, LimitPolicy::previewLimit($request, 'categories'));
         }
 
@@ -187,8 +198,15 @@ class SupplierController extends Controller
         );
     }
 
-    public function showEndpoint(Supplier $supplier): JsonResponse
+    public function showEndpoint(LifecycleService $lifecycle, Supplier $supplier): JsonResponse
     {
+        // External causes keep it hidden: 409, nothing removed.
+        $blockers = $lifecycle->externalVisibilityBlockers($supplier);
+
+        if (! empty($blockers)) {
+            return $this->visibilityBlockedResponse('المورد', $blockers);
+        }
+
         $this->supplierService->showSupplier($supplier);
 
         return $this->successResponse(
@@ -201,7 +219,11 @@ class SupplierController extends Controller
     {
         $this->supplierService->softDeleteSupplier($supplier);
 
-        return $this->successResponse([], 'تم حذف المورد بنجاح.');
+        // The deleted Resource with provenance-aware Trashed counts.
+        return $this->successResponse(
+            new SupplierResource(Supplier::findForResource($supplier->id, QueryContext::TRASHED)),
+            'تم حذف المورد بنجاح.'
+        );
     }
 
     public function restore($id): JsonResponse

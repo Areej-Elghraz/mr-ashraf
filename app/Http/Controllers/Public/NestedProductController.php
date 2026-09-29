@@ -25,6 +25,9 @@ class NestedProductController extends Controller
 
     public function indexBySupplier(ProductIndexRequest $request, $supplierId): JsonResponse
     {
+        // Missing or not publicly eligible parent => 404 (not an empty 200).
+        Supplier::public()->findOrFail($supplierId);
+
         $request->merge(['supplier_ids' => [$supplierId]]);
         $controller = app(ProductController::class);
 
@@ -33,6 +36,8 @@ class NestedProductController extends Controller
 
     public function indexByCategory(ProductIndexRequest $request, $categoryId): JsonResponse
     {
+        Category::publiclyEligible()->findOrFail($categoryId);
+
         $request->merge(['category_ids' => [$categoryId]]);
         $controller = app(ProductController::class);
 
@@ -184,6 +189,9 @@ class NestedProductController extends Controller
         // Public results must be derived through canonical publicly eligible Products
         // and eligible Suppliers.
 
+        // Missing or not publicly eligible parent Category => 404.
+        Category::publiclyEligible()->findOrFail($categoryId);
+
         $query = Supplier::public()->whereHas('products', function ($q) use ($categoryId) {
             $q->publiclyEligible()->where(function ($sub) use ($categoryId) {
                 $sub->where('category_id', $categoryId)
@@ -204,22 +212,10 @@ class NestedProductController extends Controller
             app(SupplierService::class)->loadDerivedCategories($suppliers, 'public', LimitPolicy::previewLimit($request, 'categories'));
         }
 
-        $resourceCollection = SupplierResource::collection($suppliers);
-        $data = $resourceCollection->response()->getData(true);
-
-        if (! isset($data['data'])) {
-            $data = [
-                'data' => $resourceCollection->resolve(),
-                'meta' => [],
-                'links' => [],
-            ];
-        }
-
-        $data['meta'] = $data['meta'] ?? [];
-        $data['links'] = $data['links'] ?? [];
-
-        $data['meta']['total_count'] = $totalCount;
-        $data['meta']['count'] = count($data['data']);
+        $data = $this->formatCollectionResponse(
+            SupplierResource::collection($suppliers),
+            ['total_count' => $totalCount]
+        );
 
         return $this->successResponse(
             $data,
@@ -263,22 +259,10 @@ class NestedProductController extends Controller
         $query->applyIndexSort('public');
         $categories = $query->paginateOrLimit($request);
 
-        $resourceCollection = CategoryResource::collection($categories);
-        $data = $resourceCollection->response()->getData(true);
-
-        if (! isset($data['data'])) {
-            $data = [
-                'data' => $resourceCollection->resolve(),
-                'meta' => [],
-                'links' => [],
-            ];
-        }
-
-        $data['meta'] = $data['meta'] ?? [];
-        $data['links'] = $data['links'] ?? [];
-
-        $data['meta']['total_count'] = $totalCount;
-        $data['meta']['count'] = count($data['data']);
+        $data = $this->formatCollectionResponse(
+            CategoryResource::collection($categories),
+            ['total_count' => $totalCount]
+        );
 
         return $this->successResponse(
             $data,

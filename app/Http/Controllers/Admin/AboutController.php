@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\PlatformContent\AboutRequest;
 use App\Models\About;
+use App\Support\ImageStorage;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
+use Throwable;
 
 class AboutController extends Controller
 {
@@ -15,15 +17,11 @@ class AboutController extends Controller
 
     public function show(): JsonResponse
     {
-        $about = About::firstOrCreate([]);
+        // Read-only: an unconfigured About is returned as an unsaved empty model (no DB write on GET).
+        $about = About::query()->first() ?? new About;
 
         return $this->successResponse(
-            [
-                'name' => $about->name,
-                'bio' => $about->bio,
-                'image' => $about->image ? url('storage/'.$about->image) : null,
-                'experience_start_year' => $about->experience_start_year,
-            ],
+            $this->format($about),
             'تم جلب بيانات حول المنصة بنجاح.'
         );
     }
@@ -33,24 +31,43 @@ class AboutController extends Controller
         $about = About::firstOrCreate([]);
 
         $data = $request->only(['name', 'bio', 'experience_start_year']);
+        $oldImage = $about->image;
+        $newImage = null;
 
+        // Store the new file first; the old file is removed only after the DB commit.
         if ($request->hasFile('image')) {
-            if ($about->image && Storage::disk('public')->exists($about->image)) {
-                Storage::disk('public')->delete($about->image);
-            }
-            $data['image'] = $request->file('image')->store('about', 'public');
+            $newImage = ImageStorage::store($request->file('image'), ImageStorage::ABOUT);
+            $data['image'] = $newImage;
         }
 
-        $about->update($data);
+        try {
+            DB::transaction(fn () => $about->update($data));
+        } catch (Throwable $e) {
+            ImageStorage::delete($newImage, 'about update rollback');
+
+            throw $e;
+        }
+
+        if ($newImage !== null && $oldImage && $oldImage !== $newImage) {
+            ImageStorage::delete($oldImage, 'about image replacement');
+        }
 
         return $this->successResponse(
-            [
-                'name' => $about->name,
-                'bio' => $about->bio,
-                'image' => $about->image ? url('storage/'.$about->image) : null,
-                'experience_start_year' => $about->experience_start_year,
-            ],
+            $this->format($about),
             'تم تحديث البيانات بنجاح.'
         );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function format(About $about): array
+    {
+        return [
+            'name' => $about->name,
+            'bio' => $about->bio,
+            'image' => $about->image ? url('storage/'.$about->image) : null,
+            'experience_start_year' => $about->experience_start_year,
+        ];
     }
 }

@@ -14,10 +14,9 @@ class PlatformStatisticController extends Controller
 
     public function index(): JsonResponse
     {
-        $statistic = PlatformStatistic::firstOrCreate([]);
-
+        // Live statistics are computed on read; GET never persists a row.
         return $this->successResponse(
-            new PlatformStatisticResource($statistic),
+            new PlatformStatisticResource(PlatformStatistic::snapshot()),
             'تم جلب الإحصائيات بنجاح.'
         );
     }

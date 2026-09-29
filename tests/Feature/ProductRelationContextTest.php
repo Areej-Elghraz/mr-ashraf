@@ -207,7 +207,7 @@ class ProductRelationContextTest extends TestCase
             'price' => 100,
             'supplier_id' => $supplier->id,
             'category_id' => $parent->id,
-            'images' => [UploadedFile::fake()->image('main.jpg')],
+            'images' => [['file' => UploadedFile::fake()->image('main.jpg'), 'is_primary' => true]],
         ])->assertCreated();
 
         // Supplier: hidden existing + new Product, one Parent group.

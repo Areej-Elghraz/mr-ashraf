@@ -24,7 +24,7 @@ class ProductLifecycleTest extends TestCase
 
         $image = UploadedFile::fake()->image('test1.jpg');
         $product = $service->createProduct(
-            ['name' => 'P', 'price' => 10, 'supplier_id' => $supplier->id, 'category_id' => $category->id, 'images' => [$image]]
+            ['name' => 'P', 'price' => 10, 'supplier_id' => $supplier->id, 'category_id' => $category->id, 'images' => [['file' => $image, 'is_primary' => true]]]
         );
 
         $imagePath = $product->images->first()->path;
@@ -51,7 +51,7 @@ class ProductLifecycleTest extends TestCase
 
         $image = UploadedFile::fake()->image('test2.jpg');
         $product = $service->createProduct(
-            ['name' => 'P', 'price' => 10, 'supplier_id' => $supplier->id, 'category_id' => $category->id, 'images' => [$image]]
+            ['name' => 'P', 'price' => 10, 'supplier_id' => $supplier->id, 'category_id' => $category->id, 'images' => [['file' => $image, 'is_primary' => true]]]
         );
 
         $imagePath = $product->images->first()->path;

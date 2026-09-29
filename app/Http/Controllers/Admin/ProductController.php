@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Product\DeleteProductRequest;
 use App\Http\Requests\Product\ProductGetRequest;
 use App\Http\Requests\Product\ProductIndexRequest;
 use App\Http\Requests\Product\StoreProductRequest;
@@ -10,7 +11,7 @@ use App\Http\Requests\Product\UpdateProductRequest;
 use App\Http\Resources\ProductResource;
 use App\Models\Category;
 use App\Models\Product;
-use App\Models\VisibilityBlock;
+use App\Services\LifecycleService;
 use App\Services\ProductService;
 use App\Support\QueryContext;
 use App\Traits\ApiResponseTrait;
@@ -21,6 +22,8 @@ use Illuminate\Validation\ValidationException;
 class ProductController extends Controller
 {
     use ApiResponseTrait;
+
+    private const DELETED_PARENT_CATEGORY_MESSAGE = 'لا يمكن ربط المنتج بتصنيف تصنيفه الرئيسي محذوف.';
 
     public function __construct(protected ProductService $productService) {}
 
@@ -149,7 +152,7 @@ class ProductController extends Controller
         $category = Category::with(['parent' => fn ($q) => $q->withTrashed()])->find($request->category_id);
         if ($category && $category->parent_id && $category->parent && $category->parent->trashed()) {
             throw ValidationException::withMessages([
-                'category_id' => 'Cannot assign Product to a Category whose Parent is deleted.',
+                'category_id' => self::DELETED_PARENT_CATEGORY_MESSAGE,
             ]);
         }
 
@@ -221,23 +224,23 @@ class ProductController extends Controller
 
     public function update(UpdateProductRequest $request, $id): JsonResponse
     {
-        $product = Product::withTrashed()->findOrFail($id);
+        // A trashed Product must be restored before it can be mutated (404).
+        $product = Product::findOrFail($id);
 
         if ($request->has('category_id')) {
             $category = Category::with(['parent' => fn ($q) => $q->withTrashed()])->find($request->category_id);
             if ($category && $category->parent_id && $category->parent && $category->parent->trashed()) {
                 throw ValidationException::withMessages([
-                    'category_id' => 'Cannot assign Product to a Category whose Parent is deleted.',
+                    'category_id' => self::DELETED_PARENT_CATEGORY_MESSAGE,
                 ]);
             }
         }
 
         $product = $this->productService->updateProduct($product, $request->validated())->fresh();
 
-        // Admin may update a soft-deleted Product; its relationships then follow Trashed semantics.
         $product->loadResourceRelations(
             ['supplier', 'category', 'images', 'deliveryAreas'],
-            $product->trashed() ? 'trashed' : 'admin'
+            QueryContext::ADMIN
         );
 
         return $this->successResponse(
@@ -248,7 +251,7 @@ class ProductController extends Controller
 
     public function hide($id): JsonResponse
     {
-        $product = Product::withTrashed()->findOrFail($id);
+        $product = Product::findOrFail($id);
         $this->productService->hideProduct($product);
 
         return $this->successResponse(
@@ -257,54 +260,22 @@ class ProductController extends Controller
         );
     }
 
-    public function showProduct($id): JsonResponse
+    public function showProduct(LifecycleService $lifecycle, $id): JsonResponse
     {
-        $product = Product::withTrashed()->findOrFail($id);
+        $product = Product::findOrFail($id);
 
-        $blocks = VisibilityBlock::where('blockable_type', $product->getMorphClass())
-            ->where('blockable_id', $product->id)
-            ->where(function ($query) use ($product) {
-                $query->where('source_type', '!=', $product->getMorphClass())
-                    ->orWhere('source_id', '!=', $product->id);
-            })->get();
+        // External causes (Supplier/Category/Parent) keep it hidden: 409, nothing removed.
+        $blockers = $lifecycle->externalVisibilityBlockers($product);
 
-        if ($blocks->isNotEmpty()) {
-            $blockingTypes = [];
-            $rawTypes = [];
-
-            foreach ($blocks as $block) {
-                $type = class_basename($block->source_type);
-                $rawTypes[] = strtolower($type);
-
-                if (strtolower($type) === 'supplier') {
-                    $blockingTypes[] = 'المورد';
-                } elseif (strtolower($type) === 'category') {
-                    if ($block->source_id != $product->category_id) {
-                        $blockingTypes[] = 'التصنيف الرئيسي';
-                        $rawTypes[] = 'parent_category';
-                    } else {
-                        $blockingTypes[] = 'التصنيف';
-                    }
-                }
-            }
-
-            $blockingTypes = array_unique($blockingTypes);
-            $rawTypes = array_unique($rawTypes);
-
-            $dependencyString = implode(' و', $blockingTypes);
-
-            return $this->errorResponse(
-                "لا يمكن إظهار المنتج قبل إظهار {$dependencyString} التابع له.",
-                ['blocking_dependencies' => array_values($rawTypes)],
-                409
-            );
+        if (! empty($blockers)) {
+            return $this->visibilityBlockedResponse('المنتج', $blockers);
         }
 
         $this->productService->showProduct($product);
         $product->refresh();
 
         return $this->successResponse(
-            ['product' => new ProductResource($product)],
+            new ProductResource($product),
             'تم إظهار المنتج بنجاح.'
         );
     }
@@ -343,7 +314,7 @@ class ProductController extends Controller
 
     public function cancelFeatured($id): JsonResponse
     {
-        $product = Product::withTrashed()->findOrFail($id);
+        $product = Product::findOrFail($id);
 
         if ($product->featured_cancelled_at !== null) {
             return $this->successResponse(
@@ -373,13 +344,14 @@ class ProductController extends Controller
         );
     }
 
-    public function destroy($id): JsonResponse
+    public function destroy(DeleteProductRequest $request, $id): JsonResponse
     {
-        $product = Product::withTrashed()->findOrFail($id);
+        $product = Product::findOrFail($id);
         $this->productService->softDeleteProduct($product);
 
+        // The deleted Resource in its final (Trashed) state.
         return $this->successResponse(
-            new ProductResource($product->fresh()),
+            new ProductResource(Product::onlyTrashed()->findOrFail($product->id)),
             'تم حذف المنتج بنجاح.'
         );
     }
@@ -395,7 +367,7 @@ class ProductController extends Controller
         );
     }
 
-    public function forceDelete($id): JsonResponse
+    public function forceDelete(DeleteProductRequest $request, $id): JsonResponse
     {
         $product = Product::withTrashed()->findOrFail($id);
         $this->productService->forceDeleteProduct($product);
