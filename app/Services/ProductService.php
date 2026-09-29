@@ -8,6 +8,7 @@ use App\Models\ProductImage;
 use App\Models\Supplier;
 use App\Support\ImageStorage;
 use Carbon\Carbon;
+use Carbon\CarbonInterface;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -124,8 +125,8 @@ class ProductService
     |
     | Invariants: 1..4 images, exactly one primary, no reordering. Files are stored
     | before the transaction and removed if it fails; replaced/deleted files are removed
-    | only after commit. Each mutation is a qualifying Product edit: the future "New"
-    | window hook belongs at the marked point inside its transaction.
+    | only after commit. Each mutation is a qualifying Product edit and calls
+    | restartNewWindowIfStillNew inside its transaction (Product row locked).
     */
 
     public const MAX_IMAGES = 4;
@@ -134,11 +135,12 @@ class ProductService
     {
         $this->ensureImageCapacity($product);
 
+        $editedAt = now();
         $path = ImageStorage::store($file, ImageStorage::PRODUCT_IMAGES);
 
         try {
-            return DB::transaction(function () use ($product, $path) {
-                $this->lockProduct($product);
+            return DB::transaction(function () use ($product, $path, $editedAt) {
+                $locked = $this->lockProduct($product);
                 $this->ensureImageCapacity($product);
 
                 $image = $product->images()->create([
@@ -147,7 +149,8 @@ class ProductService
                     'is_primary' => ! $product->images()->where('is_primary', true)->exists(),
                 ]);
 
-                // Future hook: qualifying Product edit (image add).
+                // Qualifying Product edit (image add).
+                $this->restartNewWindowIfStillNew($locked, $editedAt);
 
                 return $image;
             });
@@ -160,8 +163,10 @@ class ProductService
 
     public function deleteImage(Product $product, ProductImage $image): void
     {
-        DB::transaction(function () use ($product, $image) {
-            $this->lockProduct($product);
+        $editedAt = now();
+
+        DB::transaction(function () use ($product, $image, $editedAt) {
+            $locked = $this->lockProduct($product);
 
             if ($product->images()->count() <= 1) {
                 throw ValidationException::withMessages([
@@ -177,7 +182,8 @@ class ProductService
 
             $image->delete();
 
-            // Future hook: qualifying Product edit (image delete).
+            // Qualifying Product edit (image delete).
+            $this->restartNewWindowIfStillNew($locked, $editedAt);
         });
 
         ImageStorage::delete($image->path, 'product image delete');
@@ -192,13 +198,16 @@ class ProductService
             return false;
         }
 
-        DB::transaction(function () use ($product, $image) {
-            $this->lockProduct($product);
+        $editedAt = now();
+
+        DB::transaction(function () use ($product, $image, $editedAt) {
+            $locked = $this->lockProduct($product);
 
             $product->images()->update(['is_primary' => false]);
             $image->update(['is_primary' => true]);
 
-            // Future hook: qualifying Product edit (primary change).
+            // Qualifying Product edit (primary change; an already-primary image returned above).
+            $this->restartNewWindowIfStillNew($locked, $editedAt);
         });
 
         return true;
@@ -210,15 +219,17 @@ class ProductService
     public function replacePrimaryImage(Product $product, ProductImage $primaryImage, UploadedFile $file): void
     {
         $oldPath = $primaryImage->path;
+        $editedAt = now();
         $newPath = ImageStorage::store($file, ImageStorage::PRODUCT_IMAGES);
 
         try {
-            DB::transaction(function () use ($product, $primaryImage, $newPath) {
-                $this->lockProduct($product);
+            DB::transaction(function () use ($product, $primaryImage, $newPath, $editedAt) {
+                $locked = $this->lockProduct($product);
 
                 $primaryImage->update(['path' => $newPath]);
 
-                // Future hook: qualifying Product edit (primary replacement).
+                // Qualifying Product edit (primary file replacement).
+                $this->restartNewWindowIfStillNew($locked, $editedAt);
             });
         } catch (Throwable $e) {
             ImageStorage::delete($newPath, 'product primary replacement rollback');
@@ -241,9 +252,36 @@ class ProductService
     /**
      * Serialize concurrent image mutations of the same Product (row lock inside the transaction).
      */
-    protected function lockProduct(Product $product): void
+    /**
+     * Serialize concurrent mutations of the same Product: row lock inside the transaction,
+     * returning the freshly read locked row (its new_started_at is the current persisted one).
+     */
+    protected function lockProduct(Product $product): Product
     {
-        Product::query()->whereKey($product->id)->lockForUpdate()->first();
+        return Product::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
+    }
+
+    /**
+     * THE canonical "New" restart for a qualifying Product edit.
+     *
+     * Call ONLY after an actual qualifying change (Product content / Featured schedule /
+     * delivery / image add, delete, primary change or replacement), inside the edit's
+     * transaction, with the Product row locked and one timestamp captured for the operation.
+     * The window restarts at $editedAt ONLY if the Product was still New at that moment;
+     * an expired Product never becomes New again. Lifecycle actions (hide/show/delete/
+     * restore/cascades) and cancel-featured never call this.
+     */
+    protected function restartNewWindowIfStillNew(Product $product, CarbonInterface $editedAt, bool $save = true): void
+    {
+        if (! $product->isNewAt($editedAt)) {
+            return;
+        }
+
+        $product->forceFill(['new_started_at' => $editedAt]);
+
+        if ($save) {
+            $product->save();
+        }
     }
 
     public function updateProduct(Product $product, array $data): Product
@@ -260,7 +298,12 @@ class ProductService
             $deliveryAreas = [];
         }
 
-        DB::transaction(function () use ($product, $data, $deliveryAreas) {
+        $editedAt = now();
+
+        DB::transaction(function () use ($product, $data, $deliveryAreas, $editedAt) {
+            // Work on the locked, current persisted row (no-op detection + New state).
+            $product->setRawAttributes($this->lockProduct($product)->getAttributes(), true);
+
             unset($data['delivery_areas']);
 
             // if (isset($data['featured_from']) && isset($data['featured_until'])) {
@@ -314,11 +357,22 @@ class ProductService
             $oldDependencies = $this->visibilityDependencies($product);
 
             $product->fill($data);
-            $product->save();
+
+            // Actual persisted change only: same-value fields are not dirty (Eloquent compares
+            // cast values), and an unchanged delivery-area set syncs nothing.
+            $contentChanged = $product->isDirty();
+            $deliveryChanged = false;
 
             if ($deliveryAreas !== null) {
-                $product->deliveryAreas()->sync($deliveryAreas);
+                $deliveryChanged = collect($product->deliveryAreas()->sync($deliveryAreas))->flatten()->isNotEmpty();
             }
+
+            // Qualifying Product edit (content / Featured schedule / delivery).
+            if ($contentChanged || $deliveryChanged) {
+                $this->restartNewWindowIfStillNew($product, $editedAt, save: false);
+            }
+
+            $product->save();
 
             // Reconcile inherited causes against the FINAL Supplier/Category/Parent dependencies.
             if ($product->wasChanged('supplier_id') || $product->wasChanged('category_id')) {

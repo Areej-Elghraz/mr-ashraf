@@ -47,7 +47,9 @@ class ProductIndexRequest extends FormRequest
             'limit' => LimitPolicy::collectionLimitRules(),
             'includes' => 'nullable|array',
             'includes.*' => 'string|in:supplier,category,category.parent,images,mainImage,galleryImages,deliveryAreas',
-            'featured_reference_time' => 'nullable|integer',
+            // One Featured evaluation time per cursor traversal: a continuation page must send
+            // back the featured_reference_time returned by the first page.
+            'featured_reference_time' => 'nullable|integer|min:0|required_with:cursor',
             'paginate' => 'nullable|boolean',
         ];
     }

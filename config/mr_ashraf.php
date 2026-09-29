@@ -3,7 +3,12 @@
 return [
     'otp_expiration_minutes' => (int) env('PASSWORD_RESET_OTP_EXPIRATION', 5),
     'otp_resend_cooldown_minutes' => (int) env('PASSWORD_RESET_OTP_COOLDOWN', 2),
-    'product_new_duration_days' => (int) env('PRODUCT_NEW_DURATION_DAYS', 3),
+
+    /*
+    | Product "New" window length in hours, measured from products.new_started_at
+    | (App\Models\Product::isNewAt is the single definition).
+    */
+    'product_new_duration_hours' => (int) env('PRODUCT_NEW_DURATION_HOURS', 72),
 
     /*
     | Policy A — top-level collection endpoints (`limit`), paginated or paginate=0.
@@ -28,7 +33,7 @@ return [
     | Uploaded bytes are stored unchanged (no compression / resizing / re-encoding).
     |
     | Deployment: PHP upload_max_filesize >= 10M, post_max_size >= 48M (Product: up to 4 images),
-    | and the web-server request-body limit >= 48 MB. See README "Deployment requirements".
+    | and the web-server request-body limit >= 48 MB. See docs/deployment.md.
     */
     'images' => [
         'mimes' => ['jpeg', 'jpg', 'png', 'gif', 'svg', 'webp'],

@@ -5,7 +5,9 @@ namespace App\Models;
 use App\Support\QueryContext;
 use App\Traits\PaginatesCollections;
 use Carbon\Carbon;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -60,8 +62,82 @@ class Product extends Model
             'featured_from' => 'datetime',
             'featured_until' => 'datetime',
             'featured_cancelled_at' => 'datetime',
+            'new_started_at' => 'datetime',
             'is_visible' => 'boolean',
         ];
+    }
+
+    /*
+    | Featured schedule persistence: every input is stored as the same INSTANT in the
+    | application timezone (UTC). Offset-aware ISO-8601 values are converted
+    | (2026-10-01T10:00:00+03:00 => 2026-10-01 07:00:00); naive values keep meaning
+    | application-timezone wall time. Eloquent's datetime cast alone formats a parsed
+    | value in its OWN offset, which silently dropped the offset before.
+    */
+
+    protected function featuredFrom(): Attribute
+    {
+        return Attribute::make(set: fn ($value) => $this->normalizeDateTimeInput($value));
+    }
+
+    protected function featuredUntil(): Attribute
+    {
+        return Attribute::make(set: fn ($value) => $this->normalizeDateTimeInput($value));
+    }
+
+    private function normalizeDateTimeInput(mixed $value): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        return $this->asDateTime($value)
+            ->setTimezone(config('app.timezone'))
+            ->format($this->getDateFormat());
+    }
+
+    /**
+     * New on create: the New window starts at the creation time. `new_started_at` is not
+     * fillable; afterwards only ProductService::restartNewWindowIfStillNew moves it.
+     */
+    protected static function booted(): void
+    {
+        static::creating(function (self $product) {
+            if ($product->created_at === null) {
+                $product->setCreatedAt($product->freshTimestamp());
+            }
+
+            $product->new_started_at ??= $product->created_at;
+        });
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | "New" — the single canonical definition
+    |--------------------------------------------------------------------------
+    |
+    | A Product is New at time T while T <= new_started_at + configured hours
+    | (equivalently new_started_at >= T - hours). Serialization (is_new), the `new`
+    | filter and the qualifying-edit restart all use this definition.
+    */
+
+    public static function newDurationHours(): int
+    {
+        return (int) config('mr_ashraf.product_new_duration_hours', 72);
+    }
+
+    /**
+     * Earliest new_started_at that is still New at the given time.
+     */
+    public static function newWindowThreshold(CarbonInterface $at): Carbon
+    {
+        return Carbon::instance($at)->subHours(self::newDurationHours());
+    }
+
+    public function isNewAt(CarbonInterface $at): bool
+    {
+        return $this->new_started_at !== null
+            && $this->new_started_at->gte(self::newWindowThreshold($at));
     }
 
     public function scopePubliclyEligible($query)
@@ -147,16 +223,17 @@ class Product extends Model
 
     public function getIsNewAttribute(): bool
     {
-        $days = config('mr_ashraf.product_new_duration_days', 3);
-
-        return $this->created_at ? $this->created_at->copy()->addDays($days)->isFuture() : false;
+        return $this->isNewAt(now());
     }
 
-    public function scopeIsNew($query)
+    public function scopeIsNew($query, ?CarbonInterface $at = null)
     {
-        $days = config('mr_ashraf.product_new_duration_days', 3);
+        return $query->where('products.new_started_at', '>=', self::newWindowThreshold($at ?? now()));
+    }
 
-        return $query->where('created_at', '>=', now()->subDays($days));
+    public function scopeNotNew($query, ?CarbonInterface $at = null)
+    {
+        return $query->where('products.new_started_at', '<', self::newWindowThreshold($at ?? now()));
     }
 
     public static function resolveFeaturedReferenceTime($request)
@@ -253,8 +330,7 @@ class Product extends Model
             if ($isNew === true) {
                 $query->isNew();
             } elseif ($isNew === false) {
-                $days = config('mr_ashraf.product_new_duration_days', 3);
-                $query->where('created_at', '<', now()->subDays($days));
+                $query->notNew();
             }
         }
 
