@@ -53,13 +53,13 @@ return Application::configure(basePath: dirname(__DIR__))
                     $errors = $e->errors();
                 } elseif ($e instanceof AuthenticationException) {
                     $status = 401;
-                    $message = 'يجب تسجيل الدخول للوصول إلى هذا المورد.';
+                    $message = 'يجب تسجيل الدخول أولاً.';
                 } elseif ($e instanceof AccessDeniedHttpException || $e instanceof AuthorizationException) {
                     $status = 403;
                     $message = 'ليس لديك صلاحية لتنفيذ هذا الإجراء.';
                 } elseif ($e instanceof ModelNotFoundException || $e instanceof NotFoundHttpException) {
                     $status = 404;
-                    $message = 'المورد المطلوب غير موجود.';
+                    $message = 'غير موجود.';
                 } elseif ($e instanceof ConflictHttpException) {
                     $status = 409;
                     $message = $e->getMessage() ?: 'يوجد تعارض في الحالة الحالية.';

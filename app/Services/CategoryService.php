@@ -272,15 +272,12 @@ class CategoryService
         $this->productService->forceDeleteProducts($productIds);
 
         DB::transaction(function () use ($affectedCategoryIds, $activeAndTrashedChildrenIds, $category) {
-            // Force delete children
             if ($activeAndTrashedChildrenIds->isNotEmpty()) {
                 Category::withTrashed()->whereIn('id', $activeAndTrashedChildrenIds)->forceDelete();
             }
 
-            // Force delete parent
             Category::withTrashed()->where('id', $category->id)->forceDelete();
 
-            // Clean provenance
             $this->lifecycleService->cleanProvenanceForForceDeletedRecords('category', $affectedCategoryIds);
         });
 

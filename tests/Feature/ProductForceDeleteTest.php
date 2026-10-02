@@ -87,7 +87,8 @@ class ProductForceDeleteTest extends TestCase
             ->assertJson(['success' => true, 'message' => 'تم الحذف النهائي للمنتج بنجاح.']);
 
         $this->assertPhysicallyGone($product, $paths);
-        $this->withHeaders($this->headers)->getJson("/api/v1/admin/products/trashed/{$product->id}")->assertNotFound();
+        $trashed = $this->withHeaders($this->headers)->getJson('/api/v1/admin/products/trashed?paginate=0&limit=16')->assertOk();
+        $this->assertNotContains($product->id, collect($trashed->json('data'))->pluck('id'));
     }
 
     public function test_force_delete_from_trashed_context_removes_the_row(): void

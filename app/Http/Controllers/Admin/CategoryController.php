@@ -68,36 +68,6 @@ class CategoryController extends Controller
         return $this->successResponse($data, $message);
     }
 
-    // public function trashed(CategoryIndexRequest $request): JsonResponse
-    // {
-    //     $baseQuery = Category::onlyTrashed()
-    //         ->whereHas('deletionBlocks', function ($q) {
-    //             $q->whereColumn('source_type', 'blockable_type')
-    //                 ->whereColumn('source_id', 'blockable_id');
-    //         });
-
-    //     $totalTrashed = (clone $baseQuery)->count('categories.id');
-
-    //     $query = (clone $baseQuery)->applyIndexFilters($request, false, true);
-    //     $totalCount = (clone $query)->distinct()->count('categories.id');
-    //     $query->orderByDesc('deleted_at')->orderByDesc('id'); // override sort for trashed
-
-    //     $categories = $query->paginateOrLimit($request);
-
-    //     $data = $this->formatCollectionResponse(
-    //         CategoryResource::collection($categories),
-    //         [
-    //             'total_trashed' => $totalTrashed,
-    //             'total_count' => $totalCount,
-    //         ]
-    //     );
-
-    //     return $this->successResponse(
-    //         $data,
-    //         'تم جلب التصنيفات المحذوفة بنجاح.'
-    //     );
-    // }
-
     public function trashed(CategoryIndexRequest $request): JsonResponse
     {
         $request->merge([
@@ -173,26 +143,6 @@ class CategoryController extends Controller
             201
         );
     }
-
-    // public function show(CategoryGetRequest $request, Category $category): JsonResponse
-    // {
-    //     $includes = []; // default
-    //     if ($request->has('includes') && is_array($request->includes)) {
-    //         $includes = array_unique(array_merge($includes, array_intersect($request->includes, ['parent', 'children'])));
-    //     }
-    //     $category->load($includes);
-
-    //     $category->loadCount([
-    //         'products',
-    //         'childrenProducts',
-    //         'children',
-    //     ]);
-
-    //     return $this->successResponse(
-    //         new CategoryResource($category),
-    //         'تم جلب التصنيف بنجاح.'
-    //     );
-    // }
 
     public function show(CategoryGetRequest $request, Category $category): JsonResponse
     {

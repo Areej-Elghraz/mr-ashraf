@@ -74,6 +74,13 @@ class SupplierContextTest extends TestCase
             ->assertJsonPath('data.parent_categories_count', 1)
             ->assertJsonPath('data.categories.0.id', $parentA->id)
             ->assertJsonPath('data.categories.0.products_count', 3);
+    }
+
+    public function test_public_category_suppliers_counts_use_publicly_eligible_products(): void
+    {
+        $this->skipDisabledEndpoint();
+
+        ['supplier' => $supplier, 'parentA' => $parentA] = $this->createMixedEligibilityFixture();
 
         $nested = $this->getJson("/api/v1/public/categories/{$parentA->id}/suppliers")->assertOk();
         $nestedRow = collect($nested->json('data'))->firstWhere('id', $supplier->id);

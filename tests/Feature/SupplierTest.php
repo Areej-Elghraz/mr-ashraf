@@ -326,6 +326,8 @@ class SupplierTest extends TestCase
 
     public function test_suppliers_by_category_filters()
     {
+        $this->skipDisabledEndpoint();
+
         $category = Category::factory()->create();
         $supplier1 = Supplier::factory()->create(['name' => 'Match1', 'is_visible' => true]);
         $supplier2 = Supplier::factory()->create(['name' => 'Match2', 'is_visible' => true]);

@@ -35,12 +35,13 @@ return [
     | `product_max_count` is the ONE source of the per-Product image limit (Store request,
     | add-image endpoint and ProductService all read it through ImagePolicy).
     |
-    | Deployment: PHP upload_max_filesize >= 10M, post_max_size >= 80M (Product: up to 7 images),
-    | and the web-server request-body limit >= 80 MB. See docs/deployment.md.
+    | Deployment: PHP upload_max_filesize = 3M (slightly above the 2 MB business limit, so
+    | Laravel returns its Arabic 422), post_max_size = 20M (Product: up to 7 × 2 MB images),
+    | and the web-server request-body limit = 20 MB. See docs/deployment.md.
     */
     'images' => [
         'mimes' => ['jpeg', 'jpg', 'png', 'gif', 'svg', 'webp'],
-        'max_kb' => (int) env('IMAGE_MAX_SIZE_KB', 10240),
+        'max_kb' => (int) env('IMAGE_MAX_SIZE_KB', 2048),
         'product_max_count' => (int) env('PRODUCT_MAX_IMAGES', 7),
     ],
 

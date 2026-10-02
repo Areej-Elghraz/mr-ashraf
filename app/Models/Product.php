@@ -200,27 +200,6 @@ class Product extends Model
             ->whereNull('featured_cancelled_at');
     }
 
-    public function scopeSearch($query, $search)
-    {
-        if (empty($search)) {
-            return $query;
-        }
-
-        return $query->where(function ($q) use ($search) {
-            $q->where('products.name', 'like', "%{$search}%")
-                ->orWhereHas('supplier', function ($sup) use ($search) {
-                    $sup->where('name', 'like', "%{$search}%")
-                        ->orWhere('manager', 'like', "%{$search}%");
-                })
-                ->orWhereHas('category', function ($cat) use ($search) {
-                    $cat->where('name', 'like', "%{$search}%")
-                        ->orWhereHas('parent', function ($parent) use ($search) {
-                            $parent->where('name', 'like', "%{$search}%");
-                        });
-                });
-        });
-    }
-
     public function getIsNewAttribute(): bool
     {
         return $this->isNewAt(now());
@@ -247,8 +226,6 @@ class Product extends Model
         return $time;
     }
 
-    // public function scopeApplyIndexFilters($query, $request, $isPublic = false, $referenceTime = null)
-    // {
     public function scopeApplyIndexFilters($query, $request, $context = 'admin', $referenceTime = null)
     {
         $isPublic = $context === 'public';
@@ -257,7 +234,7 @@ class Product extends Model
         if ($request->has('search')) {
             $search = $request->search;
             $query->where(function ($q) use ($search, $isPublic, $isTrashed) {
-                $q->where('products.name', 'like', "%{$search}%")
+                $q->whereContains('products.name', $search)
                     ->orWhereHas('supplier', function ($sup) use ($search, $isPublic, $isTrashed) {
                         if ($isPublic) {
                             $sup->public();
@@ -265,8 +242,8 @@ class Product extends Model
                             $sup->withTrashed();
                         }
                         $sup->where(function ($s2) use ($search) {
-                            $s2->where('name', 'like', "%{$search}%")
-                                ->orWhere('manager', 'like', "%{$search}%");
+                            $s2->whereContains('name', $search)
+                                ->orWhereContains('manager', $search);
                         });
                     })
                     ->orWhereHas('category', function ($cat) use ($search, $isPublic, $isTrashed) {
@@ -276,14 +253,14 @@ class Product extends Model
                             $cat->withTrashed();
                         }
                         $cat->where(function ($c2) use ($search, $isPublic, $isTrashed) {
-                            $c2->where('name', 'like', "%{$search}%")
+                            $c2->whereContains('name', $search)
                                 ->orWhereHas('parent', function ($parent) use ($search, $isPublic, $isTrashed) {
                                     if ($isPublic) {
                                         $parent->publiclyEligible();
                                     } elseif ($isTrashed) {
                                         $parent->withTrashed();
                                     }
-                                    $parent->where('name', 'like', "%{$search}%");
+                                    $parent->whereContains('name', $search);
                                 });
                         });
                     });
@@ -334,23 +311,6 @@ class Product extends Model
             }
         }
 
-        // if ($request->has('featured')) {
-        //     $isFeatured = filter_var($request->featured, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
-        //     if ($isFeatured !== null) {
-        //         if ($isFeatured) {
-        //             $query->featured($referenceTime);
-        //         } else {
-        //             $timeObj = Carbon::createFromTimestamp($referenceTime);
-        //             $query->where(function ($q) use ($timeObj) {
-        //                 $q->whereNull('featured_from')
-        //                     ->orWhere('featured_from', '>', $timeObj)
-        //                     ->orWhere('featured_until', '<', $timeObj)
-        //                     ->orWhereNotNull('featured_cancelled_at');
-        //             });
-        //         }
-        //     }
-        // }
-
         if ($request->has('featured')) {
             $isFeatured = filter_var($request->featured, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
 
@@ -369,17 +329,11 @@ class Product extends Model
         }
 
         if ($request->has('includes')) {
-            // $query->with($request->includes);
-            // $context = $isPublic ? 'public' : 'admin';
-
             $query->withResourceRelations(
                 $request->includes,
                 $context
             );
         }
-        // else {
-        //     $query->with(['category.parent', 'supplier']);
-        // }
 
         return $query;
     }
@@ -423,49 +377,6 @@ class Product extends Model
             ->orderByDesc('products.created_at')
             ->orderByDesc('products.id');
     }
-
-    // public function scopeWithResourceRelations($query, array $includes, string $context = 'public')
-    // {
-    //     $relations = [];
-
-    //     foreach ($includes as $include) {
-    //         // if ($include === 'category') {
-    //         //     $relations['category'] = function ($q) use ($context) {
-    //         //         $q->prepareResourceContext(
-    //         //             $context,
-    //         //             ['parent']
-    //         //         );
-    //         //     };
-    //         // }
-    //         if ($include === 'category') {
-    //             $relations['category'] = function ($q) use ($context) {
-    //                 if ($context === 'trashed') {
-    //                     $q->withTrashed();
-    //                 }
-
-    //                 $q->prepareResourceContext(
-    //                     $context,
-    //                     ['parent']
-    //                 );
-    //             };
-    //         } elseif ($include === 'supplier') {
-    //             $relations[] = 'supplier';
-    //         } elseif (in_array($include, [
-    //             'images',
-    //             'mainImage',
-    //             'galleryImages',
-    //             'deliveryAreas',
-    //         ], true)) {
-    //             $relations[] = $include;
-    //         }
-    //     }
-
-    //     if (! empty($relations)) {
-    //         $query->with($relations);
-    //     }
-
-    //     return $query;
-    // }
 
     /**
      * Canonical eager-load definitions for ProductResource relationships.

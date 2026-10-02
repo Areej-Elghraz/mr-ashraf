@@ -27,22 +27,6 @@ class ProductController extends Controller
 
     public function __construct(protected ProductService $productService) {}
 
-    // public function index(ProductIndexRequest $request): JsonResponse
-    // {
-    //     $query = Product::query()->withTrashed()->applyIndexFilters($request, false);
-    //     $totalCount = (clone $query)->distinct()->count('products.id');
-    //     $query->applyIndexSort($request);
-    //     $products = $query->paginateOrLimit($request);
-
-    //     $data = ProductResource::formatCollectionData($products);
-    //     $data['meta']['total_count'] = $totalCount;
-
-    //     return $this->successResponse(
-    //         $data,
-    //         'تم جلب المنتجات بنجاح.'
-    //     );
-    // }
-
     public function index(ProductIndexRequest $request): JsonResponse
     {
         $referenceTime = Product::resolveFeaturedReferenceTime($request);
@@ -60,28 +44,6 @@ class ProductController extends Controller
             'تم جلب المنتجات بنجاح.'
         );
     }
-
-    // public function trashed(ProductIndexRequest $request): JsonResponse
-    // {
-    //     $baseQuery = Product::onlyTrashed();
-    //     $totalTrashed = (clone $baseQuery)->count('products.id');
-
-    //     $query = (clone $baseQuery)->applyIndexFilters($request, false);
-    //     $totalCount = (clone $query)->distinct()->count('products.id');
-
-    //     $query->applyIndexSort($request);
-    //     $products = $query->paginateOrLimit($request);
-    //     $data = ProductResource::formatCollectionData($products);
-
-    //     // Trashed total
-    //     $data['meta']['total_trashed'] = $totalTrashed;
-    //     $data['meta']['total_count'] = $totalCount;
-
-    //     return $this->successResponse(
-    //         $data,
-    //         'تم جلب المنتجات المحذوفة بنجاح.'
-    //     );
-    // }
 
     public function trashed(ProductIndexRequest $request): JsonResponse
     {
@@ -123,30 +85,6 @@ class ProductController extends Controller
         );
     }
 
-    // public function trashed(ProductIndexRequest $request): JsonResponse
-    // {
-    //     $referenceTime = Product::resolveFeaturedReferenceTime($request);
-
-    //     $baseQuery = Product::onlyTrashed();
-    //     $totalTrashed = (clone $baseQuery)->distinct()->count('products.id');
-
-    //     $query = (clone $baseQuery)->applyIndexFilters($request, 'trashed', $referenceTime);
-    //     $totalCount = (clone $query)->distinct()->count('products.id');
-
-    //     $query->applyIndexSort($request, $referenceTime);
-    //     $products = $query->paginateOrLimit($request);
-    //     $data = ProductResource::formatCollectionData($products, $products instanceof CursorPaginator ? $referenceTime : null);
-
-    //     // Trashed total
-    //     $data['meta']['total_trashed'] = $totalTrashed;
-    //     $data['meta']['total_count'] = $totalCount;
-
-    //     return $this->successResponse(
-    //         $data,
-    //         'تم جلب المنتجات المحذوفة بنجاح.'
-    //     );
-    // }
-
     public function store(StoreProductRequest $request): JsonResponse
     {
         $category = Category::with(['parent' => fn ($q) => $q->withTrashed()])->find($request->category_id);
@@ -166,21 +104,6 @@ class ProductController extends Controller
             201
         );
     }
-
-    // public function show(ProductGetRequest $request, $id): JsonResponse
-    // {
-    //     $product = Product::findOrFail($id);
-
-    //     if ($request->has('includes')) {
-    //         $includes = array_unique(array_intersect($request->includes, ['supplier', 'category', 'images', 'deliveryAreas']));
-    //         $product->load($includes);
-    //     }
-
-    //     return $this->successResponse(
-    //         new ProductResource($product),
-    //         'تم جلب تفاصيل المنتج بنجاح.'
-    //     );
-    // }
 
     public function show(ProductGetRequest $request, $id): JsonResponse
     {
@@ -279,38 +202,6 @@ class ProductController extends Controller
             'تم إظهار المنتج بنجاح.'
         );
     }
-
-    // public function cancelFeatured($id): JsonResponse
-    // {
-    //     $product = Product::withTrashed()->findOrFail($id);
-
-    //     if ($product->featured_cancelled_at !== null) {
-    //         return $this->successResponse(
-    //             new ProductResource($product->fresh()),
-    //             'المنتج ملغى تمييزه مسبقاً.'
-    //         );
-    //     }
-
-    //     if (! $product->featured_from && ! $product->featured_until) {
-    //         throw ValidationException::withMessages([
-    //             'featured' => 'المنتج غير مميز أو مجدول كمنتج مميز.',
-    //         ]);
-    //     }
-
-    //     if ($product->featured_until && $product->featured_until < now()) {
-    //         throw ValidationException::withMessages([
-    //             'featured' => 'لا يمكن إلغاء تمييز منتج انتهت فترة تمييزه.',
-    //         ]);
-    //     }
-
-    //     $product->featured_cancelled_at = now();
-    //     $product->save();
-
-    //     return $this->successResponse(
-    //         new ProductResource($product->fresh()),
-    //         'تم إلغاء تمييز المنتج بنجاح.'
-    //     );
-    // }
 
     public function cancelFeatured($id): JsonResponse
     {

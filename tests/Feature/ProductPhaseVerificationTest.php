@@ -341,6 +341,8 @@ class ProductPhaseVerificationTest extends TestCase
     // 9. Category Suppliers Semantics
     public function test_category_suppliers_semantics()
     {
+        $this->skipDisabledEndpoint();
+
         $parentCategory = Category::factory()->create(['parent_id' => null, 'is_visible' => true]);
         $childCategory = Category::factory()->create(['parent_id' => $parentCategory->id, 'is_visible' => true]);
 
@@ -394,6 +396,20 @@ class ProductPhaseVerificationTest extends TestCase
         $this->assertCount(1, $data);
         $this->assertEquals($validProduct->id, $data[0]['id']);
         $this->assertArrayHasKey('next_cursor', $response->json('meta')); // cursor pagination used
+    }
+
+    // 10. Nested Endpoints — Category -> Products
+    public function test_nested_category_products_endpoint()
+    {
+        $this->skipDisabledEndpoint();
+
+        $supplier = Supplier::factory()->create(['is_visible' => true]);
+        $parentCat = Category::factory()->create(['is_visible' => true, 'parent_id' => null]);
+        $childCat = Category::factory()->create(['is_visible' => true, 'parent_id' => $parentCat->id]);
+
+        $validProduct = Product::factory()->create(['supplier_id' => $supplier->id, 'category_id' => $childCat->id, 'is_visible' => true]);
+        Product::factory()->create(['supplier_id' => $supplier->id, 'category_id' => $childCat->id, 'is_visible' => false]);
+        Product::factory()->create(['supplier_id' => $supplier->id, 'category_id' => $childCat->id, 'is_visible' => true, 'deleted_at' => now()]);
 
         // GET /categories/{category}/products (Child)
         $response = $this->getJson("/api/v1/public/categories/{$childCat->id}/products");

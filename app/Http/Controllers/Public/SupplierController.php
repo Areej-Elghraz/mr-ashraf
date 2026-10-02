@@ -12,7 +12,6 @@ use App\Support\LimitPolicy;
 use App\Support\QueryContext;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 class SupplierController extends Controller
 {
@@ -27,7 +26,6 @@ class SupplierController extends Controller
         $suppliers = $query->paginateOrLimit($request);
 
         if ($request->has('includes') && in_array('categories', $request->includes)) {
-            // app(SupplierService::class)->loadDerivedCategories($suppliers, true);
             app(SupplierService::class)->loadDerivedCategories($suppliers, 'public', LimitPolicy::previewLimit($request, 'categories'));
         }
 
@@ -41,52 +39,6 @@ class SupplierController extends Controller
             'تم جلب الموردين بنجاح.'
         );
     }
-
-    // public function show(Request $request, Supplier $supplier): JsonResponse
-    // {
-    //     if (! $supplier->is_visible) {
-    //         return $this->errorResponse('المورد غير متاح.', null, 404);
-    //     }
-
-    //     $parentCountQuery = Category::selectRaw('COUNT(DISTINCT IFNULL(categories.parent_id, categories.id))')
-    //         ->join('products', 'products.category_id', '=', 'categories.id')
-    //         ->whereColumn('products.supplier_id', 'suppliers.id')
-    //         ->whereNull('products.deleted_at')
-    //         ->where('products.is_visible', true)
-    //         ->whereNull('categories.deleted_at')
-    //         ->where('categories.is_visible', true);
-
-    //     $supplier = Supplier::select('suppliers.*')
-    //         ->selectSub($parentCountQuery, 'parent_categories_count')
-    //         ->withCount(['products' => function ($q) {
-    //             $q->publiclyEligible();
-    //         }])
-    //         ->findOrFail($supplier->id);
-
-    //     if ($request->has('includes') && is_array($request->includes)) {
-    //         $includes = [];
-    //         foreach (array_intersect($request->includes, ['categories']) as $include) {
-    //             if ($include === 'categories') {
-    //                 $includes['productsCategories'] = function ($q) {
-    //                     $q->publiclyEligible()->whereExists(function ($query) {
-    //                         $query->select(DB::raw(1))
-    //                             ->from('products')
-    //                             ->whereColumn('products.category_id', 'categories.id')
-    //                             ->whereColumn('products.supplier_id', 'suppliers.id')
-    //                             ->where('products.is_visible', true)
-    //                             ->whereNull('products.deleted_at');
-    //                     });
-    //                 };
-    //             }
-    //         }
-    //         $supplier->load($includes);
-    //     }
-
-    //     return $this->successResponse(
-    //         new SupplierResource($supplier),
-    //         'تم جلب المورد بنجاح.'
-    //     );
-    // }
 
     public function show(SupplierGetRequest $request, Supplier $supplier): JsonResponse
     {
@@ -106,7 +58,6 @@ class SupplierController extends Controller
         );
 
         if ($request->wantsCategories()) {
-            // app(SupplierService::class)->loadDerivedCategories($supplier, true);
             app(SupplierService::class)->loadDerivedCategories($supplier, 'public', LimitPolicy::previewLimit($request, 'categories'));
         }
 

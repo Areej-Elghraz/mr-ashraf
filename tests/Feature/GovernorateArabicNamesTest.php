@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Governorate;
 use App\Models\Product;
+use App\Models\User;
 use Database\Seeders\GovernorateSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -40,7 +41,8 @@ class GovernorateArabicNamesTest extends TestCase
         $this->assertSame(GovernorateSeeder::NAMES, Governorate::orderBy('id')->pluck('name')->all());
         $this->assertCount(27, GovernorateSeeder::NAMES);
 
-        $response = $this->getJson('/api/v1/public/governorates')->assertOk()->assertJsonCount(27, 'data');
+        $token = User::factory()->create()->createToken('admin', ['access'])->plainTextToken;
+        $response = $this->withToken($token)->getJson('/api/v1/admin/governorates')->assertOk()->assertJsonCount(27, 'data');
         $this->assertSame(['id' => 1, 'name' => 'القاهرة'], $response->json('data.0'));
         $this->assertSame(['id' => 27, 'name' => 'سوهاج'], $response->json('data.26'));
     }

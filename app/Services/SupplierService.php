@@ -30,52 +30,6 @@ class SupplierService
     }
 
     /**
-     * Load distinct parent categories for a collection of suppliers.
-     */
-    // public function loadDerivedCategories($suppliers, bool $isPublic)
-    // {
-    //     if ($suppliers->isEmpty()) {
-    //         return;
-    //     }
-
-    //     $supplierIds = $suppliers->pluck('id')->toArray();
-
-    //     $query = DB::table('products')
-    //         ->join('categories', 'products.category_id', '=', 'categories.id')
-    //         ->whereIn('products.supplier_id', $supplierIds)
-    //         ->whereNull('categories.deleted_at');
-
-    //     if ($isPublic) {
-    //         $query->where('products.is_visible', true)
-    //             ->whereNull('products.deleted_at')
-    //             ->where('categories.is_visible', true);
-    //     } else {
-    //         $query->whereNull('products.deleted_at');
-    //     }
-
-    //     $results = $query->select(
-    //         'products.supplier_id',
-    //         DB::raw('COALESCE(categories.parent_id, categories.id) as parent_category_id')
-    //     )->distinct()->get();
-
-    //     $categoryIds = $results->pluck('parent_category_id')->unique()->toArray();
-    //     $categories = Category::whereIn('id', $categoryIds)
-    //         ->prepareResourceContext($isPublic ? 'public' : 'admin', ['parent'])
-    //         ->get()->keyBy('id');
-
-    //     $supplierCategories = [];
-    //     foreach ($results as $row) {
-    //         if (isset($categories[$row->parent_category_id])) {
-    //             $supplierCategories[$row->supplier_id][] = $categories[$row->parent_category_id];
-    //         }
-    //     }
-
-    //     foreach ($suppliers as $supplier) {
-    //         $supplier->setRelation('derivedCategories', collect($supplierCategories[$supplier->id] ?? []));
-    //     }
-    // }
-
-    /**
      * Load each Supplier's derived `categories` as a bounded per-Supplier preview
      * (at most $limit DISTINCT mapped Parent Categories per Supplier).
      */
@@ -241,104 +195,6 @@ class SupplierService
             ->orderBy('ranked_pairs.preview_rank')
             ->get();
     }
-
-    // public function loadDerivedCategories($suppliers, bool $isPublic): void
-    // {
-    //     /*
-    //         * Normalize the input.
-    //         *
-    //         * The service is used by:
-    //         * - Supplier Show      => single Supplier model
-    //         * - Supplier Index     => Collection / Paginator
-    //         * - Nested collections => Collection / Paginator
-    //     */
-    //     if ($suppliers instanceof Supplier) {
-    //         $supplierCollection = collect([$suppliers]);
-    //     } elseif ($suppliers instanceof \Illuminate\Contracts\Pagination\Paginator) {
-    //         $supplierCollection = collect($suppliers->items());
-    //     } elseif ($suppliers instanceof \Illuminate\Support\Collection) {
-    //         $supplierCollection = $suppliers;
-    //     } else {
-    //         $supplierCollection = collect($suppliers);
-    //     }
-
-    //     if ($supplierCollection->isEmpty()) {
-    //         return;
-    //     }
-
-    //     $supplierIds = $supplierCollection
-    //         ->pluck('id')
-    //         ->unique()
-    //         ->values()
-    //         ->all();
-
-    //     /*
-    //         * Derive Parent Categories through qualifying Products:
-    //         *
-    //         * Product on Parent => Parent itself
-    //         * Product on Child  => Child's Parent
-    //         *
-    //         * DISTINCT per Supplier.
-    //     */
-    //     $query = DB::table('products')
-    //         ->join('categories', 'products.category_id', '=', 'categories.id')
-    //         ->whereIn('products.supplier_id', $supplierIds)
-    //         ->whereNull('categories.deleted_at');
-
-    //     if ($isPublic) {
-    //         $query
-    //             ->whereNull('products.deleted_at')
-    //             ->where('products.is_visible', true)
-    //             ->where('categories.is_visible', true);
-    //     } else {
-    //         $query->whereNull('products.deleted_at');
-    //     }
-
-    //     $results = $query
-    //         ->select(
-    //             'products.supplier_id',
-    //             DB::raw(
-    //                 'COALESCE(categories.parent_id, categories.id) as parent_category_id'
-    //             )
-    //         )
-    //         ->distinct()
-    //         ->get();
-
-    //     $categoryIds = $results
-    //         ->pluck('parent_category_id')
-    //         ->unique()
-    //         ->values()
-    //         ->all();
-
-    //     $categories = Category::whereIn('id', $categoryIds)
-    //         ->prepareResourceContext(
-    //             $isPublic ? 'public' : 'admin',
-    //             ['parent']
-    //         )
-    //         ->get()
-    //         ->keyBy('id');
-
-    //     $supplierCategories = [];
-
-    //     foreach ($results as $row) {
-    //         $category = $categories->get($row->parent_category_id);
-
-    //         if ($category) {
-    //             $supplierCategories[$row->supplier_id][$category->id] = $category;
-    //         }
-    //     }
-
-    //     foreach ($supplierCollection as $supplier) {
-    //         $supplier->setRelation(
-    //             'derivedCategories',
-    //             collect(
-    //                 array_values(
-    //                     $supplierCategories[$supplier->id] ?? []
-    //                 )
-    //             )
-    //         );
-    //     }
-    // }
 
     /**
      * Create a new supplier.
@@ -555,10 +411,8 @@ class SupplierService
         $this->productService->forceDeleteProducts($productIds);
 
         DB::transaction(function () use ($supplierId) {
-            // Force delete supplier
             Supplier::withTrashed()->where('id', $supplierId)->forceDelete();
 
-            // Clean provenance
             $this->lifecycleService->cleanProvenanceForForceDeletedRecords('supplier', [$supplierId]);
         });
 

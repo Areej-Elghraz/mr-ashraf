@@ -311,10 +311,6 @@ class ProductService
 
             unset($data['delivery_areas']);
 
-            // if (isset($data['featured_from']) && isset($data['featured_until'])) {
-            //     $data['featured_cancelled_at'] = null;
-            // }
-
             $featuredScheduleChanged =
                 array_key_exists('featured_from', $data)
                 || array_key_exists('featured_until', $data);

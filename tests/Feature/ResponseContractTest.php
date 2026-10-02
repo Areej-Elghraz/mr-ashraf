@@ -178,7 +178,7 @@ class ResponseContractTest extends TestCase
         $this->admin('DELETE', $c, ['confirm' => true])->assertNotFound();
 
         // Still valid for trashed records.
-        $this->admin('GET', "/api/v1/admin/products/trashed/{$product->id}")->assertOk();
+        $this->assertContains($product->id, collect($this->admin('GET', '/api/v1/admin/products/trashed?paginate=0&limit=16')->assertOk()->json('data'))->pluck('id'));
         $this->admin('GET', "{$p}/delete-impact")->assertOk();
         $this->admin('POST', "{$p}/restore")->assertOk();
         $this->admin('POST', "{$s}/restore")->assertOk();
@@ -234,28 +234,49 @@ class ResponseContractTest extends TestCase
         $category = Category::factory()->create();
         $supplier = Supplier::factory()->create();
         Product::factory()->create(['category_id' => $category->id, 'supplier_id' => $supplier->id]);
-        $emptyCategory = Category::factory()->create();
+        $emptySupplier = Supplier::factory()->create();
 
         foreach ([
             '/api/v1/public/suppliers?paginate=0',
             '/api/v1/public/categories?paginate=0',
             '/api/v1/public/products?paginate=0',
-            "/api/v1/public/categories/{$category->id}/suppliers?paginate=0",
             "/api/v1/public/suppliers/{$supplier->id}/categories?paginate=0",
         ] as $uri) {
-            $response = $this->getJson($uri)->assertOk();
-            $this->assertArrayNotHasKey('links', $response->json(), $uri);
-            $this->assertIsArray($response->json('data'));
-            $this->assertSame(count($response->json('data')), $response->json('meta.count'), $uri);
-            $this->assertArrayNotHasKey('featured_reference_time', $response->json('meta'), $uri);
+            $this->assertOneShotCollection($this->getJson($uri)->assertOk(), $uri);
         }
+
+        $empty = $this->getJson("/api/v1/public/suppliers/{$emptySupplier->id}/categories?paginate=0")->assertOk();
+        $this->assertSame([], $empty->json('data'));
+        $empty->assertJsonPath('meta.count', 0)->assertJsonPath('meta.total_count', 0);
+
+        // Paginated nested endpoint keeps top-level links.
+        $this->assertArrayHasKey('links', $this->getJson("/api/v1/public/suppliers/{$supplier->id}/categories")->json());
+    }
+
+    public function test_paginate_zero_has_no_links_for_category_suppliers_collection(): void
+    {
+        $this->skipDisabledEndpoint();
+
+        $category = Category::factory()->create();
+        Product::factory()->create(['category_id' => $category->id]);
+        $emptyCategory = Category::factory()->create();
+
+        $uri = "/api/v1/public/categories/{$category->id}/suppliers?paginate=0";
+        $this->assertOneShotCollection($this->getJson($uri)->assertOk(), $uri);
 
         $empty = $this->getJson("/api/v1/public/categories/{$emptyCategory->id}/suppliers?paginate=0")->assertOk();
         $this->assertSame([], $empty->json('data'));
         $empty->assertJsonPath('meta.count', 0)->assertJsonPath('meta.total_count', 0);
 
-        // Paginated nested endpoint keeps top-level links.
         $this->assertArrayHasKey('links', $this->getJson("/api/v1/public/categories/{$category->id}/suppliers")->json());
+    }
+
+    private function assertOneShotCollection(TestResponse $response, string $uri): void
+    {
+        $this->assertArrayNotHasKey('links', $response->json(), $uri);
+        $this->assertIsArray($response->json('data'));
+        $this->assertSame(count($response->json('data')), $response->json('meta.count'), $uri);
+        $this->assertArrayNotHasKey('featured_reference_time', $response->json('meta'), $uri);
     }
 
     public function test_nested_collections_return_404_for_unavailable_parents(): void
@@ -271,8 +292,6 @@ class ResponseContractTest extends TestCase
         foreach ([
             "suppliers/{$missing}/products", "suppliers/{$hiddenSupplier->id}/products",
             "suppliers/{$missing}/categories", "suppliers/{$hiddenSupplier->id}/categories",
-            "categories/{$missing}/products", "categories/{$hiddenCategory->id}/products",
-            "categories/{$missing}/suppliers", "categories/{$hiddenCategory->id}/suppliers",
             "categories/{$missing}/children", "categories/{$hiddenCategory->id}/children",
             "products/{$missing}/similar-products", "products/{$hiddenProduct->id}/similar-products",
             "products/{$missing}/supplier-other-products", "products/{$hiddenProduct->id}/supplier-other-products",
@@ -288,10 +307,31 @@ class ResponseContractTest extends TestCase
 
         foreach ([
             "suppliers/{$supplier->id}/products", "suppliers/{$supplier->id}/categories",
-            "categories/{$category->id}/products", "categories/{$category->id}/suppliers",
             "categories/{$category->id}/children",
             "products/{$lonely->id}/similar-products", "products/{$lonely->id}/supplier-other-products",
         ] as $path) {
+            $this->getJson("/api/v1/public/{$path}")->assertOk()->assertJsonPath('data', [])->assertJsonPath('meta.count', 0);
+        }
+    }
+
+    public function test_category_nested_collections_return_404_for_unavailable_parents(): void
+    {
+        $this->skipDisabledEndpoint();
+
+        $hiddenCategory = Category::factory()->create();
+        app(CategoryService::class)->hideCategory($hiddenCategory);
+
+        $missing = 999999;
+        foreach ([
+            "categories/{$missing}/products", "categories/{$hiddenCategory->id}/products",
+            "categories/{$missing}/suppliers", "categories/{$hiddenCategory->id}/suppliers",
+        ] as $path) {
+            $response = $this->getJson("/api/v1/public/{$path}")->assertNotFound();
+            $this->assertEmptyErrorsObject($response);
+        }
+
+        $category = Category::factory()->create();
+        foreach (["categories/{$category->id}/products", "categories/{$category->id}/suppliers"] as $path) {
             $this->getJson("/api/v1/public/{$path}")->assertOk()->assertJsonPath('data', [])->assertJsonPath('meta.count', 0);
         }
     }

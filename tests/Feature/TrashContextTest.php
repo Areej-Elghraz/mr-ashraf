@@ -265,18 +265,18 @@ class TrashContextTest extends TestCase
 
     // ================================================================== Product trash + restore
 
-    public function test_product_trashed_show_relationships_and_restore_guards(): void
+    public function test_product_trashed_show_relationships(): void
     {
+        $this->skipDisabledEndpoint();
+
         $supplier = Supplier::factory()->create();
         $parent = Category::factory()->create();
         $child = Category::factory()->create(['parent_id' => $parent->id]);
         $product = Product::factory()->create(['supplier_id' => $supplier->id, 'category_id' => $child->id]);
 
-        app(ProductService::class)->softDeleteProduct($product);          // own cause
-        app(CategoryService::class)->softDeleteCategory($parent);         // Parent cause (cascades Child)
-        app(SupplierService::class)->softDeleteSupplier($supplier);       // Supplier cause
-
-        $this->assertSame(["category:{$parent->id}", "product:{$product->id}", "supplier:{$supplier->id}"], $this->deletionSources($product));
+        app(ProductService::class)->softDeleteProduct($product);
+        app(CategoryService::class)->softDeleteCategory($parent);
+        app(SupplierService::class)->softDeleteSupplier($supplier);
 
         $show = $this->admin('GET', "/api/v1/admin/products/trashed/{$product->id}?includes[]=supplier&includes[]=category")->assertOk();
         $show->assertJsonPath('data.id', $product->id)
@@ -289,6 +289,20 @@ class TrashContextTest extends TestCase
         foreach (['supplier_id', 'category_id'] as $foreignKey) {
             $this->assertArrayNotHasKey($foreignKey, $show->json('data'));
         }
+    }
+
+    public function test_product_restore_guards_with_overlapping_deletion_causes(): void
+    {
+        $supplier = Supplier::factory()->create();
+        $parent = Category::factory()->create();
+        $child = Category::factory()->create(['parent_id' => $parent->id]);
+        $product = Product::factory()->create(['supplier_id' => $supplier->id, 'category_id' => $child->id]);
+
+        app(ProductService::class)->softDeleteProduct($product);          // own cause
+        app(CategoryService::class)->softDeleteCategory($parent);         // Parent cause (cascades Child)
+        app(SupplierService::class)->softDeleteSupplier($supplier);       // Supplier cause
+
+        $this->assertSame(["category:{$parent->id}", "product:{$product->id}", "supplier:{$supplier->id}"], $this->deletionSources($product));
 
         // Normal relations are not broadened.
         $this->admin('GET', "/api/v1/admin/products/{$product->id}")->assertNotFound();
@@ -343,6 +357,8 @@ class TrashContextTest extends TestCase
 
     public function test_supplier_and_category_trashed_show(): void
     {
+        $this->skipDisabledEndpoint();
+
         ['suppliers' => $suppliers, 'parentOne' => $parentOne] = $this->createSupplierTrashFixture();
         $supplier = $suppliers[0];
 

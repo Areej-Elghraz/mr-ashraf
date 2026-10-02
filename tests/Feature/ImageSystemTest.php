@@ -81,7 +81,7 @@ class ImageSystemTest extends TestCase
     public function test_canonical_policy_is_configured(): void
     {
         $this->assertSame(['jpeg', 'jpg', 'png', 'gif', 'svg', 'webp'], ImagePolicy::formats());
-        $this->assertSame(10240, ImagePolicy::maxKilobytes());
+        $this->assertSame(2048, ImagePolicy::maxKilobytes());
         $this->assertSame(7, ImagePolicy::maxProductImages());
     }
 
@@ -193,19 +193,44 @@ class ImageSystemTest extends TestCase
         $this->assertSame(1, $product->images()->count());
     }
 
-    public function test_ten_megabyte_boundary(): void
+    public function test_two_megabyte_boundary(): void
     {
         $product = $this->productWithImages(1);
 
         $this->send('POST', "/api/v1/admin/products/{$product->id}/images", [
-            'image' => UploadedFile::fake()->image('max.jpg')->size(10240),
+            'image' => UploadedFile::fake()->image('within.jpg')->size(1500),
         ])->assertCreated();
 
         $this->send('POST', "/api/v1/admin/products/{$product->id}/images", [
-            'image' => UploadedFile::fake()->image('over.jpg')->size(10241),
+            'image' => UploadedFile::fake()->image('max.jpg')->size(2048),
+        ])->assertCreated();
+
+        $over = $this->send('POST', "/api/v1/admin/products/{$product->id}/images", [
+            'image' => UploadedFile::fake()->image('over.jpg')->size(2049),
+        ])->assertUnprocessable()
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', 'البيانات المدخلة غير صحيحة.')
+            ->assertJsonValidationErrors(['image']);
+        $this->assertMatchesRegularExpression('/\p{Arabic}/u', $over->json('errors.image.0'));
+        $this->assertStringContainsString('2048', $over->json('errors.image.0'));
+
+        $this->assertSame(3, $product->images()->count());
+    }
+
+    public function test_two_megabyte_limit_applies_to_product_store_and_other_image_inputs(): void
+    {
+        $this->send('POST', '/api/v1/admin/products', $this->productPayload([
+            ['file' => UploadedFile::fake()->image('ok.jpg')->size(2048), 'is_primary' => '1'],
+            ['file' => UploadedFile::fake()->image('big.jpg')->size(2049), 'is_primary' => '0'],
+        ]))->assertUnprocessable()->assertJsonValidationErrors(['images.1.file']);
+
+        $this->send('POST', '/api/v1/admin/categories', [
+            'name' => 'Big image',
+            'image' => UploadedFile::fake()->image('big.jpg')->size(2049),
         ])->assertUnprocessable()->assertJsonValidationErrors(['image']);
 
-        $this->assertSame(2, $product->images()->count());
+        $this->assertSame(0, Product::count());
+        $this->assertSame([], Storage::disk('public')->allFiles());
     }
 
     // ------------------------------------------------------------------ Product Store contract

@@ -16,7 +16,6 @@ use App\Services\SupplierService;
 use App\Support\LimitPolicy;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Pagination\CursorPaginator;
 
 class NestedProductController extends Controller
@@ -44,35 +43,12 @@ class NestedProductController extends Controller
         return $controller->index($request);
     }
 
-    // public function similarProducts(ProductIndexRequest $request, $productId): JsonResponse
-    // {
-    //     $product = Product::publiclyEligible()->findOrFail($productId);
-    //     $request->merge(['category_ids' => [$product->category_id]]);
-
-    //     // We need a way to exclude the current product. We can just add it to the query or add a param.
-    //     // The easiest way without modifying ProductController is to intercept it, but ProductController
-    //     // doesn't have an exclude_ids filter yet. Let's do it directly here using cursorPaginate.
-
-    //     $query = Product::query()->publiclyEligible()
-    //         ->where('id', '!=', $productId)
-    //         ->where('category_id', $product->category_id)
-    //         ->applyIndexFilters($request, true);
-
-    //     $totalCount = (clone $query)->count();
-    //     $query->applyIndexSort($request);
-
-    //     $products = $query->paginateOrLimit($request);
-    //     $data = ProductResource::formatCollectionData($products);
-    //     $data['meta']['total_count'] = $totalCount;
-
-    //     return $this->successResponse(
-    //         $data,
-    //         'تم جلب المنتجات المشابهة بنجاح.'
-    //     );
-    // }
-
     public function similarProducts(ProductIndexRequest $request, $productId): JsonResponse
     {
+        foreach (['search','supplier_ids','category_ids','price_ranges','new','featured',] as $filter) {
+            $request->query->remove($filter);
+        }
+
         $product = Product::publiclyEligible()->findOrFail($productId);
         $referenceTime = Product::resolveFeaturedReferenceTime($request);
 
@@ -95,31 +71,12 @@ class NestedProductController extends Controller
         );
     }
 
-    // public function supplierOtherProducts(ProductIndexRequest $request, $productId): JsonResponse
-    // {
-    //     $product = Product::publiclyEligible()->findOrFail($productId);
-
-    //     $query = Product::query()->publiclyEligible()
-    //         ->where('id', '!=', $productId)
-    //         ->where('supplier_id', $product->supplier_id)
-    //         ->where('category_id', '!=', $product->category_id)
-    //         ->applyIndexFilters($request, true);
-
-    //     $totalCount = (clone $query)->count();
-    //     $query->applyIndexSort($request);
-
-    //     $products = $query->paginateOrLimit($request);
-    //     $data = ProductResource::formatCollectionData($products);
-    //     $data['meta']['total_count'] = $totalCount;
-
-    //     return $this->successResponse(
-    //         $data,
-    //         'تم جلب منتجات أخرى للمورد بنجاح.'
-    //     );
-    // }
-
     public function supplierOtherProducts(ProductIndexRequest $request, $productId): JsonResponse
     {
+        foreach (['search','supplier_ids','category_ids','price_ranges','new','featured',] as $filter) {
+            $request->query->remove($filter);
+        }
+
         $product = Product::publiclyEligible()->findOrFail($productId);
         $referenceTime = Product::resolveFeaturedReferenceTime($request);
 
@@ -223,34 +180,9 @@ class NestedProductController extends Controller
         );
     }
 
-    // public function categoriesBySupplier(CategoryIndexRequest $request, $supplierId): JsonResponse
-    // {
-    //     $supplier = Supplier::public()->findOrFail($supplierId);
-
-    //     // Inject supplier_id into request to use the canonical scope's relation constraint
-    //     $request->merge(['supplier_id' => $supplierId]);
-
-    //     $query = Category::publiclyEligible()->applyIndexFilters($request, 'public');
-    //     $totalCount = (clone $query)->count();
-    //     $query->applyIndexSort(true);
-
-    //     $categories = $query->paginateOrLimit($request);
-
-    //     $data = CategoryResource::collection($categories)->response()->getData(true);
-    //     if (! isset($data['meta'])) {
-    //         $data['meta'] = [];
-    //     }
-    //     $data['meta']['total_count'] = $totalCount;
-
-    //     return $this->successResponse(
-    //         $data,
-    //         'تم جلب أقسام المورد بنجاح.'
-    //     );
-    // }
-
     public function categoriesBySupplier(CategoryIndexRequest $request, $supplierId): JsonResponse
     {
-        $supplier = Supplier::public()->findOrFail($supplierId);
+        Supplier::public()->findOrFail($supplierId);
 
         // Use the canonical Category filtering logic for Supplier-derived categories.
         $request->merge(['supplier_id' => $supplierId]);

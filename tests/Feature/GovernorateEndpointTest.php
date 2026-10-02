@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Governorate;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -11,12 +12,21 @@ class GovernorateEndpointTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_lists_governorates_publicly_as_id_and_name_only(): void
+    private const URI = '/api/v1/admin/governorates';
+
+    private function adminHeaders(array $abilities = ['access']): array
+    {
+        $token = User::factory()->create()->createToken('admin', $abilities)->plainTextToken;
+
+        return ['Authorization' => "Bearer {$token}", 'Accept' => 'application/json'];
+    }
+
+    public function test_lists_governorates_for_the_admin_as_id_and_name_only(): void
     {
         Governorate::create(['name' => 'القاهرة']);
         Governorate::create(['name' => 'الجيزة']);
 
-        $this->getJson('/api/v1/public/governorates')
+        $this->withHeaders($this->adminHeaders())->getJson(self::URI)
             ->assertOk()
             ->assertExactJson([
                 'success' => true,
@@ -28,9 +38,29 @@ class GovernorateEndpointTest extends TestCase
             ]);
     }
 
+    public function test_requires_an_admin_access_token(): void
+    {
+        Governorate::create(['name' => 'القاهرة']);
+
+        $this->getJson(self::URI)
+            ->assertUnauthorized()
+            ->assertJsonPath('success', false)
+            ->assertJsonMissingPath('data');
+
+        // A refresh-only token does not carry the `access` ability.
+        $this->withHeaders($this->adminHeaders(['refresh']))->getJson(self::URI)
+            ->assertForbidden()
+            ->assertJsonPath('success', false);
+    }
+
+    public function test_public_governorates_route_is_not_exposed(): void
+    {
+        $this->getJson('/api/v1/public/governorates')->assertNotFound();
+    }
+
     public function test_empty_list_is_a_json_array(): void
     {
-        $response = $this->getJson('/api/v1/public/governorates')->assertOk();
+        $response = $this->withHeaders($this->adminHeaders())->getJson(self::URI)->assertOk();
 
         $this->assertSame('[]', json_encode($response->json('data')));
         $this->assertStringContainsString('"data":[]', $response->getContent());
@@ -39,9 +69,10 @@ class GovernorateEndpointTest extends TestCase
     public function test_is_a_single_query(): void
     {
         Governorate::create(['name' => 'القاهرة']);
+        $headers = $this->adminHeaders();
 
         DB::enableQueryLog();
-        $this->getJson('/api/v1/public/governorates')->assertOk();
+        $this->withHeaders($headers)->getJson(self::URI)->assertOk();
         $queries = collect(DB::getQueryLog())->pluck('query')->filter(fn ($q) => str_contains($q, 'governorates'));
 
         $this->assertCount(1, $queries);

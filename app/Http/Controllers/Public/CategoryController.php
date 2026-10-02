@@ -64,32 +64,6 @@ class CategoryController extends Controller
         return $this->successResponse($data, $message);
     }
 
-    // public function show(Request $request, Category $category): JsonResponse
-    // {
-    //     $includes = []; // default
-    //     if ($request->has('includes') && is_array($request->includes)) {
-    //         $includes = array_unique(array_merge($includes, array_intersect($request->includes, ['parent', 'children'])));
-    //     }
-    //     $category->load($includes);
-
-    //     $category->loadCount([
-    //         'products' => function ($q) {
-    //             $q->publiclyEligible();
-    //         },
-    //         'childrenProducts' => function ($q) {
-    //             $q->publiclyEligible();
-    //         },
-    //         'children' => function ($q) {
-    //             $q->public();
-    //         },
-    //     ]);
-
-    //     return $this->successResponse(
-    //         new CategoryResource($category),
-    //         'تم جلب القسم بنجاح.'
-    //     );
-    // }
-
     public function show(CategoryGetRequest $request, Category $category): JsonResponse
     {
         $includes = [];

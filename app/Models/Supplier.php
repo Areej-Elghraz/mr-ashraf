@@ -71,8 +71,8 @@ class Supplier extends Model
         if ($request->has('search') && $request->search) {
             $search = $request->search;
             $query->where(function ($q) use ($search, $context, $isTrashed) {
-                $q->where('name', 'like', "%{$search}%")
-                    ->orWhere('manager', 'like', "%{$search}%")
+                $q->whereContains('name', $search)
+                    ->orWhereContains('manager', $search)
                     ->orWhereHas('products', function ($pq) use ($search, $context, $isTrashed) {
                         $pq->forSupplierContext($context)
                             ->whereHas('category', function ($cq) use ($search, $isTrashed) {
@@ -81,13 +81,13 @@ class Supplier extends Model
                                 }
 
                                 $cq->where(function ($nameQuery) use ($search, $isTrashed) {
-                                    $nameQuery->where('name', 'like', "%{$search}%")
+                                    $nameQuery->whereContains('name', $search)
                                         ->orWhereHas('parent', function ($pq2) use ($search, $isTrashed) {
                                             if ($isTrashed) {
                                                 $pq2->withTrashed();
                                             }
 
-                                            $pq2->where('name', 'like', "%{$search}%");
+                                            $pq2->whereContains('name', $search);
                                         });
                                 });
                             });

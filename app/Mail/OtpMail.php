@@ -12,6 +12,35 @@ class OtpMail extends Mailable
 {
     use Queueable, SerializesModels;
 
+    /**
+     * Purpose-specific presentation: subject, heading and explanation.
+     *
+     * @var array<string, array{subject: string, title: string, intro: string}>
+     */
+    private const PURPOSES = [
+        'password_reset' => [
+            'subject' => 'رمز استعادة كلمة المرور',
+            'title' => 'إعادة تعيين كلمة المرور',
+            'intro' => 'تلقّينا طلبًا لإعادة تعيين كلمة المرور الخاصة بحسابك. استخدم رمز التحقق التالي لإكمال العملية.',
+        ],
+        'change_email' => [
+            'subject' => 'تأكيد تغيير البريد الإلكتروني',
+            'title' => 'تأكيد البريد الإلكتروني الجديد',
+            'intro' => 'تلقّينا طلبًا لتغيير البريد الإلكتروني لحسابك إلى هذا العنوان. استخدم رمز التحقق التالي لتأكيد التغيير.',
+        ],
+        'change_phone' => [
+            'subject' => 'تأكيد تغيير رقم الهاتف',
+            'title' => 'تأكيد تغيير رقم الهاتف',
+            'intro' => 'تلقّينا طلبًا لتغيير رقم الهاتف المرتبط بحسابك. استخدم رمز التحقق التالي لتأكيد التغيير.',
+        ],
+    ];
+
+    private const FALLBACK = [
+        'subject' => 'رمز التحقق',
+        'title' => 'رمز التحقق',
+        'intro' => 'استخدم رمز التحقق التالي لإكمال العملية المطلوبة.',
+    ];
+
     public $otp;
 
     public $expiration;
@@ -27,29 +56,52 @@ class OtpMail extends Mailable
 
     public function envelope(): Envelope
     {
-        $subject = 'رمز التحقق';
-        if ($this->purpose === 'password_reset') {
-            $subject = 'رمز استعادة كلمة المرور';
-        } elseif ($this->purpose === 'change_email') {
-            $subject = 'تأكيد تغيير البريد الإلكتروني';
-        } elseif ($this->purpose === 'change_phone') {
-            $subject = 'تأكيد تغيير رقم الهاتف';
-        }
-
         return new Envelope(
-            subject: $subject,
+            subject: $this->presentation()['subject'],
         );
     }
 
     public function content(): Content
     {
+        $presentation = $this->presentation();
+
         return new Content(
             view: 'emails.otp',
+            with: [
+                'brand' => config('app.name'),
+                'title' => $presentation['title'],
+                'intro' => $presentation['intro'],
+                'expirationText' => $this->expirationText(),
+            ],
         );
     }
 
     public function attachments(): array
     {
         return [];
+    }
+
+    /**
+     * @return array{subject: string, title: string, intro: string}
+     */
+    private function presentation(): array
+    {
+        return self::PURPOSES[$this->purpose] ?? self::FALLBACK;
+    }
+
+    /**
+     * The configured lifetime ($expiration, in minutes) as Arabic text with the
+     * grammatically correct counted noun.
+     */
+    private function expirationText(): string
+    {
+        $minutes = $this->expiration;
+
+        return match (true) {
+            $minutes === 1 => 'دقيقة واحدة',
+            $minutes === 2 => 'دقيقتين',
+            $minutes >= 3 && $minutes <= 10 => "{$minutes} دقائق",
+            default => "{$minutes} دقيقة",
+        };
     }
 }

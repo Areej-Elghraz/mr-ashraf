@@ -16,8 +16,6 @@ class CategoryResource extends JsonResource
         $totalProductsCount = $directProductsCount + $childrenProductsCount;
         $childrenCount = $isParent ? ($this->children_count ?? 0) : 0;
 
-        // dd($directProductsCount, $childrenProductsCount, $totalProductsCount, $childrenCount);
-
         return [
             'id' => $this->id,
             'name' => $this->name,

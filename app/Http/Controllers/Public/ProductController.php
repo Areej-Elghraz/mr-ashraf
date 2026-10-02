@@ -15,22 +15,6 @@ class ProductController extends Controller
 {
     use ApiResponseTrait;
 
-    // public function index(ProductIndexRequest $request): JsonResponse
-    // {
-    //     $query = Product::query()->publiclyEligible()->applyIndexFilters($request, true);
-    //     $totalCount = (clone $query)->distinct()->count('products.id');
-
-    //     $query->applyIndexSort($request);
-    //     $products = $query->paginateOrLimit($request);
-    //     $data = ProductResource::formatCollectionData($products);
-    //     $data['meta']['total_count'] = $totalCount;
-
-    //     return $this->successResponse(
-    //         $data,
-    //         'تم جلب المنتجات بنجاح.'
-    //     );
-    // }
-
     public function index(ProductIndexRequest $request): JsonResponse
     {
         $referenceTime = Product::resolveFeaturedReferenceTime($request);
@@ -48,24 +32,6 @@ class ProductController extends Controller
             'تم جلب المنتجات بنجاح.'
         );
     }
-
-    // public function show(ProductGetRequest $request, $id): JsonResponse
-    // {
-    //     $query = Product::query()->publiclyEligible();
-
-    //     if ($request->has('includes')) {
-    //         $query->with($request->includes);
-    //     } else {
-    //         $query->with(['supplier', 'category.parent', 'images', 'deliveryAreas']);
-    //     }
-
-    //     $product = $query->findOrFail($id);
-
-    //     return $this->successResponse(
-    //         new ProductResource($product),
-    //         'تم جلب تفاصيل المنتج بنجاح.'
-    //     );
-    // }
 
     public function show(ProductGetRequest $request, $id): JsonResponse
     {

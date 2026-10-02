@@ -76,7 +76,7 @@ class ProductCreateVisibilityTest extends TestCase
     {
         $this->assertNotContains($product->id, collect($this->getJson('/api/v1/public/products')->json('data'))->pluck('id'));
         $this->getJson("/api/v1/public/products/{$product->id}")->assertNotFound();
-        $this->assertNotContains($product->id, collect($this->getJson("/api/v1/public/categories/{$category->id}/products")->json('data'))->pluck('id'));
+        $this->assertNotContains($product->id, collect($this->getJson("/api/v1/public/products?category_ids[]={$category->id}")->assertOk()->json('data'))->pluck('id'));
         $this->assertNotContains($product->id, collect($this->getJson("/api/v1/public/suppliers/{$supplier->id}/products")->json('data'))->pluck('id'));
     }
 

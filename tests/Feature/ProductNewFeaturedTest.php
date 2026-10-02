@@ -477,12 +477,10 @@ class ProductNewFeaturedTest extends TestCase
     {
         $product = $this->product(1, ['featured_from' => $this->t0->copy()->subDay(), 'featured_until' => $this->t0->copy()->addDay()]);
         $supplierId = $product->supplier_id;
-        $categoryId = $product->category_id;
 
         $cursorCollections = [
             fn () => $this->getJson('/api/v1/public/products'),
             fn () => $this->getJson("/api/v1/public/suppliers/{$supplierId}/products"),
-            fn () => $this->getJson("/api/v1/public/categories/{$categoryId}/products"),
             fn () => $this->getJson("/api/v1/public/products/{$product->id}/similar-products"),
             fn () => $this->getJson("/api/v1/public/products/{$product->id}/supplier-other-products"),
             fn () => $this->admin('GET', '/api/v1/admin/products'),
@@ -504,7 +502,6 @@ class ProductNewFeaturedTest extends TestCase
         foreach ([
             '/api/v1/public/suppliers?includes[]=products',
             '/api/v1/public/categories?includes[]=products',
-            "/api/v1/public/categories/{$categoryId}/suppliers?includes[]=products",
         ] as $uri) {
             $response = $this->getJson($uri)->assertOk();
             $this->assertArrayNotHasKey('featured_reference_time', $response->json('meta'), $uri);
@@ -513,6 +510,21 @@ class ProductNewFeaturedTest extends TestCase
         $supplierShow = $this->getJson("/api/v1/public/suppliers/{$supplierId}?includes[]=products")->assertOk();
         $this->assertArrayNotHasKey('meta', $supplierShow->json());
         $this->assertTrue($supplierShow->json('data.products.0.is_featured'));
+    }
+
+    public function test_reference_metadata_on_disabled_category_collections(): void
+    {
+        $this->skipDisabledEndpoint();
+
+        $product = $this->product(1, ['featured_from' => $this->t0->copy()->subDay(), 'featured_until' => $this->t0->copy()->addDay()]);
+        $categoryId = $product->category_id;
+
+        // Category -> Products is a cursor Product collection: metadata returned.
+        $this->assertIsInt($this->getJson("/api/v1/public/categories/{$categoryId}/products")->assertOk()->json('meta.featured_reference_time'));
+
+        // Category -> Suppliers uses Products internally: no metadata.
+        $response = $this->getJson("/api/v1/public/categories/{$categoryId}/suppliers?includes[]=products")->assertOk();
+        $this->assertArrayNotHasKey('featured_reference_time', $response->json('meta'));
     }
 
     public function test_featured_schedule_validation(): void

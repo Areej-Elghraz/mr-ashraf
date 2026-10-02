@@ -107,9 +107,11 @@ class ProductRelationContextTest extends TestCase
         $this->assertSupplierCounts($row, 3, 2);
     }
 
-    public function test_public_nested_product_collections_use_public_supplier_counts(): void
+    public function test_public_category_products_collection_uses_public_supplier_counts(): void
     {
-        ['parentA' => $parentA, 'p1' => $p1] = $this->createSupplierFixture();
+        $this->skipDisabledEndpoint();
+
+        ['parentA' => $parentA] = $this->createSupplierFixture();
 
         $byCategory = $this->getJson("/api/v1/public/categories/{$parentA->id}/products?includes[]=supplier")
             ->assertOk()->json('data');
@@ -117,6 +119,11 @@ class ProductRelationContextTest extends TestCase
         foreach ($byCategory as $row) {
             $this->assertSupplierCounts($row, 3, 2);
         }
+    }
+
+    public function test_public_nested_product_collections_use_public_supplier_counts(): void
+    {
+        ['p1' => $p1] = $this->createSupplierFixture();
 
         $supplierOther = $this->getJson("/api/v1/public/products/{$p1->id}/supplier-other-products?includes[]=supplier")
             ->assertOk()->json('data');

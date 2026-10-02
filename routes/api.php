@@ -1,12 +1,12 @@
 <?php
 
 use App\Http\Controllers\Admin\DashboardStatisticController;
+use App\Http\Controllers\Admin\GovernorateController;
 use App\Http\Controllers\Admin\ProductImageController;
 use App\Http\Controllers\Admin\TrashedCountsController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\Public\AboutController;
 use App\Http\Controllers\Public\CategoryController;
-use App\Http\Controllers\Public\GovernorateController;
 use App\Http\Controllers\Public\NestedProductController;
 use App\Http\Controllers\Public\PlatformContent\AppLinkController;
 use App\Http\Controllers\Public\PlatformContent\ContactInformationController;
@@ -54,8 +54,6 @@ Route::prefix('v1')->group(function () {
             Route::get('faqs', [FaqController::class, 'index']);
         });
 
-        Route::get('governorates', [GovernorateController::class, 'index']);
-
         Route::prefix('suppliers')->group(function () {
             Route::get('/', [SupplierController::class, 'index']);
             Route::get('{supplier}', [SupplierController::class, 'show']);
@@ -67,8 +65,8 @@ Route::prefix('v1')->group(function () {
             Route::get('/', [CategoryController::class, 'index']);
             Route::get('{category}', [CategoryController::class, 'show']);
             Route::get('{category}/children', [CategoryController::class, 'children']);
-            Route::get('{category}/products', [NestedProductController::class, 'indexByCategory']);
-            Route::get('{category}/suppliers', [NestedProductController::class, 'suppliersByCategory']);
+            // Route::get('{category}/products', [NestedProductController::class, 'indexByCategory']);
+            // Route::get('{category}/suppliers', [NestedProductController::class, 'suppliersByCategory']);
         });
 
         Route::prefix('products')->group(function () {
@@ -82,6 +80,8 @@ Route::prefix('v1')->group(function () {
     // Admin Routes
     Route::prefix('admin')->middleware(['auth:sanctum', 'abilities:access'])->group(function () {
         Route::get('dashboard/statistics', [DashboardStatisticController::class, 'index']);
+
+        Route::get('governorates', [GovernorateController::class, 'index']);
 
         Route::get('trashed-counts', [TrashedCountsController::class, 'index']);
 
@@ -103,7 +103,7 @@ Route::prefix('v1')->group(function () {
 
         Route::prefix('categories')->group(function () {
             Route::get('trashed', [App\Http\Controllers\Admin\CategoryController::class, 'trashed']);
-            Route::get('trashed/{id}', [App\Http\Controllers\Admin\CategoryController::class, 'showTrashed'])->whereNumber('id');
+            // Route::get('trashed/{id}', [App\Http\Controllers\Admin\CategoryController::class, 'showTrashed'])->whereNumber('id');
             Route::post('{id}/restore', [App\Http\Controllers\Admin\CategoryController::class, 'restore']);
             Route::delete('{id}/force', [App\Http\Controllers\Admin\CategoryController::class, 'forceDelete']);
             Route::get('{id}/delete-impact', [App\Http\Controllers\Admin\CategoryController::class, 'deleteImpact']);
@@ -115,7 +115,7 @@ Route::prefix('v1')->group(function () {
 
         Route::prefix('suppliers')->group(function () {
             Route::get('trashed', [App\Http\Controllers\Admin\SupplierController::class, 'trashed']);
-            Route::get('trashed/{id}', [App\Http\Controllers\Admin\SupplierController::class, 'showTrashed'])->whereNumber('id');
+            // Route::get('trashed/{id}', [App\Http\Controllers\Admin\SupplierController::class, 'showTrashed'])->whereNumber('id');
             Route::post('{id}/restore', [App\Http\Controllers\Admin\SupplierController::class, 'restore']);
             Route::delete('{id}/force', [App\Http\Controllers\Admin\SupplierController::class, 'forceDelete']);
             Route::get('{id}/delete-impact', [App\Http\Controllers\Admin\SupplierController::class, 'deleteImpact']);
@@ -128,7 +128,7 @@ Route::prefix('v1')->group(function () {
 
         Route::prefix('products')->group(function () {
             Route::get('trashed', [App\Http\Controllers\Admin\ProductController::class, 'trashed']);
-            Route::get('trashed/{id}', [App\Http\Controllers\Admin\ProductController::class, 'showTrashed'])->whereNumber('id');
+            // Route::get('trashed/{id}', [App\Http\Controllers\Admin\ProductController::class, 'showTrashed'])->whereNumber('id');
             Route::post('{id}/restore', [App\Http\Controllers\Admin\ProductController::class, 'restore']);
             Route::delete('{id}/force', [App\Http\Controllers\Admin\ProductController::class, 'forceDelete']);
             Route::get('{id}/delete-impact', [App\Http\Controllers\Admin\ProductController::class, 'deleteImpact']);

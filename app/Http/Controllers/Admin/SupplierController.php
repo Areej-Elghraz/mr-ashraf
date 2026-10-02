@@ -38,7 +38,6 @@ class SupplierController extends Controller
         $suppliers = $query->paginateOrLimit($request);
 
         if ($request->has('includes') && in_array('categories', $request->includes)) {
-            // app(SupplierService::class)->loadDerivedCategories($suppliers, false);
             app(SupplierService::class)->loadDerivedCategories($suppliers, 'admin', LimitPolicy::previewLimit($request, 'categories'));
         }
 
@@ -65,9 +64,7 @@ class SupplierController extends Controller
         $suppliers = $query->paginateOrLimit($request);
 
         if ($request->has('includes') && in_array('categories', $request->includes)) {
-            // app(SupplierService::class)->loadDerivedCategories($suppliers, false);
             app(SupplierService::class)->loadDerivedCategories($suppliers, 'trashed', LimitPolicy::previewLimit($request, 'categories'));
-            // app(SupplierService::class)->loadDerivedCategories($suppliers, 'admin');
         }
 
         $data = $this->formatCollectionResponse(
@@ -99,37 +96,6 @@ class SupplierController extends Controller
         );
     }
 
-    // public function show(SupplierGetRequest $request, Supplier $supplier): JsonResponse
-    // {
-    //     $parentCountQuery = Category::selectRaw('COUNT(DISTINCT IFNULL(categories.parent_id, categories.id))')
-    //         ->join('products', 'products.category_id', '=', 'categories.id')
-    //         ->whereColumn('products.supplier_id', 'suppliers.id')
-    //         ->whereNull('products.deleted_at')
-    //         ->whereNull('categories.deleted_at');
-
-    //     $supplier = Supplier::select('suppliers.*')
-    //         ->selectSub($parentCountQuery, 'parent_categories_count')
-    //         ->withCount('products')
-    //         ->findOrFail($supplier->id);
-
-    //     if ($request->has('includes') && is_array($request->includes)) {
-    //         $includes = [];
-    //         foreach ($request->includes as $include) {
-    //             if ($include === 'categories') {
-    //                 $includes[] = 'productsCategories';
-    //             } else {
-    //                 $includes[] = $include;
-    //             }
-    //         }
-    //         $supplier->load(array_intersect($includes, ['productsCategories', 'products']));
-    //     }
-
-    //     return $this->successResponse(
-    //         new SupplierResource($supplier),
-    //         'تم جلب المورد بنجاح.'
-    //     );
-    // }
-
     public function show(SupplierGetRequest $request, Supplier $supplier): JsonResponse
     {
         $supplier = Supplier::findForResource(
@@ -140,7 +106,6 @@ class SupplierController extends Controller
         );
 
         if ($request->wantsCategories()) {
-            // app(SupplierService::class)->loadDerivedCategories($supplier, false);
             app(SupplierService::class)->loadDerivedCategories($supplier, 'admin', LimitPolicy::previewLimit($request, 'categories'));
         }
 

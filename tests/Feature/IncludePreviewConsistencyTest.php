@@ -165,8 +165,35 @@ class IncludePreviewConsistencyTest extends TestCase
         $this->assertCount(4, $this->previewIds($index, $other->id));
     }
 
+    public function test_trashed_supplier_products_preview_index_follows_provenance(): void
+    {
+        [$supplier, $category] = $this->supplierWithProducts(5);
+
+        // Overlapping causes: a Product self-deleted BEFORE the Supplier cascade still carries
+        // the Supplier-source cause afterwards and belongs to the Supplier's trashed context.
+        $selfDeleted = Product::factory()->create(['supplier_id' => $supplier->id, 'category_id' => $category->id, 'created_at' => now()]);
+        app(ProductService::class)->softDeleteProduct($selfDeleted);
+
+        app(SupplierService::class)->softDeleteSupplier($supplier);
+
+        $index = $this->admin('/api/v1/admin/suppliers/trashed?includes[]=products&products_limit=16')->assertOk();
+        $ids = $this->previewIds($index, $supplier->id);
+        $row = collect($index->json('data'))->firstWhere('id', $supplier->id);
+        $this->assertCount(7, $ids);
+        $this->assertContains($selfDeleted->id, $ids);
+        $this->assertSame(7, $row['products_count']);
+        $this->assertNoForeignKeys($row['products']);
+
+        $this->assertCount(4, $this->previewIds($this->admin('/api/v1/admin/suppliers/trashed?includes[]=products')->assertOk(), $supplier->id));
+
+        $index = $this->admin('/api/v1/admin/suppliers/trashed?includes[]=products&products_limit=2')->assertOk();
+        $this->assertSame(array_slice($ids, 0, 2), $this->previewIds($index, $supplier->id));
+    }
+
     public function test_trashed_supplier_products_preview_index_and_show_follow_provenance(): void
     {
+        $this->skipDisabledEndpoint();
+
         [$supplier, $category] = $this->supplierWithProducts(5);
         [$active] = $this->supplierWithProducts(2);
 
@@ -200,24 +227,36 @@ class IncludePreviewConsistencyTest extends TestCase
     public function test_supplier_show_include_validation(): void
     {
         [$supplier] = $this->supplierWithProducts(1);
-        app(SupplierService::class)->softDeleteSupplier($trashed = Supplier::factory()->create());
 
         $uris = [
             'public' => fn ($q) => $this->getJson("/api/v1/public/suppliers/{$supplier->id}?{$q}"),
             'admin' => fn ($q) => $this->admin("/api/v1/admin/suppliers/{$supplier->id}?{$q}"),
-            'trashed' => fn ($q) => $this->admin("/api/v1/admin/suppliers/trashed/{$trashed->id}?{$q}"),
         ];
 
-        foreach ($uris as $context => $get) {
-            $get('includes[]=products&products_limit=17')->assertUnprocessable()->assertJsonValidationErrors(['products_limit']);
-            $get('includes[]=products&products_limit=0')->assertUnprocessable()->assertJsonValidationErrors(['products_limit']);
-            $get('includes[]=images')->assertUnprocessable()->assertJsonValidationErrors(['includes.0']);
-            $get('includes[]=products&products_limit=16')->assertOk();
-            // Established convention: a valid limit without its include is accepted and ignored.
-            $this->assertArrayNotHasKey('products', $get('products_limit=3')->assertOk()->json('data'));
-            // categories preview keeps working alongside products.
-            $get('includes[]=products&includes[]=categories&categories_limit=1')->assertOk();
+        foreach ($uris as $get) {
+            $this->assertSupplierShowIncludeValidation($get);
         }
+    }
+
+    public function test_trashed_supplier_show_include_validation(): void
+    {
+        $this->skipDisabledEndpoint();
+
+        app(SupplierService::class)->softDeleteSupplier($trashed = Supplier::factory()->create());
+
+        $this->assertSupplierShowIncludeValidation(fn ($q) => $this->admin("/api/v1/admin/suppliers/trashed/{$trashed->id}?{$q}"));
+    }
+
+    private function assertSupplierShowIncludeValidation(callable $get): void
+    {
+        $get('includes[]=products&products_limit=17')->assertUnprocessable()->assertJsonValidationErrors(['products_limit']);
+        $get('includes[]=products&products_limit=0')->assertUnprocessable()->assertJsonValidationErrors(['products_limit']);
+        $get('includes[]=images')->assertUnprocessable()->assertJsonValidationErrors(['includes.0']);
+        $get('includes[]=products&products_limit=16')->assertOk();
+        // Established convention: a valid limit without its include is accepted and ignored.
+        $this->assertArrayNotHasKey('products', $get('products_limit=3')->assertOk()->json('data'));
+        // categories preview keeps working alongside products.
+        $get('includes[]=products&includes[]=categories&categories_limit=1')->assertOk();
     }
 
     public function test_supplier_show_categories_keep_global_category_counts(): void
@@ -254,6 +293,19 @@ class IncludePreviewConsistencyTest extends TestCase
             $this->assertSame($show, collect($index)->pluck('id')->all(), $context);
         }
 
+        app(CategoryService::class)->softDeleteCategory($parent);
+
+        $index = collect($this->admin('/api/v1/admin/categories/trashed?children_limit=5')->assertOk()->json('data'))->firstWhere('id', $parent->id)['children'];
+        $this->assertCount(5, $index);
+    }
+
+    public function test_trashed_category_children_preview_is_the_same_on_index_and_show(): void
+    {
+        $this->skipDisabledEndpoint();
+
+        $parent = Category::factory()->create(['image' => 'categories/p.jpg']);
+        $children = Category::factory()->count(6)->create(['parent_id' => $parent->id]);
+        $children->each(fn ($child) => Product::factory()->create(['category_id' => $child->id]));
         app(CategoryService::class)->softDeleteCategory($parent);
 
         $show = collect($this->admin("/api/v1/admin/categories/trashed/{$parent->id}?includes[]=children&children_limit=5")->assertOk()->json('data.children'))->pluck('id')->all();
@@ -328,8 +380,9 @@ class IncludePreviewConsistencyTest extends TestCase
         $other = Category::factory()->create(['image' => 'categories/o.jpg']);
         Product::factory()->count(5)->create(['category_id' => $other->id]);
 
-        // Dedicated full-list endpoint is the reference (same eligibility + canonical order).
-        $dedicated = collect($this->getJson("/api/v1/public/categories/{$parent->id}/products?paginate=0&limit=16")->assertOk()->json('data'))->pluck('id')->all();
+        // Public Product Index filtered by this Category is the reference (same eligibility +
+        // canonical order; the disabled Category -> Products route delegates to it).
+        $dedicated = collect($this->getJson("/api/v1/public/products?category_ids[]={$parent->id}&paginate=0&limit=16")->assertOk()->json('data'))->pluck('id')->all();
         $this->assertEqualsCanonicalizing($tree['public'], $dedicated);
         $this->assertSame($tree['featured']->id, $dedicated[0]);
 
@@ -388,8 +441,46 @@ class IncludePreviewConsistencyTest extends TestCase
         $this->assertCount(2, $this->categoryPreview($index, $tree['childA']->id));
     }
 
+    public function test_trashed_category_products_preview_index_follows_provenance(): void
+    {
+        $tree = $this->categoryTree();
+        $parent = $tree['parent'];
+
+        // Case B: a Child self-deleted under an ACTIVE Parent.
+        $activeParent = Category::factory()->create(['image' => 'categories/a.jpg']);
+        $selfDeletedChild = Category::factory()->create(['parent_id' => $activeParent->id]);
+        $caseB = Product::factory()->count(2)->create(['category_id' => $selfDeletedChild->id]);
+        app(CategoryService::class)->softDeleteCategory($selfDeletedChild);
+
+        app(CategoryService::class)->softDeleteCategory($parent);
+
+        // Expected: Products carrying a deletion cause sourced by this Parent.
+        $caused = DB::table('deletion_blocks')
+            ->where('blockable_type', (new Product)->getMorphClass())
+            ->where('source_type', (new Category)->getMorphClass())
+            ->where('source_id', $parent->id)
+            ->pluck('blockable_id')->all();
+
+        $index = $this->admin('/api/v1/admin/categories/trashed?includes[]=products&products_limit=16')->assertOk();
+        $ids = $this->categoryPreview($index, $parent->id);
+        $row = collect($index->json('data'))->firstWhere('id', $parent->id);
+        $this->assertEqualsCanonicalizing($caused, $ids);
+        $this->assertSame($tree['featured']->id, $ids[0]);
+        $this->assertSame(count($caused), $row['products_count']);
+        $this->assertNoForeignKeys($row['products']);
+        $this->assertEqualsCanonicalizing($caseB->modelKeys(), $this->categoryPreview($index, $selfDeletedChild->id));
+
+        $this->assertCount(4, $this->categoryPreview($this->admin('/api/v1/admin/categories/trashed?includes[]=products')->assertOk(), $parent->id));
+
+        $index = $this->admin('/api/v1/admin/categories/trashed?includes[]=products&products_limit=1')->assertOk();
+        $this->assertSame([$ids[0]], $this->categoryPreview($index, $parent->id));
+        $this->assertCount(1, $this->categoryPreview($index, $selfDeletedChild->id));
+    }
+
     public function test_trashed_category_products_preview_follows_provenance(): void
     {
+        $this->skipDisabledEndpoint();
+
         $tree = $this->categoryTree();
         $parent = $tree['parent'];
 
@@ -441,16 +532,30 @@ class IncludePreviewConsistencyTest extends TestCase
             fn ($q) => $this->getJson("/api/v1/public/categories?{$q}"),
             fn ($q) => $this->admin("/api/v1/admin/categories/{$category->id}?{$q}"),
             fn ($q) => $this->admin("/api/v1/admin/categories?{$q}"),
-            fn ($q) => $this->admin("/api/v1/admin/categories/trashed/{$trashed->id}?{$q}"),
             fn ($q) => $this->admin("/api/v1/admin/categories/trashed?{$q}"),
         ];
 
         foreach ($gets as $get) {
-            $get('includes[]=products&products_limit=17')->assertUnprocessable()->assertJsonValidationErrors(['products_limit']);
-            $get('includes[]=products&products_limit=0')->assertUnprocessable()->assertJsonValidationErrors(['products_limit']);
-            $get('includes[]=suppliers')->assertUnprocessable();
-            $get('includes[]=products&products_limit=16')->assertOk();
+            $this->assertCategoryProductsIncludeValidation($get);
         }
+    }
+
+    public function test_trashed_category_show_products_include_validation(): void
+    {
+        $this->skipDisabledEndpoint();
+
+        $trashed = Category::factory()->create(['image' => 'categories/t.jpg']);
+        app(CategoryService::class)->softDeleteCategory($trashed);
+
+        $this->assertCategoryProductsIncludeValidation(fn ($q) => $this->admin("/api/v1/admin/categories/trashed/{$trashed->id}?{$q}"));
+    }
+
+    private function assertCategoryProductsIncludeValidation(callable $get): void
+    {
+        $get('includes[]=products&products_limit=17')->assertUnprocessable()->assertJsonValidationErrors(['products_limit']);
+        $get('includes[]=products&products_limit=0')->assertUnprocessable()->assertJsonValidationErrors(['products_limit']);
+        $get('includes[]=suppliers')->assertUnprocessable();
+        $get('includes[]=products&products_limit=16')->assertOk();
     }
 
     public function test_category_products_preview_query_count_is_flat_and_resources_are_query_free(): void

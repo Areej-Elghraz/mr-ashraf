@@ -37,7 +37,7 @@ class GlobalExceptionTest extends TestCase
         $response->assertStatus(401)
             ->assertJson([
                 'success' => false,
-                'message' => 'يجب تسجيل الدخول للوصول إلى هذا المورد.',
+                'message' => 'يجب تسجيل الدخول أولاً.',
             ]);
     }
 
@@ -67,7 +67,7 @@ class GlobalExceptionTest extends TestCase
         $response->assertStatus(404)
             ->assertJson([
                 'success' => false,
-                'message' => 'المورد المطلوب غير موجود.',
+                'message' => 'غير موجود.',
             ]);
     }
 

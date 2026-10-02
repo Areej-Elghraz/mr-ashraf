@@ -7,36 +7,40 @@ application and must be configured on every server.
 ## Canonical image policy
 
 - Formats: `jpeg`, `jpg`, `png`, `gif`, `svg`, `webp` (MIME-aware: the real content type is checked, not only the extension).
-- Max size: **10 MB per image** (`IMAGE_MAX_SIZE_KB=10240`).
+- Max size: **2 MB per image** (`IMAGE_MAX_SIZE_KB=2048`). This is the project policy; a
+  local `.env` may override it, but the test suite always runs against 2048 (`phpunit.xml`).
 - Original bytes are stored as uploaded (no compression, resizing, re-encoding or conversion).
-- Product Store accepts up to 7 images per request (7 × 10 MB = 70 MB + multipart overhead and form fields), `PRODUCT_MAX_IMAGES=7` (`images.product_max_count`). Each Product holds at most 7 images in total (Store + add-image endpoint).
+- Product Store accepts up to 7 images per request (7 × 2 MB = 14 MB of images + multipart overhead and form fields), `PRODUCT_MAX_IMAGES=7` (`images.product_max_count`). Each Product holds at most 7 images in total (Store + add-image endpoint).
 
 ## PHP (`php.ini`)
 
 ```ini
-upload_max_filesize = 10M
-post_max_size = 80M        ; >= 80M: 7 images x 10 MB (70 MB) + multipart overhead and fields
+upload_max_filesize = 3M   ; slightly ABOVE the 2 MB business limit, so Laravel returns its Arabic 422
+post_max_size = 20M        ; 7 images x 2 MB (14 MB) + multipart overhead and the other Product fields
 max_file_uploads = 20      ; default is enough (max 7 files per request)
-max_input_time = 120       ; large uploads on slow links: allow time to receive ~80 MB
+max_input_time = 120       ; uploads on slow links: allow time to receive the request body
+memory_limit = 256M
+max_execution_time = 60    ; production recommendation
 ```
 
-If a single file exceeds `upload_max_filesize`, PHP drops it and validation reports
-the image as failed to upload (422). If the whole body exceeds `post_max_size`, the
-API returns **413** with `حجم البيانات المرفوعة يتجاوز الحد المسموح به.`.
+`upload_max_filesize` must stay above 2M: a file over the PHP limit is dropped by PHP
+before Laravel sees it, and validation can then only report a generic failed upload
+(422) instead of the normal size message. If the whole body exceeds `post_max_size`,
+the API returns **413** with `حجم البيانات المرفوعة يتجاوز الحد المسموح به.`.
 
-## Web server request body limit (>= 80 MB)
+## Web server request body limit (20 MB)
 
 nginx:
 
 ```nginx
-client_max_body_size 80m;
+client_max_body_size 20m;
 client_body_timeout 120s;
 ```
 
 Apache:
 
 ```apache
-LimitRequestBody 83886080
+LimitRequestBody 20971520
 ```
 
 ## SVG serving headers (REQUIRED)
@@ -83,7 +87,20 @@ Serving `/storage` from a separate cookieless domain is an additional hardening 
 ## Orphan file cleanup
 
 `php artisan files:clean-orphans` removes files in the image directories that no row
-references, after `ORPHAN_FILE_GRACE_HOURS` (default 24). Schedule it (e.g. daily).
+references, after `ORPHAN_FILE_GRACE_HOURS` (default 24).
+
+It is **already scheduled daily** in `routes/console.php`
+(`Schedule::command('files:clean-orphans')->daily()`). Do **not** add a separate cron
+entry that calls `files:clean-orphans` directly. What the server needs is the Laravel
+scheduler, run every minute by one cron entry:
+
+```cron
+* * * * * cd /path/to/project && php artisan schedule:run >> /dev/null 2>&1
+```
+
+The scheduler then runs `files:clean-orphans` once a day. Locally, `php artisan schedule:work`
+does the same in the foreground. Without the scheduler nothing breaks; unreferenced files
+simply accumulate. The command can also be run manually at any time.
 
 ## Queue worker (REQUIRED — Forgot Password OTP)
 
