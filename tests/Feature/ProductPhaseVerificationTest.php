@@ -90,15 +90,18 @@ class ProductPhaseVerificationTest extends TestCase
         $this->assertEquals(1, $product->images()->count());
         $this->assertTrue($product->images()->first()->is_primary);
 
-        // Add 3 more images
+        // Add 6 more images (maximum 7)
         $this->asAdmin()->postJson('/api/v1/admin/products/'.$product->id.'/images', ['image' => UploadedFile::fake()->image('test2.jpg')]);
         $this->asAdmin()->postJson('/api/v1/admin/products/'.$product->id.'/images', ['image' => UploadedFile::fake()->image('test3.jpg')]);
         $image4 = $this->asAdmin()->postJson('/api/v1/admin/products/'.$product->id.'/images', ['image' => UploadedFile::fake()->image('test4.jpg')])->json('data.images.3');
+        foreach ([5, 6, 7] as $n) {
+            $this->asAdmin()->postJson('/api/v1/admin/products/'.$product->id.'/images', ['image' => UploadedFile::fake()->image("test{$n}.jpg")])->assertCreated();
+        }
 
-        $this->assertEquals(4, $product->images()->count());
+        $this->assertEquals(7, $product->images()->count());
 
-        // Add 5th image -> rejected
-        $response = $this->asAdmin()->postJson('/api/v1/admin/products/'.$product->id.'/images', ['image' => UploadedFile::fake()->image('test5.jpg')]);
+        // Add 8th image -> rejected
+        $response = $this->asAdmin()->postJson('/api/v1/admin/products/'.$product->id.'/images', ['image' => UploadedFile::fake()->image('test8.jpg')]);
         $response->assertStatus(422)
             ->assertJsonValidationErrors(['image']);
 
@@ -117,7 +120,7 @@ class ProductPhaseVerificationTest extends TestCase
         $nonPrimary = $product->images()->where('is_primary', false)->first();
         $this->asAdmin()->deleteJson('/api/v1/admin/products/'.$product->id.'/images/'.$nonPrimary->id)
             ->assertStatus(200);
-        $this->assertEquals(3, $product->images()->count());
+        $this->assertEquals(6, $product->images()->count());
 
         // Image from another product -> fails
         $product2 = Product::factory()->create();

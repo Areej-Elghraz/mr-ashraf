@@ -7,18 +7,22 @@ use Illuminate\Database\Seeder;
 
 class GovernorateSeeder extends Seeder
 {
+    /**
+     * Canonical Egyptian governorate names (Arabic). Existing databases seeded with the
+     * former English names are renamed in place by the 2026_10_02 governorates migration.
+     */
+    public const NAMES = [
+        'القاهرة', 'الجيزة', 'الإسكندرية', 'الدقهلية', 'البحر الأحمر', 'البحيرة',
+        'الفيوم', 'الغربية', 'الإسماعيلية', 'المنوفية', 'المنيا', 'القليوبية',
+        'الوادي الجديد', 'السويس', 'أسوان', 'أسيوط', 'بني سويف', 'بورسعيد',
+        'دمياط', 'الشرقية', 'جنوب سيناء', 'كفر الشيخ', 'مطروح',
+        'الأقصر', 'قنا', 'شمال سيناء', 'سوهاج',
+    ];
+
     public function run(): void
     {
-        $governorates = [
-            'Cairo', 'Giza', 'Alexandria', 'Dakahlia', 'Red Sea', 'Beheira',
-            'Fayoum', 'Gharbiya', 'Ismailia', 'Menofia', 'Minya', 'Qaliubiya',
-            'New Valley', 'Suez', 'Aswan', 'Assiut', 'Beni Suef', 'Port Said',
-            'Damietta', 'Sharkia', 'South Sinai', 'Kafr Al sheikh', 'Matrouh',
-            'Luxor', 'Qena', 'North Sinai', 'Sohag',
-        ];
-
-        foreach ($governorates as $gov) {
-            Governorate::firstOrCreate(['name' => $gov]);
+        foreach (self::NAMES as $name) {
+            Governorate::firstOrCreate(['name' => $name]);
         }
     }
 }

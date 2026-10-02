@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductImage;
 use App\Models\Supplier;
+use App\Support\ImagePolicy;
 use App\Support\ImageStorage;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
@@ -87,7 +88,8 @@ class ProductService
     }
 
     /**
-     * Defensive re-check of the Store image contract (1-4 images, exactly one primary).
+     * Defensive re-check of the Store image contract (1..ImagePolicy::maxProductImages()
+     * images, exactly one primary).
      *
      * @param  array<int, mixed>  $images
      * @return array<int, array{file: UploadedFile, is_primary: bool}>
@@ -109,9 +111,11 @@ class ProductService
 
         $primaries = count(array_filter($normalized, fn (array $image) => $image['is_primary']));
 
-        if ($normalized === [] || count($normalized) > self::MAX_IMAGES || $primaries !== 1) {
+        $max = ImagePolicy::maxProductImages();
+
+        if ($normalized === [] || count($normalized) > $max || $primaries !== 1) {
             throw ValidationException::withMessages([
-                'images' => 'يجب رفع من 1 إلى 4 صور مع تحديد صورة رئيسية واحدة فقط.',
+                'images' => "يجب رفع من 1 إلى {$max} صور مع تحديد صورة رئيسية واحدة فقط.",
             ]);
         }
 
@@ -123,13 +127,12 @@ class ProductService
     | Product image mutations
     |--------------------------------------------------------------------------
     |
-    | Invariants: 1..4 images, exactly one primary, no reordering. Files are stored
+    | Invariants: 1..ImagePolicy::maxProductImages() images, exactly one primary, no
+    | reordering. Files are stored
     | before the transaction and removed if it fails; replaced/deleted files are removed
     | only after commit. Each mutation is a qualifying Product edit and calls
     | restartNewWindowIfStillNew inside its transaction (Product row locked).
     */
-
-    public const MAX_IMAGES = 4;
 
     public function addImage(Product $product, UploadedFile $file): ProductImage
     {
@@ -242,9 +245,11 @@ class ProductService
 
     protected function ensureImageCapacity(Product $product): void
     {
-        if ($product->images()->count() >= self::MAX_IMAGES) {
+        $max = ImagePolicy::maxProductImages();
+
+        if ($product->images()->count() >= $max) {
             throw ValidationException::withMessages([
-                'image' => 'المنتج يحتوي بالفعل على الحد الأقصى من الصور وهو 4.',
+                'image' => "المنتج يحتوي بالفعل على الحد الأقصى من الصور وهو {$max}.",
             ]);
         }
     }
@@ -438,12 +443,12 @@ class ProductService
         if ($supplierDeleted || $categoryDeleted || $parentDeleted) {
             $errors = [];
             if ($supplierDeleted) {
-                $errors[] = 'المورد (Supplier)';
+                $errors[] = 'المورد';
             }
             if ($categoryDeleted) {
-                $errors[] = 'القسم (Category)';
+                $errors[] = 'التصنيف';
             } elseif ($parentDeleted) {
-                $errors[] = 'القسم الرئيسي (Parent Category)';
+                $errors[] = 'التصنيف الرئيسي';
             }
 
             $message = 'لا يمكن استعادة المنتج لأن العناصر التالية محذوفة: '.implode(' و ', $errors).'.';

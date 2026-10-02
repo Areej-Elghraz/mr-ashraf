@@ -78,8 +78,17 @@ return Application::configure(basePath: dirname(__DIR__))
                     $message = 'الطلب غير صالح.';
                 } elseif ($e instanceof HttpException) {
                     $status = $e->getStatusCode();
-                    if ($status < 500 && $e->getMessage()) {
-                        $message = $e->getMessage();
+                    if ($status < 500) {
+                        // App-thrown 4xx carry specific Arabic messages (e.g. OTP cooldown 429);
+                        // framework messages are English (e.g. 419 "CSRF token mismatch.").
+                        $message = preg_match('/\p{Arabic}/u', $e->getMessage())
+                            ? $e->getMessage()
+                            : match ($status) {
+                                403 => 'ليس لديك صلاحية لتنفيذ هذا الإجراء.',
+                                419 => 'انتهت صلاحية الجلسة. يرجى إعادة المحاولة.',
+                                429 => 'تم إرسال عدد كبير من الطلبات. يرجى المحاولة مرة أخرى لاحقًا.',
+                                default => 'الطلب غير صالح.',
+                            };
                     }
                 }
 

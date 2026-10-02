@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Product;
 
+use App\Rules\MaxUtf8Bytes;
 use App\Support\ImagePolicy;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -29,19 +30,19 @@ class StoreProductRequest extends FormRequest
                 'required',
                 Rule::exists('categories', 'id')->whereNull('deleted_at'),
             ],
-            'price' => 'required|numeric|min:0',
-            'description' => 'nullable|string',
+            'price' => 'required|numeric|min:0|max:99999999.99',
+            'description' => ['nullable', 'string', MaxUtf8Bytes::forTextColumn()],
             'delivery_available' => 'nullable|boolean',
-            'delivery_from_days' => 'nullable|integer|min:0|required_if:delivery_available,true',
-            'delivery_to_days' => 'nullable|integer|min:0|gte:delivery_from_days|required_if:delivery_available,true',
+            'delivery_from_days' => 'nullable|integer|min:0|max:2147483647|required_if:delivery_available,true',
+            'delivery_to_days' => 'nullable|integer|min:0|max:2147483647|gte:delivery_from_days|required_if:delivery_available,true',
 
             // Specifications
             'base_material' => 'nullable|string|max:255',
             'color' => 'nullable|string|max:255',
-            'width' => 'nullable|numeric|min:0',
-            'height' => 'nullable|numeric|min:0',
+            'width' => 'nullable|numeric|min:0|max:99999999.99',
+            'height' => 'nullable|numeric|min:0|max:99999999.99',
             'style_pattern' => 'nullable|string|max:255',
-            'pieces_count' => 'nullable|integer|min:1',
+            'pieces_count' => 'nullable|integer|min:1|max:4294967295',
             'manufacturing_origin_country' => 'nullable|string|max:255',
 
             // Spec Visibilities (defaults to true)
@@ -57,8 +58,9 @@ class StoreProductRequest extends FormRequest
             'featured_from' => 'nullable|date|required_with:featured_until',
             'featured_until' => 'nullable|date|required_with:featured_from|after_or_equal:featured_from',
 
-            // Images: 1-4 entries, each images[i][file] + images[i][is_primary]; exactly one primary.
-            'images' => ['required', 'array', 'min:1', 'max:4'],
+            // Images: 1..ImagePolicy::maxProductImages() entries, each images[i][file] +
+            // images[i][is_primary]; exactly one primary.
+            'images' => ['required', 'array', 'min:1', 'max:'.ImagePolicy::maxProductImages()],
             'images.*' => ['required', 'array:file,is_primary'],
             'images.*.file' => ['required', ImagePolicy::rule()],
             'images.*.is_primary' => ['required', 'boolean'],
@@ -66,6 +68,14 @@ class StoreProductRequest extends FormRequest
             // Delivery Areas
             'delivery_areas' => 'nullable|array',
             'delivery_areas.*' => 'exists:governorates,id',
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'images.min' => 'يجب رفع صورة واحدة على الأقل للمنتج.',
+            'images.max' => 'لا يمكن رفع أكثر من :max صور للمنتج.',
         ];
     }
 

@@ -155,7 +155,7 @@ Requests and filters may accept FK IDs. Responses must NOT expose raw relationsh
 - Public immediately after creation unless lifecycle visibility blocks hide it. No draft/active workflow in V1.
 - Fields: name, required price, supplier, description, one `category_id`, fixed specification fields, country of origin, delivery information.
 - Price is a required "from" price. No `price_to` or discounts unless explicitly requested.
-- Images: minimum 1, maximum 4, exactly one primary. No image reordering (established behavior is delete/re-add).
+- Images: minimum 1, maximum 7, exactly one primary. No image reordering (established behavior is delete/re-add).
 - Colors: ONE database string field holding free-form multi-value text (e.g. `"beige / brown"`). Do NOT convert it to JSON, array storage, a colors table, or a color relation unless explicitly requested.
 - Specifications are fixed fields/columns — do not convert to dynamic JSON specs unless explicitly requested.
 - "New": computed automatically, 3 days (72 hours) from `created_at`. Admin does not control it. No `new_until` field.

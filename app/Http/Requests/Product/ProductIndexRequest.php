@@ -19,8 +19,13 @@ class ProductIndexRequest extends FormRequest
     {
         $priceRanges = $this->input('price_ranges', []);
 
+        // A malformed (non-array) value is left to the `array` rules (422), never iterated.
+        if (! is_array($priceRanges)) {
+            return;
+        }
+
         foreach ($priceRanges as &$range) {
-            if (isset($range['max']) && ! isset($range['min'])) {
+            if (is_array($range) && isset($range['max']) && ! isset($range['min'])) {
                 $range['min'] = 0;
             }
         }
@@ -46,7 +51,7 @@ class ProductIndexRequest extends FormRequest
             'featured' => 'nullable|boolean',
             'limit' => LimitPolicy::collectionLimitRules(),
             'includes' => 'nullable|array',
-            'includes.*' => 'string|in:supplier,category,category.parent,images,mainImage,galleryImages,deliveryAreas',
+            'includes.*' => 'string|in:supplier,category,images,mainImage,galleryImages,deliveryAreas',
             // One Featured evaluation time per cursor traversal: a continuation page must send
             // back the featured_reference_time returned by the first page.
             'featured_reference_time' => 'nullable|integer|min:0|required_with:cursor',

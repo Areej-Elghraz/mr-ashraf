@@ -84,7 +84,7 @@ class ProductTest extends TestCase
         $this->assertTrue($product->images()->orderBy('id')->get()[1]->is_primary);
     }
 
-    public function test_product_service_rejects_more_than_4_images()
+    public function test_product_service_rejects_more_than_7_images()
     {
         $this->expectException(ValidationException::class);
 
@@ -94,7 +94,7 @@ class ProductTest extends TestCase
 
         $images = array_map(
             fn ($i) => ['file' => UploadedFile::fake()->create("{$i}.jpg", 100, 'image/jpeg'), 'is_primary' => $i === 0],
-            range(0, 4)
+            range(0, 7)
         );
 
         $service->createProduct([

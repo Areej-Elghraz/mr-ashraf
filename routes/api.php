@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\TrashedCountsController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\Public\AboutController;
 use App\Http\Controllers\Public\CategoryController;
+use App\Http\Controllers\Public\GovernorateController;
 use App\Http\Controllers\Public\NestedProductController;
 use App\Http\Controllers\Public\PlatformContent\AppLinkController;
 use App\Http\Controllers\Public\PlatformContent\ContactInformationController;
@@ -52,6 +53,8 @@ Route::prefix('v1')->group(function () {
             Route::get('app-links', [AppLinkController::class, 'index']);
             Route::get('faqs', [FaqController::class, 'index']);
         });
+
+        Route::get('governorates', [GovernorateController::class, 'index']);
 
         Route::prefix('suppliers')->group(function () {
             Route::get('/', [SupplierController::class, 'index']);

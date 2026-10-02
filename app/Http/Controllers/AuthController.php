@@ -106,19 +106,14 @@ class AuthController extends Controller
             return $this->errorResponse('البيانات المدخلة غير صحيحة.', ['new_email' => ['يجب أن يكون البريد الإلكتروني الجديد مختلفًا عن البريد الحالي.']], 422);
         }
 
+        // Cooldown (429) / delivery failure propagate to the global API handler BEFORE the
+        // pending change is touched: a blocked request never alters an issued OTP's target.
+        $expiresIn = $this->otpService->generateAndSendOtp($user, 'change_email', $newEmail);
         Cache::put("pending_email_{$user->id}", $newEmail, now()->addMinutes(10));
-
-        try {
-            $this->otpService->generateAndSendOtp($user, 'change_email', $newEmail);
-        } catch (\Exception $e) {
-            Cache::forget("pending_email_{$user->id}");
-
-            return $this->errorResponse($e->getMessage(), null, 429);
-        }
 
         return $this->successResponse([
             'verification_required' => true,
-            'expires_in' => config('mr_ashraf.otp_expiration_minutes', 5) * 60,
+            'expires_in' => $expiresIn,
         ], 'تم إرسال رمز التحقق.');
     }
 
@@ -165,20 +160,14 @@ class AuthController extends Controller
             return $this->errorResponse('البيانات المدخلة غير صحيحة.', ['new_phone' => ['يجب أن يكون رقم الهاتف الجديد مختلفًا عن الرقم الحالي.']], 422);
         }
 
+        // Sent to the CURRENT email. Cooldown (429) / delivery failure propagate before the
+        // pending change is touched (see changeEmailInitiate).
+        $expiresIn = $this->otpService->generateAndSendOtp($user, 'change_phone');
         Cache::put("pending_phone_{$user->id}", $newPhone, now()->addMinutes(10));
-
-        try {
-            // Send to current email
-            $this->otpService->generateAndSendOtp($user, 'change_phone');
-        } catch (\Exception $e) {
-            Cache::forget("pending_phone_{$user->id}");
-
-            return $this->errorResponse($e->getMessage(), null, 429);
-        }
 
         return $this->successResponse([
             'verification_required' => true,
-            'expires_in' => config('mr_ashraf.otp_expiration_minutes', 5) * 60,
+            'expires_in' => $expiresIn,
         ], 'تم إرسال رمز التحقق.');
     }
 
@@ -215,19 +204,14 @@ class AuthController extends Controller
 
     public function forgotPassword(ForgotPasswordRequest $request): JsonResponse
     {
-        $identifier = $request->validated('identifier');
-        $field = filter_var($identifier, FILTER_VALIDATE_EMAIL) ? 'email' : 'phone';
-        $user = User::where($field, $identifier)->first();
+        // Enumeration resistant: same status/body/cooldown/work whether or not the account
+        // exists (the account is resolved by the queued job, not here). The identifier
+        // cooldown (429) is rendered by the global API handler.
+        $expiresIn = $this->otpService->requestPasswordResetOtp($request->validated('identifier'));
 
-        if ($user) {
-            try {
-                $this->otpService->generateAndSendOtp($user, 'password_reset');
-            } catch (\Exception $e) {
-                return $this->errorResponse($e->getMessage(), null, 429);
-            }
-        }
-
-        return $this->successResponse([], 'إذا كان حسابك موجودًا، فقد تم إرسال رمز التحقق.');
+        return $this->successResponse([
+            'expires_in' => $expiresIn,
+        ], 'إذا كان حسابك موجودًا، فقد تم إرسال رمز التحقق.');
     }
 
     public function verifyOtp(VerifyOtpRequest $request): JsonResponse

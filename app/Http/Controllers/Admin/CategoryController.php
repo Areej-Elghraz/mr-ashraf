@@ -194,10 +194,8 @@ class CategoryController extends Controller
     //     );
     // }
 
-    public function show(
-        CategoryGetRequest $request,
-        Category $category
-    ): JsonResponse {
+    public function show(CategoryGetRequest $request, Category $category): JsonResponse
+    {
         $includes = [];
 
         if ($request->has('includes') && is_array($request->includes)) {

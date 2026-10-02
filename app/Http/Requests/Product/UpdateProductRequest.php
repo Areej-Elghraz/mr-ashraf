@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Product;
 
+use App\Rules\MaxUtf8Bytes;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -27,19 +28,19 @@ class UpdateProductRequest extends FormRequest
                 'sometimes',
                 Rule::exists('categories', 'id')->whereNull('deleted_at'),
             ],
-            'price' => 'sometimes|numeric|min:0',
-            'description' => 'nullable|string',
+            'price' => 'sometimes|numeric|min:0|max:99999999.99',
+            'description' => ['nullable', 'string', MaxUtf8Bytes::forTextColumn()],
             'delivery_available' => 'nullable|boolean',
-            'delivery_from_days' => 'nullable|integer|min:0|required_if:delivery_available,true',
-            'delivery_to_days' => 'nullable|integer|min:0|gte:delivery_from_days|required_if:delivery_available,true',
+            'delivery_from_days' => 'nullable|integer|min:0|max:2147483647|required_if:delivery_available,true',
+            'delivery_to_days' => 'nullable|integer|min:0|max:2147483647|gte:delivery_from_days|required_if:delivery_available,true',
 
             // Specifications
             'base_material' => 'nullable|string|max:255',
             'color' => 'nullable|string|max:255',
-            'width' => 'nullable|numeric|min:0',
-            'height' => 'nullable|numeric|min:0',
+            'width' => 'nullable|numeric|min:0|max:99999999.99',
+            'height' => 'nullable|numeric|min:0|max:99999999.99',
             'style_pattern' => 'nullable|string|max:255',
-            'pieces_count' => 'nullable|integer|min:1',
+            'pieces_count' => 'nullable|integer|min:1|max:4294967295',
             'manufacturing_origin_country' => 'nullable|string|max:255',
 
             // Spec Visibilities

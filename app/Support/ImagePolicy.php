@@ -35,4 +35,12 @@ final class ImagePolicy
     {
         return (int) config('mr_ashraf.images.max_kb');
     }
+
+    /**
+     * Maximum number of images one Product may hold (minimum is always 1, exactly one primary).
+     */
+    public static function maxProductImages(): int
+    {
+        return (int) config('mr_ashraf.images.product_max_count');
+    }
 }

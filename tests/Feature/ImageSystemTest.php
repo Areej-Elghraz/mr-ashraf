@@ -82,6 +82,7 @@ class ImageSystemTest extends TestCase
     {
         $this->assertSame(['jpeg', 'jpg', 'png', 'gif', 'svg', 'webp'], ImagePolicy::formats());
         $this->assertSame(10240, ImagePolicy::maxKilobytes());
+        $this->assertSame(7, ImagePolicy::maxProductImages());
     }
 
     public function test_every_allowed_format_is_accepted_and_bytes_are_preserved(): void
@@ -248,11 +249,13 @@ class ImageSystemTest extends TestCase
             $this->assertNotEmpty($response->json('errors'), $label);
         }
 
-        // Empty and more than 4.
+        // Empty and more than 7.
         $this->send('POST', '/api/v1/admin/products', $this->productPayload([]))->assertUnprocessable()->assertJsonValidationErrors(['images']);
 
-        $five = array_map(fn ($i) => ['file' => UploadedFile::fake()->image("{$i}.jpg"), 'is_primary' => $i === 0 ? 1 : 0], range(0, 4));
-        $this->send('POST', '/api/v1/admin/products', $this->productPayload($five))->assertUnprocessable()->assertJsonValidationErrors(['images']);
+        $eight = array_map(fn ($i) => ['file' => UploadedFile::fake()->image("{$i}.jpg"), 'is_primary' => $i === 0 ? 1 : 0], range(0, 7));
+        $this->send('POST', '/api/v1/admin/products', $this->productPayload($eight))
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.images.0', 'لا يمكن رفع أكثر من 7 صور للمنتج.');
 
         $this->assertSame(0, Product::withTrashed()->count());
         $this->assertSame([], Storage::disk('public')->allFiles());
@@ -275,22 +278,25 @@ class ImageSystemTest extends TestCase
 
     // ------------------------------------------------------------------ Product image mutations
 
-    public function test_add_is_capped_at_four_and_never_changes_the_primary(): void
+    public function test_add_is_capped_at_seven_and_never_changes_the_primary(): void
     {
-        $product = $this->productWithImages(3);
+        $product = $this->productWithImages(6);
         $primaryId = $product->images()->where('is_primary', true)->value('id');
 
+        // Image #7 succeeds.
         $this->send('POST', "/api/v1/admin/products/{$product->id}/images", ['image' => $this->svg()])
             ->assertCreated()
-            ->assertJsonCount(4, 'data.images');
+            ->assertJsonCount(7, 'data.images');
 
+        // Image #8 is rejected with the Arabic domain message; no file is kept.
         $this->send('POST', "/api/v1/admin/products/{$product->id}/images", ['image' => UploadedFile::fake()->image('x.jpg')])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['image']);
+            ->assertJsonPath('message', 'البيانات المدخلة غير صحيحة.')
+            ->assertJsonPath('errors.image.0', 'المنتج يحتوي بالفعل على الحد الأقصى من الصور وهو 7.');
 
-        $this->assertSame(4, $product->images()->count());
+        $this->assertSame(7, $product->images()->count());
         $this->assertSame([$primaryId], $product->images()->where('is_primary', true)->pluck('id')->all());
-        $this->assertCount(4, Storage::disk('public')->allFiles('product_images'));
+        $this->assertCount(7, Storage::disk('public')->allFiles('product_images'));
     }
 
     public function test_delete_guards_last_and_primary_image_and_removes_file_after_commit(): void

@@ -15,10 +15,10 @@ class CategoryIndexRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'parent_id' => 'nullable|integer|exists:categories,id',
             'search' => 'nullable|string',
             'limit' => LimitPolicy::collectionLimitRules(),
             'paginate' => 'nullable|boolean',
+            'parent_id' => 'nullable|integer|exists:categories,id',
             'parent_only' => 'nullable|boolean',
             'includes' => 'nullable|array',
             'includes.*' => 'string|in:children,parent,products',

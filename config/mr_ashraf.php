@@ -32,12 +32,26 @@ return [
     | Formats are validated by file CONTENT (MIME), not by extension; SVG is explicitly allowed.
     | Uploaded bytes are stored unchanged (no compression / resizing / re-encoding).
     |
-    | Deployment: PHP upload_max_filesize >= 10M, post_max_size >= 48M (Product: up to 4 images),
-    | and the web-server request-body limit >= 48 MB. See docs/deployment.md.
+    | `product_max_count` is the ONE source of the per-Product image limit (Store request,
+    | add-image endpoint and ProductService all read it through ImagePolicy).
+    |
+    | Deployment: PHP upload_max_filesize >= 10M, post_max_size >= 80M (Product: up to 7 images),
+    | and the web-server request-body limit >= 80 MB. See docs/deployment.md.
     */
     'images' => [
         'mimes' => ['jpeg', 'jpg', 'png', 'gif', 'svg', 'webp'],
         'max_kb' => (int) env('IMAGE_MAX_SIZE_KB', 10240),
+        'product_max_count' => (int) env('PRODUCT_MAX_IMAGES', 7),
+    ],
+
+    /*
+    | The single V1 Admin created by DatabaseSeeder. No defaults on purpose: seeding fails
+    | when any value is missing/invalid instead of creating an Admin with weak credentials.
+    */
+    'admin_seed' => [
+        'email' => env('ADMIN_SEED_EMAIL'),
+        'phone' => env('ADMIN_SEED_PHONE'),
+        'password' => env('ADMIN_SEED_PASSWORD'),
     ],
 
     /*
