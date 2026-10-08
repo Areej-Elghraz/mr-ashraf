@@ -417,7 +417,9 @@ class ResponseContractTest extends TestCase
         $user = User::factory()->create(['email' => 'otp@example.com']);
         $this->postJson('/api/v1/auth/forgot-password', ['identifier' => $user->email])->assertOk();
         $cooldown = $this->postJson('/api/v1/auth/forgot-password', ['identifier' => $user->email])->assertStatus(429);
-        $this->assertEmptyErrorsObject($cooldown);
+        // The only content of a 429's errors object is the actual remaining wait.
+        $this->assertSame(['retry_after_seconds'], array_keys($cooldown->json('errors')));
+        $this->assertIsInt($cooldown->json('errors.retry_after_seconds'));
         $this->assertStringNotContainsString('Please wait', $cooldown->json('message'));
         Mail::assertSent(OtpMail::class);
     }

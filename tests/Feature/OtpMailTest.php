@@ -6,7 +6,6 @@ use App\Jobs\SendPasswordResetOtp;
 use App\Mail\OtpMail;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
@@ -81,7 +80,7 @@ class OtpMailTest extends TestCase
         $this->assertTrue($mail->hasTo('admin@test.com'));
         $mail->assertHasSubject('رمز استعادة كلمة المرور');
 
-        $html = $this->assertCommonPresentation($mail, Cache::get("otp_password_reset_{$this->user->id}"));
+        $html = $this->assertCommonPresentation($mail, $mail->otp);
         $this->assertStringContainsString('إعادة تعيين كلمة المرور', $html);
         $this->assertStringNotContainsString('تأكيد البريد الإلكتروني الجديد', $html);
         $this->assertStringNotContainsString('تأكيد تغيير رقم الهاتف', $html);
@@ -99,7 +98,7 @@ class OtpMailTest extends TestCase
         $this->assertTrue($mail->hasTo('new@test.com'));
         $mail->assertHasSubject('تأكيد تغيير البريد الإلكتروني');
 
-        $html = $this->assertCommonPresentation($mail, Cache::get("otp_change_email_{$this->user->id}"));
+        $html = $this->assertCommonPresentation($mail, $mail->otp);
         $this->assertStringContainsString('تأكيد البريد الإلكتروني الجديد', $html);
         $this->assertStringNotContainsString('إعادة تعيين كلمة المرور', $html);
     }
@@ -116,7 +115,7 @@ class OtpMailTest extends TestCase
         $this->assertTrue($mail->hasTo('admin@test.com'));
         $mail->assertHasSubject('تأكيد تغيير رقم الهاتف');
 
-        $html = $this->assertCommonPresentation($mail, Cache::get("otp_change_phone_{$this->user->id}"));
+        $html = $this->assertCommonPresentation($mail, $mail->otp);
         $this->assertStringContainsString('تأكيد تغيير رقم الهاتف', $html);
         $this->assertStringNotContainsString('إعادة تعيين كلمة المرور', $html);
     }

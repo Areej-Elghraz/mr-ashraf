@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Mail\OtpMail;
 use App\Models\User;
+use App\Services\OtpService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
@@ -36,7 +37,7 @@ class PasswordResetTest extends TestCase
     public function test_verify_otp_returns_grant_token()
     {
         $user = User::factory()->create(['email' => 'admin@test.com']);
-        Cache::put('otp_password_reset_'.$user->id, '123456', now()->addMinutes(5));
+        app(OtpService::class)->putOtp($user, 'password_reset', '123456');
 
         $response = $this->postJson('/api/v1/auth/verify-otp', [
             'identifier' => 'admin@test.com',
@@ -44,7 +45,8 @@ class PasswordResetTest extends TestCase
         ]);
 
         $response->assertStatus(200)
-            ->assertJsonStructure(['data' => ['token']]);
+            ->assertJsonStructure(['data' => ['token', 'reset_grant_expires_in_seconds']])
+            ->assertJsonPath('data.reset_grant_expires_in_seconds', 600);
 
         $this->assertTrue(Cache::has('grant_password_reset_'.$user->id));
         $this->assertFalse(Cache::has('otp_password_reset_'.$user->id));
@@ -53,7 +55,7 @@ class PasswordResetTest extends TestCase
     public function test_verify_otp_rejects_invalid_otp()
     {
         $user = User::factory()->create(['email' => 'admin@test.com']);
-        Cache::put('otp_password_reset_'.$user->id, '123456', now()->addMinutes(5));
+        app(OtpService::class)->putOtp($user, 'password_reset', '123456');
 
         $response = $this->postJson('/api/v1/auth/verify-otp', [
             'identifier' => 'admin@test.com',
@@ -67,7 +69,7 @@ class PasswordResetTest extends TestCase
     {
         $user = User::factory()->create(['email' => 'admin@test.com', 'password' => Hash::make('oldpassword')]);
         $grantToken = Str::random(60);
-        Cache::put('grant_password_reset_'.$user->id, $grantToken, now()->addMinutes(10));
+        app(OtpService::class)->putGrant($user, 'password_reset', $grantToken);
 
         $response = $this->postJson('/api/v1/auth/reset-password', [
             'identifier' => 'admin@test.com',

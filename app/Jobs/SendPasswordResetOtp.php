@@ -14,13 +14,17 @@ use Throwable;
 /**
  * Forgot Password delivery, dispatched for EVERY accepted request (existing account or not)
  * so the public HTTP request does identical work in both cases: no account lookup, no OTP,
- * no SMTP inside the request (no timing side channel).
+ * no SMTP before the response (no timing side channel).
  *
- * The worker resolves the account; an unknown identifier ends here (no OTP, no mail, no
- * record). The OTP is issued and mailed together at handle time, so a delivered OTP always
- * has its full configured lifetime. The job never runs after the client countdown
- * (`expires_in` from the request) has ended: retryUntil = dispatch + OTP lifetime, and the
- * worker fails an expired job before running it. The payload (identifier) is encrypted.
+ * V1 runs it synchronously AFTER the response, in the same PHP process (Bus::dispatchAfterResponse
+ * from OtpService::requestPasswordResetOtp): no queue worker is needed. It resolves the account;
+ * an unknown identifier ends here (no OTP, no mail, no record). The OTP is issued and mailed
+ * together, so a delivered OTP has its full configured lifetime. A delivery failure is
+ * reported (logged) and its own OTP and cooldown were already released; release() is a no-op
+ * when run synchronously.
+ *
+ * The queue contracts (encrypted payload, retryUntil = dispatch + OTP lifetime, retry delay)
+ * stay so the job remains safe if it is ever pushed to a real queue again.
  */
 class SendPasswordResetOtp implements ShouldBeEncrypted, ShouldQueue
 {

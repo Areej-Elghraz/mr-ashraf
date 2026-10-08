@@ -92,6 +92,17 @@ return Application::configure(basePath: dirname(__DIR__))
                     }
                 }
 
+                // 429 (route throttle or OTP cooldown): the ACTUAL remaining wait in seconds,
+                // taken from the exception's Retry-After (IP-, identifier- or own-account-keyed;
+                // never reveals another account's state). Omitted when unknown.
+                if ($status === 429 && $e instanceof HttpException) {
+                    $retryAfter = $e->getHeaders()['Retry-After'] ?? null;
+
+                    if (is_numeric($retryAfter)) {
+                        $errors = ['retry_after_seconds' => max(0, (int) $retryAfter)];
+                    }
+                }
+
                 return response()->json([
                     'success' => false,
                     'message' => $message,

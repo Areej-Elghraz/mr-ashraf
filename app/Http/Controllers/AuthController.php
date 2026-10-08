@@ -15,6 +15,7 @@ use App\Http\Resources\AdminResource;
 use App\Models\User;
 use App\Services\AuthService;
 use App\Services\OtpService;
+use App\Support\AccountLock;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -74,7 +75,8 @@ class AuthController extends Controller
 
     public function logout(Request $request): JsonResponse
     {
-        $request->user()->currentAccessToken()->delete();
+        // Single-session: revoke the access AND the refresh token of the session.
+        $this->authService->logout($request->user());
 
         return $this->successResponse([], 'تم تسجيل الخروج بنجاح.');
     }
@@ -108,44 +110,51 @@ class AuthController extends Controller
 
         // Cooldown (429) / delivery failure propagate to the global API handler BEFORE the
         // pending change is touched: a blocked request never alters an issued OTP's target.
-        $expiresIn = $this->otpService->generateAndSendOtp($user, 'change_email', $newEmail);
+        // The target is also bound to the issued code itself (applied on verification).
+        $expiresIn = $this->otpService->generateAndSendOtp($user, 'change_email', $newEmail, $newEmail);
         Cache::put("pending_email_{$user->id}", $newEmail, now()->addMinutes(10));
 
-        return $this->successResponse([
-            'verification_required' => true,
-            'expires_in' => $expiresIn,
-        ], 'تم إرسال رمز التحقق.');
+        return $this->successResponse(
+            $this->verificationIssuedPayload($user, 'change_email', $expiresIn),
+            'تم إرسال رمز التحقق.'
+        );
     }
 
     public function changeEmailVerify(ChangeEmailVerifyRequest $request): JsonResponse
     {
         $user = $request->user();
-        $newEmail = Cache::get("pending_email_{$user->id}");
 
-        if (! $newEmail) {
-            return $this->errorResponse('لم يتم العثور على طلب تغيير البريد الإلكتروني أو أنه قد انتهت صلاحيته.', null, 400);
-        }
+        // One account-locked unit: consume the code, apply its target, revoke the session.
+        return AccountLock::run($user, function () use ($user, $request) {
+            $pendingEmail = Cache::get("pending_email_{$user->id}");
 
-        $grantToken = $this->otpService->verifyOtp($user, $request->validated('otp'), 'change_email');
+            if (! $pendingEmail) {
+                return $this->errorResponse('لم يتم العثور على طلب تغيير البريد الإلكتروني أو أنه قد انتهت صلاحيته.', null, 400);
+            }
 
-        if (! $grantToken) {
-            return $this->errorResponse('رمز التحقق غير صحيح أو منتهي الصلاحية.', null, 400);
-        }
+            $verified = $this->otpService->consumeOtp($user, $request->validated('otp'), 'change_email');
 
-        // Re-check uniqueness
-        if (User::where('email', $newEmail)->where('id', '!=', $user->id)->exists()) {
-            return $this->errorResponse('البيانات المدخلة غير صحيحة.', ['new_email' => ['هذا البريد الإلكتروني مستخدم بالفعل.']], 422);
-        }
+            if (! $verified) {
+                return $this->errorResponse('رمز التحقق غير صحيح أو منتهي الصلاحية.', null, 400);
+            }
 
-        $user->email = $newEmail;
-        $user->save();
+            $newEmail = $verified['context'] ?? $pendingEmail;
 
-        Cache::forget("pending_email_{$user->id}");
-        $user->tokens()->delete();
+            // Re-check uniqueness
+            if (User::where('email', $newEmail)->where('id', '!=', $user->id)->exists()) {
+                return $this->errorResponse('البيانات المدخلة غير صحيحة.', ['new_email' => ['هذا البريد الإلكتروني مستخدم بالفعل.']], 422);
+            }
 
-        return $this->successResponse([
-            'reauthentication_required' => true,
-        ], 'تم تحديث البيانات بنجاح.');
+            $user->email = $newEmail;
+            $user->save();
+
+            Cache::forget("pending_email_{$user->id}");
+            $user->tokens()->delete();
+
+            return $this->successResponse([
+                'reauthentication_required' => true,
+            ], 'تم تحديث البيانات بنجاح.');
+        });
     }
 
     public function changePhoneInitiate(ChangePhoneRequest $request): JsonResponse
@@ -162,55 +171,63 @@ class AuthController extends Controller
 
         // Sent to the CURRENT email. Cooldown (429) / delivery failure propagate before the
         // pending change is touched (see changeEmailInitiate).
-        $expiresIn = $this->otpService->generateAndSendOtp($user, 'change_phone');
+        $expiresIn = $this->otpService->generateAndSendOtp($user, 'change_phone', null, $newPhone);
         Cache::put("pending_phone_{$user->id}", $newPhone, now()->addMinutes(10));
 
-        return $this->successResponse([
-            'verification_required' => true,
-            'expires_in' => $expiresIn,
-        ], 'تم إرسال رمز التحقق.');
+        return $this->successResponse(
+            $this->verificationIssuedPayload($user, 'change_phone', $expiresIn),
+            'تم إرسال رمز التحقق.'
+        );
     }
 
     public function changePhoneVerify(ChangePhoneVerifyRequest $request): JsonResponse
     {
         $user = $request->user();
-        $newPhone = Cache::get("pending_phone_{$user->id}");
 
-        if (! $newPhone) {
-            return $this->errorResponse('لم يتم العثور على طلب تغيير رقم الهاتف أو أنه قد انتهت صلاحيته.', null, 400);
-        }
+        // One account-locked unit: consume the code, apply its target, revoke the session.
+        return AccountLock::run($user, function () use ($user, $request) {
+            $pendingPhone = Cache::get("pending_phone_{$user->id}");
 
-        $grantToken = $this->otpService->verifyOtp($user, $request->validated('otp'), 'change_phone');
+            if (! $pendingPhone) {
+                return $this->errorResponse('لم يتم العثور على طلب تغيير رقم الهاتف أو أنه قد انتهت صلاحيته.', null, 400);
+            }
 
-        if (! $grantToken) {
-            return $this->errorResponse('رمز التحقق غير صحيح أو منتهي الصلاحية.', null, 400);
-        }
+            $verified = $this->otpService->consumeOtp($user, $request->validated('otp'), 'change_phone');
 
-        // Re-check uniqueness
-        if (User::where('phone', $newPhone)->where('id', '!=', $user->id)->exists()) {
-            return $this->errorResponse('البيانات المدخلة غير صحيحة.', ['new_phone' => ['رقم الهاتف هذا مستخدم بالفعل.']], 422);
-        }
+            if (! $verified) {
+                return $this->errorResponse('رمز التحقق غير صحيح أو منتهي الصلاحية.', null, 400);
+            }
 
-        $user->phone = $newPhone;
-        $user->save();
+            $newPhone = $verified['context'] ?? $pendingPhone;
 
-        Cache::forget("pending_phone_{$user->id}");
-        $user->tokens()->delete();
+            // Re-check uniqueness
+            if (User::where('phone', $newPhone)->where('id', '!=', $user->id)->exists()) {
+                return $this->errorResponse('البيانات المدخلة غير صحيحة.', ['new_phone' => ['رقم الهاتف هذا مستخدم بالفعل.']], 422);
+            }
 
-        return $this->successResponse([
-            'reauthentication_required' => true,
-        ], 'تم تحديث البيانات بنجاح.');
+            $user->phone = $newPhone;
+            $user->save();
+
+            Cache::forget("pending_phone_{$user->id}");
+            $user->tokens()->delete();
+
+            return $this->successResponse([
+                'reauthentication_required' => true,
+            ], 'تم تحديث البيانات بنجاح.');
+        });
     }
 
     public function forgotPassword(ForgotPasswordRequest $request): JsonResponse
     {
         // Enumeration resistant: same status/body/cooldown/work whether or not the account
         // exists (the account is resolved by the queued job, not here). The identifier
-        // cooldown (429) is rendered by the global API handler.
-        $expiresIn = $this->otpService->requestPasswordResetOtp($request->validated('identifier'));
+        // cooldown (429) is rendered by the global API handler. resend_after_seconds is the
+        // identifier cooldown, identical for existing and unknown accounts.
+        $issued = $this->otpService->requestPasswordResetOtp($request->validated('identifier'));
 
         return $this->successResponse([
-            'expires_in' => $expiresIn,
+            'expires_in' => $issued['expires_in'],
+            'resend_after_seconds' => $issued['resend_after_seconds'],
         ], 'إذا كان حسابك موجودًا، فقد تم إرسال رمز التحقق.');
     }
 
@@ -220,18 +237,16 @@ class AuthController extends Controller
         $field = filter_var($identifier, FILTER_VALIDATE_EMAIL) ? 'email' : 'phone';
         $user = User::where($field, $identifier)->first();
 
-        if (! $user) {
-            return $this->errorResponse('رمز التحقق غير صحيح.', null, 400);
-        }
+        // Unknown account and wrong / expired / exhausted code: one identical response.
+        $verified = $user ? $this->otpService->consumeOtp($user, $request->validated('otp'), 'password_reset') : null;
 
-        $grantToken = $this->otpService->verifyOtp($user, $request->validated('otp'), 'password_reset');
-
-        if (! $grantToken) {
+        if (! $verified) {
             return $this->errorResponse('رمز التحقق غير صحيح أو منتهي الصلاحية.', null, 400);
         }
 
         return $this->successResponse([
-            'token' => $grantToken,
+            'token' => $verified['token'],
+            'reset_grant_expires_in_seconds' => $verified['grant_expires_in_seconds'],
         ], 'تم التحقق من الرمز بنجاح.');
     }
 
@@ -241,12 +256,38 @@ class AuthController extends Controller
         $field = filter_var($identifier, FILTER_VALIDATE_EMAIL) ? 'email' : 'phone';
         $user = User::where($field, $identifier)->first();
 
-        if (! $user || ! $this->otpService->consumeGrant($user, $request->validated('token'), 'password_reset')) {
+        // One account-locked unit: the grant is consumed exactly once, and the new password and
+        // the session revocation commit together with it (a concurrent refresh is rejected).
+        $reset = $user && AccountLock::run($user, function () use ($user, $identifier, $request) {
+            if (! $this->otpService->consumeGrant($user, $request->validated('token'), 'password_reset')) {
+                return false;
+            }
+
+            $this->authService->resetPassword($identifier, $request->validated('password'));
+
+            return true;
+        });
+
+        if (! $reset) {
             return $this->errorResponse('رمز استعادة كلمة المرور غير صحيح أو منتهي الصلاحية.', null, 400);
         }
 
-        $this->authService->resetPassword($identifier, $request->validated('password'));
-
         return $this->successResponse([], 'تمت استعادة كلمة المرور بنجاح.');
+    }
+
+    /**
+     * Issued change-email / change-phone verification: the existing fields plus the ACTUAL
+     * remaining OTP lifetime and resend cooldown (authenticated owner only).
+     *
+     * @return array<string, mixed>
+     */
+    private function verificationIssuedPayload(User $user, string $purpose, int $expiresIn): array
+    {
+        return [
+            'verification_required' => true,
+            'expires_in' => $expiresIn,
+            'otp_expires_in_seconds' => $this->otpService->otpRemainingSeconds($user, $purpose),
+            'resend_after_seconds' => $this->otpService->resendAfterSeconds($user, $purpose),
+        ];
     }
 }

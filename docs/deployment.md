@@ -102,28 +102,30 @@ The scheduler then runs `files:clean-orphans` once a day. Locally, `php artisan 
 does the same in the foreground. Without the scheduler nothing breaks; unreferenced files
 simply accumulate. The command can also be run manually at any time.
 
-## Queue worker (REQUIRED — Forgot Password OTP)
+## OTP email delivery (no queue worker required)
 
-Forgot Password emails are delivered by the queued job `App\Jobs\SendPasswordResetOtp`
-(so the public request does the same work for existing and unknown accounts and has no
-timing side channel). The project uses the **database** queue (`QUEUE_CONNECTION=database`,
-`jobs` / `failed_jobs` tables, no Redis needed). Without a running worker, no
-password-reset OTP is ever sent.
+V1 sends every OTP email synchronously over SMTP; **no queue worker or scheduled queue
+processing is needed** (a deliberate decision for shared hosting such as Hostinger Premium).
+Laravel's queue configuration stays in place but no application feature pushes jobs to it.
 
-Run one persistent worker under a process supervisor (e.g. Supervisor / systemd):
+- **Change Email / Change Phone**: the OTP is stored, then the email is sent during the
+  (authenticated) request. An SMTP failure returns the generic 500 and releases that
+  request's own OTP and cooldown.
+- **Forgot Password**: to avoid an account-existence timing side channel, the request itself
+  never looks the account up nor talks to SMTP. It registers the `SendPasswordResetOtp` job
+  for EVERY accepted request and returns; the job runs **in the same PHP process right after
+  the response has been sent** (account lookup, OTP issue, SMTP). SMTP failures are logged
+  (`storage/logs`) and release only that code's own OTP and account cooldown.
 
-```sh
-php artisan queue:work database --sleep=1 --timeout=60
-```
+**Server requirement (Forgot Password):** the PHP SAPI must be able to finish the HTTP
+response before the script ends: **LiteSpeed (LSAPI, used by Hostinger)** via
+`litespeed_finish_request()`, or **PHP-FPM** via `fastcgi_finish_request()`. Under SAPIs
+without either (e.g. `php artisan serve`, Apache mod_php) the response still arrives, but the
+client connection stays open until SMTP finishes, so the timing difference becomes visible.
+Use such SAPIs for local development only.
 
-- The job is encrypted (`ShouldBeEncrypted`) and only runs within the OTP lifetime
-  (`retryUntil` = dispatch + `PASSWORD_RESET_OTP_EXPIRATION`); a job picked up later is
-  failed without sending, so a user never receives an already-expired OTP. Delivery
-  failures are retried every 30 s inside that window (`--tries` does not apply).
-- Restart workers after every deploy: `php artisan queue:restart`.
-- Inspect failures: `php artisan queue:failed`.
-- Change-email / change-phone OTPs are still sent synchronously by their (authenticated)
-  requests and do not depend on the worker.
+Keep SMTP fast and reliable (the change-email/phone requests wait for it, and PHP's
+`max_execution_time` also bounds the after-response delivery).
 
 ## Admin seed credentials
 

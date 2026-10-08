@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -50,6 +51,7 @@ class ProfileTest extends TestCase
 
     public function test_can_change_email_two_step()
     {
+        Mail::fake();
         $user = User::factory()->create([
             'email' => 'old@test.com',
             'password' => Hash::make('password123'),
@@ -70,7 +72,7 @@ class ProfileTest extends TestCase
         $this->assertTrue(Cache::has("pending_email_{$user->id}"));
         $this->assertTrue(Cache::has("otp_change_email_{$user->id}"));
 
-        $otp = Cache::get("otp_change_email_{$user->id}");
+        $otp = $this->sentOtp('change_email');
 
         // Step 2: Verify
         $verifyResponse = $this->postJson('/api/v1/auth/change-email/verify', [
@@ -84,6 +86,7 @@ class ProfileTest extends TestCase
 
     public function test_can_change_phone_two_step()
     {
+        Mail::fake();
         $user = User::factory()->create([
             'phone' => '1111111111',
             'password' => Hash::make('password123'),
@@ -104,7 +107,7 @@ class ProfileTest extends TestCase
         $this->assertTrue(Cache::has("pending_phone_{$user->id}"));
         $this->assertTrue(Cache::has("otp_change_phone_{$user->id}"));
 
-        $otp = Cache::get("otp_change_phone_{$user->id}");
+        $otp = $this->sentOtp('change_phone');
 
         // Step 2: Verify
         $verifyResponse = $this->postJson('/api/v1/auth/change-phone/verify', [

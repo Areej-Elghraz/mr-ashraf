@@ -78,16 +78,16 @@ class OtpCountdownTest extends TestCase
             ->assertExactJson([
                 'success' => true,
                 'message' => 'إذا كان حسابك موجودًا، فقد تم إرسال رمز التحقق.',
-                'data' => ['expires_in' => 420],
+                'data' => ['expires_in' => 420, 'resend_after_seconds' => 120],
             ]);
 
-        $otp = Cache::get("otp_password_reset_{$this->user->id}");
+        $otp = $this->sentOtp();
         Mail::assertSent(OtpMail::class, fn (OtpMail $mail) => $mail->hasTo('admin@test.com')
             && $mail->purpose === 'password_reset' && $mail->expiration === 7);
 
         // Still valid one second before expiry...
         $this->travel(419)->seconds();
-        $this->assertSame($otp, Cache::get("otp_password_reset_{$this->user->id}"));
+        $this->assertNotNull($this->otpRecord($this->user));
 
         // ...expired at expires_in.
         $this->travel(1)->seconds();
@@ -114,13 +114,13 @@ class OtpCountdownTest extends TestCase
         // A / B: first request.
         $a = $observe($this->forgot('admin@test.com'));
         $b = $observe($this->forgot('nobody@test.com'));
-        $this->assertSame([200, ['success' => true, 'message' => 'إذا كان حسابك موجودًا، فقد تم إرسال رمز التحقق.', 'data' => ['expires_in' => 420]]], $a);
+        $this->assertSame([200, ['success' => true, 'message' => 'إذا كان حسابك موجودًا، فقد تم إرسال رمز التحقق.', 'data' => ['expires_in' => 420, 'resend_after_seconds' => 120]]], $a);
         $this->assertSame($a, $b);
 
         // C / D: immediate repeat.
         $c = $observe($this->forgot('admin@test.com'));
         $d = $observe($this->forgot('nobody@test.com'));
-        $this->assertSame([429, ['success' => false, 'message' => 'يرجى الانتظار قبل طلب رمز تحقق جديد.', 'errors' => []]], $c);
+        $this->assertSame([429, ['success' => false, 'message' => 'يرجى الانتظار قبل طلب رمز تحقق جديد.', 'errors' => ['retry_after_seconds' => 120]]], $c);
         $this->assertSame($c, $d);
 
         // Case/whitespace variants of the same identifier share the cooldown for both.
@@ -141,13 +141,14 @@ class OtpCountdownTest extends TestCase
     public function test_forgot_password_keeps_account_level_cooldown_across_identifiers(): void
     {
         $this->forgot('admin@test.com')->assertOk();
-        $otp = Cache::get("otp_password_reset_{$this->user->id}");
+        $otp = $this->sentOtp();
+        $record = $this->otpRecord($this->user);
 
         // Same account via phone inside the cooldown: answered like any first request,
         // but no second mail and the current OTP (and its expiry) is kept.
-        $this->forgot('01000000000')->assertOk()->assertJsonPath('data.expires_in', 420);
+        $this->forgot('01000000000')->assertOk()->assertJsonPath('data.expires_in', 420)->assertJsonPath('data.resend_after_seconds', 120);
         Mail::assertSentCount(1);
-        $this->assertSame($otp, Cache::get("otp_password_reset_{$this->user->id}"));
+        $this->assertSame($record, $this->otpRecord($this->user));
 
         $this->travel(419)->seconds();
         $this->verifyReset($otp)->assertOk();
@@ -169,26 +170,27 @@ class OtpCountdownTest extends TestCase
     public function test_resend_during_cooldown_is_429_in_arabic_and_keeps_the_current_otp(): void
     {
         $this->forgot()->assertOk();
-        $otp = Cache::get("otp_password_reset_{$this->user->id}");
+        $record = $this->otpRecord($this->user);
 
         $this->travel(60)->seconds();
 
+        // retry_after_seconds is the ACTUAL remaining identifier cooldown (120 - 60).
         $this->forgot()
             ->assertStatus(429)
-            ->assertExactJson(['success' => false, 'message' => 'يرجى الانتظار قبل طلب رمز تحقق جديد.', 'errors' => []]);
+            ->assertExactJson(['success' => false, 'message' => 'يرجى الانتظار قبل طلب رمز تحقق جديد.', 'errors' => ['retry_after_seconds' => 60]]);
 
-        $this->assertSame($otp, Cache::get("otp_password_reset_{$this->user->id}"));
+        $this->assertSame($record, $this->otpRecord($this->user));
         Mail::assertSentCount(1);
     }
 
     public function test_resend_after_cooldown_issues_a_new_otp_with_a_fresh_full_lifetime(): void
     {
         $this->forgot()->assertOk();
-        $first = Cache::get("otp_password_reset_{$this->user->id}");
+        $first = $this->sentOtp();
 
         $this->travel(150)->seconds(); // cooldown (120 s) elapsed
         $this->forgot()->assertOk()->assertJsonPath('data.expires_in', 420);
-        $second = Cache::get("otp_password_reset_{$this->user->id}");
+        $second = $this->sentOtp();
 
         // Past the FIRST OTP's original expiry (420 s), inside the resent one's lifetime.
         $this->travel(400)->seconds();
@@ -205,10 +207,10 @@ class OtpCountdownTest extends TestCase
             ->assertExactJson([
                 'success' => true,
                 'message' => 'تم إرسال رمز التحقق.',
-                'data' => ['verification_required' => true, 'expires_in' => 420],
+                'data' => ['verification_required' => true, 'expires_in' => 420, 'otp_expires_in_seconds' => 420, 'resend_after_seconds' => 120],
             ]);
 
-        $otp = Cache::get("otp_change_email_{$this->user->id}");
+        $otp = $this->sentOtp('change_email');
         $this->assertStringNotContainsString($otp, $response->getContent());
         Mail::assertSent(OtpMail::class, fn (OtpMail $mail) => $mail->hasTo('new@test.com') && $mail->purpose === 'change_email');
 
@@ -226,12 +228,12 @@ class OtpCountdownTest extends TestCase
             ->assertExactJson([
                 'success' => true,
                 'message' => 'تم إرسال رمز التحقق.',
-                'data' => ['verification_required' => true, 'expires_in' => 420],
+                'data' => ['verification_required' => true, 'expires_in' => 420, 'otp_expires_in_seconds' => 420, 'resend_after_seconds' => 120],
             ]);
 
         Mail::assertSent(OtpMail::class, fn (OtpMail $mail) => $mail->hasTo('admin@test.com') && $mail->purpose === 'change_phone');
 
-        $otp = Cache::get("otp_change_phone_{$this->user->id}");
+        $otp = $this->sentOtp('change_phone');
         $this->travel(419)->seconds();
         $this->withHeaders($this->headers)->postJson('/api/v1/auth/change-phone/verify', ['otp' => $otp])->assertOk();
         $this->assertSame('01111111111', $this->user->fresh()->phone);
@@ -249,16 +251,17 @@ class OtpCountdownTest extends TestCase
     public function test_blocked_second_change_email_keeps_the_first_pending_change_and_otp(): void
     {
         $this->changeEmail('first@test.com')->assertOk();
-        $otp = Cache::get("otp_change_email_{$this->user->id}");
+        $otp = $this->sentOtp('change_email');
+        $record = $this->otpRecord($this->user, 'change_email');
 
         $this->travel(60)->seconds();
         $this->changeEmail('second@test.com')
             ->assertStatus(429)
-            ->assertExactJson(['success' => false, 'message' => 'يرجى الانتظار قبل طلب رمز تحقق جديد.', 'errors' => []]);
+            ->assertExactJson(['success' => false, 'message' => 'يرجى الانتظار قبل طلب رمز تحقق جديد.', 'errors' => ['retry_after_seconds' => 60]]);
 
         // Nothing about the first request changed: target, OTP, expiry, cooldown.
         $this->assertSame('first@test.com', Cache::get("pending_email_{$this->user->id}"));
-        $this->assertSame($otp, Cache::get("otp_change_email_{$this->user->id}"));
+        $this->assertSame($record, $this->otpRecord($this->user, 'change_email'));
         Mail::assertSentCount(1);
 
         // Cooldown was not restarted: 120 s after the FIRST request a new one is allowed again...
@@ -278,7 +281,7 @@ class OtpCountdownTest extends TestCase
     public function test_change_email_otp_expiry_is_not_restarted_by_a_blocked_request(): void
     {
         $this->changeEmail('first@test.com')->assertOk();
-        $otp = Cache::get("otp_change_email_{$this->user->id}");
+        $otp = $this->sentOtp('change_email');
 
         $this->travel(60)->seconds();
         $this->changeEmail('second@test.com')->assertStatus(429);
@@ -291,15 +294,17 @@ class OtpCountdownTest extends TestCase
     public function test_blocked_second_change_phone_keeps_the_first_pending_change_and_otp(): void
     {
         $this->changePhone('01111111111')->assertOk();
-        $otp = Cache::get("otp_change_phone_{$this->user->id}");
+        $otp = $this->sentOtp('change_phone');
+        $record = $this->otpRecord($this->user, 'change_phone');
 
         $this->travel(30)->seconds();
         $this->changePhone('01222222222')
             ->assertStatus(429)
-            ->assertJsonPath('message', 'يرجى الانتظار قبل طلب رمز تحقق جديد.');
+            ->assertJsonPath('message', 'يرجى الانتظار قبل طلب رمز تحقق جديد.')
+            ->assertJsonPath('errors.retry_after_seconds', 90);
 
         $this->assertSame('01111111111', Cache::get("pending_phone_{$this->user->id}"));
-        $this->assertSame($otp, Cache::get("otp_change_phone_{$this->user->id}"));
+        $this->assertSame($record, $this->otpRecord($this->user, 'change_phone'));
         Mail::assertSentCount(1);
 
         $this->withHeaders($this->headers)->postJson('/api/v1/auth/change-phone/verify', ['otp' => $otp])->assertOk();
@@ -309,7 +314,7 @@ class OtpCountdownTest extends TestCase
     public function test_otps_are_purpose_isolated(): void
     {
         $this->changePhone()->assertOk();
-        $otp = Cache::get("otp_change_phone_{$this->user->id}");
+        $otp = $this->sentOtp('change_phone');
 
         $this->verifyReset($otp)->assertStatus(400);
         $this->withHeaders($this->headers)->postJson('/api/v1/auth/change-email/verify', ['otp' => $otp])->assertStatus(400);

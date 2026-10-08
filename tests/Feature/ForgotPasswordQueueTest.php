@@ -7,18 +7,21 @@ use App\Mail\OtpMail;
 use App\Models\User;
 use App\Services\OtpService;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
+use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use RuntimeException;
 use Tests\TestCase;
 
 /**
- * Forgot Password delivery is queued and resolved by the worker, so the public request does
- * identical work for existing and unknown identifiers (no timing side channel).
+ * Forgot Password delivery runs synchronously AFTER the response (no queue worker), so the
+ * request itself does identical work for existing and unknown identifiers (no timing side
+ * channel). The SendPasswordResetOtp job keeps its queue safeguards.
  */
 class ForgotPasswordQueueTest extends TestCase
 {
@@ -48,7 +51,7 @@ class ForgotPasswordQueueTest extends TestCase
         $unknown = $this->forgot('nobody@test.com')->assertOk();
 
         $this->assertSame($existing->json(), $unknown->json());
-        $this->assertSame(['success' => true, 'message' => 'إذا كان حسابك موجودًا، فقد تم إرسال رمز التحقق.', 'data' => ['expires_in' => 300]], $existing->json());
+        $this->assertSame(['success' => true, 'message' => 'إذا كان حسابك موجودًا، فقد تم إرسال رمز التحقق.', 'data' => ['expires_in' => 300, 'resend_after_seconds' => 120]], $existing->json());
 
         Queue::assertPushed(SendPasswordResetOtp::class, 2);
         Queue::assertPushed(SendPasswordResetOtp::class, fn ($job) => $job->identifier === 'admin@test.com');
@@ -76,9 +79,14 @@ class ForgotPasswordQueueTest extends TestCase
     {
         (new SendPasswordResetOtp('admin@test.com'))->handle(app(OtpService::class));
 
-        $otp = Cache::get("otp_password_reset_{$this->user->id}");
+        $otp = $this->sentOtp();
         $this->assertMatchesRegularExpression('/^\d{6}$/', $otp);
         Mail::assertSent(OtpMail::class, fn (OtpMail $mail) => $mail->hasTo('admin@test.com') && $mail->purpose === 'password_reset' && $mail->otp === $otp);
+
+        // Only an HMAC is cached, never the plain code.
+        $record = $this->otpRecord($this->user);
+        $this->assertNotSame($otp, $record['hash']);
+        $this->assertStringNotContainsString($otp, serialize($record));
 
         // Full lifetime from issue; verifiable through the API.
         $this->travel(299)->seconds();
@@ -100,12 +108,12 @@ class ForgotPasswordQueueTest extends TestCase
     public function test_job_keeps_the_account_level_cooldown_across_identifiers(): void
     {
         (new SendPasswordResetOtp('admin@test.com'))->handle(app(OtpService::class));
-        $otp = Cache::get("otp_password_reset_{$this->user->id}");
+        $record = $this->otpRecord($this->user);
 
         (new SendPasswordResetOtp('01000000000'))->handle(app(OtpService::class));
 
         Mail::assertSentCount(1);
-        $this->assertSame($otp, Cache::get("otp_password_reset_{$this->user->id}"));
+        $this->assertSame($record, $this->otpRecord($this->user));
     }
 
     public function test_delivery_failure_stays_in_the_worker_and_is_retried(): void
@@ -120,15 +128,71 @@ class ForgotPasswordQueueTest extends TestCase
         $this->assertFalse(Cache::has("otp_cooldown_password_reset_{$this->user->id}"));
     }
 
-    public function test_job_is_encrypted_and_never_runs_after_the_otp_lifetime(): void
+    public function test_delivery_needs_no_queue_worker_even_with_a_database_queue_configured(): void
     {
+        // Production may keep QUEUE_CONNECTION=database; Forgot Password must not depend on it.
         config(['queue.default' => 'database']);
 
         $this->forgot('admin@test.com')->assertOk();
+        $this->forgot('nobody@test.com')->assertOk();
+
+        Mail::assertSentCount(1);
+        Mail::assertSent(OtpMail::class, fn (OtpMail $mail) => $mail->hasTo('admin@test.com'));
+        $this->assertSame(0, DB::table('jobs')->count());
+        $this->assertSame(0, DB::table('failed_jobs')->count());
+        $this->postJson('/api/v1/auth/verify-otp', ['identifier' => 'admin@test.com', 'otp' => $this->sentOtp()])->assertOk();
+    }
+
+    public function test_nothing_account_specific_happens_before_the_response_is_sent(): void
+    {
+        foreach (['admin@test.com' => 1, 'nobody@test.com' => 0] as $identifier => $mailsAfter) {
+            $userQueries = 0;
+            $atResponse = null;
+
+            DB::listen(function ($query) use (&$userQueries) {
+                if (preg_match('/from\s+["`]?users["`]?/i', $query->sql)) {
+                    $userQueries++;
+                }
+            });
+            Event::listen(RequestHandled::class, function () use (&$atResponse, &$userQueries) {
+                $atResponse ??= ['user_queries' => $userQueries, 'mails' => Mail::sent(OtpMail::class)->count()];
+            });
+
+            $before = Mail::sent(OtpMail::class)->count();
+            $this->forgot($identifier)->assertOk();
+
+            // When the response was produced: no account lookup and no mail, for either identifier.
+            $this->assertSame(['user_queries' => 0, 'mails' => $before], $atResponse, $identifier);
+            // After the response: the account is resolved and mailed only if it exists.
+            $this->assertSame($before + $mailsAfter, Mail::sent(OtpMail::class)->count(), $identifier);
+        }
+    }
+
+    public function test_smtp_failure_after_the_response_is_invisible_and_leaves_no_valid_code(): void
+    {
+        $unknown = $this->forgot('nobody@test.com')->json();
+
+        Mail::shouldReceive('to')->andThrow(new RuntimeException('Connection could not be established with host smtp'));
+
+        $known = $this->forgot('admin@test.com')->assertOk()->json();
+        $this->assertSame($unknown, $known);
+
+        // Its own code and account cooldown were released; the identifier cooldown stays (it is
+        // account-independent, so releasing it only for existing accounts would leak existence).
+        $this->assertNull($this->otpRecord($this->user));
+        $this->assertFalse(Cache::has("otp_cooldown_password_reset_{$this->user->id}"));
+        $this->forgot('admin@test.com')->assertStatus(429);
+    }
+
+    public function test_the_job_keeps_its_queue_safeguards_if_it_is_ever_queued(): void
+    {
+        config(['queue.default' => 'database']);
 
         $job = new SendPasswordResetOtp('admin@test.com');
         $this->assertInstanceOf(ShouldBeEncrypted::class, $job);
         $this->assertSame(now()->addSeconds(300)->getTimestamp(), $job->retryUntil()->getTimestamp());
+
+        Queue::connection('database')->push($job);
 
         // The queued payload does not expose the identifier.
         $payload = DB::table('jobs')->value('payload');
@@ -140,24 +204,7 @@ class ForgotPasswordQueueTest extends TestCase
         Artisan::call('queue:work', ['--once' => true, '--stop-when-empty' => true]);
 
         Mail::assertNothingOutgoing();
-        $this->assertFalse(Cache::has("otp_password_reset_{$this->user->id}"));
         $this->assertSame(0, DB::table('jobs')->count());
         $this->assertSame(1, DB::table('failed_jobs')->count());
-    }
-
-    public function test_worker_delivers_within_the_lifetime(): void
-    {
-        config(['queue.default' => 'database']);
-
-        $this->forgot('admin@test.com')->assertOk();
-        $this->forgot('nobody@test.com')->assertOk();
-
-        $this->travel(60)->seconds();
-        Artisan::call('queue:work', ['--stop-when-empty' => true]);
-
-        Mail::assertSentCount(1);
-        Mail::assertSent(OtpMail::class, fn (OtpMail $mail) => $mail->hasTo('admin@test.com'));
-        $this->assertSame(0, DB::table('jobs')->count());
-        $this->assertSame(0, DB::table('failed_jobs')->count());
     }
 }

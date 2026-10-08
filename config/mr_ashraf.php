@@ -1,8 +1,22 @@
 <?php
 
 return [
-    'otp_expiration_minutes' => (int) env('PASSWORD_RESET_OTP_EXPIRATION', 5),
-    'otp_resend_cooldown_minutes' => (int) env('PASSWORD_RESET_OTP_COOLDOWN', 2),
+    /*
+    | Authentication / OTP. Read ONLY through App\Support\AuthPolicy. The raw env values are
+    | passed through uncast on purpose: AuthPolicy turns a malformed value (e.g. "abc") into
+    | the documented default and clamps an out-of-range integer into its safe bounds, so no
+    | value can disable a control. The OTP settings apply to every OTP purpose (password
+    | reset, change email, change phone).
+    */
+    'otp_expiration_minutes' => env('PASSWORD_RESET_OTP_EXPIRATION', 5),
+    'otp_resend_cooldown_minutes' => env('PASSWORD_RESET_OTP_COOLDOWN', 2),
+    'otp_max_failed_attempts' => env('OTP_MAX_FAILED_ATTEMPTS', 5),
+    'reset_grant_expiration_minutes' => env('PASSWORD_RESET_GRANT_EXPIRATION', 10),
+
+    'auth_tokens' => [
+        'access_expiration_minutes' => env('ACCESS_TOKEN_EXPIRATION_MINUTES', 120),
+        'refresh_expiration_days' => env('REFRESH_TOKEN_EXPIRATION_DAYS', 14),
+    ],
 
     /*
     | Product "New" window length in hours, measured from products.new_started_at
