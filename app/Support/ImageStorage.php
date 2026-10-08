@@ -32,7 +32,7 @@ final class ImageStorage
 
     public const ABOUT = 'about';
 
-    public const HERO_BANNERS = 'hero_banners';
+    public const HEROES = 'heroes';
 
     /**
      * Every directory the application writes images to (used by files:clean-orphans).
@@ -48,7 +48,7 @@ final class ImageStorage
             self::SUPPLIER_LOGOS,
             self::SUPPLIER_COVERS,
             self::ABOUT,
-            self::HERO_BANNERS,
+            self::HEROES,
             'products',
         ];
     }

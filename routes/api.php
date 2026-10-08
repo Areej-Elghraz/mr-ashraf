@@ -11,7 +11,7 @@ use App\Http\Controllers\Public\NestedProductController;
 use App\Http\Controllers\Public\PlatformContent\AppLinkController;
 use App\Http\Controllers\Public\PlatformContent\ContactInformationController;
 use App\Http\Controllers\Public\PlatformContent\FaqController;
-use App\Http\Controllers\Public\PlatformContent\HeroBannerController;
+use App\Http\Controllers\Public\PlatformContent\HeroController;
 use App\Http\Controllers\Public\PlatformContent\PlatformStatisticController;
 use App\Http\Controllers\Public\PlatformContent\SocialLinkController;
 use App\Http\Controllers\Public\ProductController;
@@ -53,7 +53,7 @@ Route::prefix('v1')->group(function () {
             Route::get('social-links', [SocialLinkController::class, 'index']);
             Route::get('app-links', [AppLinkController::class, 'index']);
             Route::get('faqs', [FaqController::class, 'index']);
-            Route::get('hero-banner', [HeroBannerController::class, 'show']);
+            Route::get('hero', [HeroController::class, 'show']);
         });
 
         Route::prefix('suppliers')->group(function () {
@@ -91,8 +91,8 @@ Route::prefix('v1')->group(function () {
             Route::get('about', [App\Http\Controllers\Admin\AboutController::class, 'show']);
             Route::patch('about', [App\Http\Controllers\Admin\AboutController::class, 'update']);
 
-            Route::get('hero-banner', [App\Http\Controllers\Admin\PlatformContent\HeroBannerController::class, 'show']);
-            Route::patch('hero-banner', [App\Http\Controllers\Admin\PlatformContent\HeroBannerController::class, 'update']);
+            Route::get('hero', [App\Http\Controllers\Admin\PlatformContent\HeroController::class, 'show']);
+            Route::patch('hero', [App\Http\Controllers\Admin\PlatformContent\HeroController::class, 'update']);
 
             Route::get('contact-information', [App\Http\Controllers\Admin\PlatformContent\ContactInformationController::class, 'show']);
             Route::put('contact-information', [App\Http\Controllers\Admin\PlatformContent\ContactInformationController::class, 'update']);

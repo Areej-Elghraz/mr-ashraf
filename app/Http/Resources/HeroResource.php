@@ -5,7 +5,7 @@ namespace App\Http\Resources;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
-class HeroBannerResource extends JsonResource
+class HeroResource extends JsonResource
 {
     /**
      * @return array<string, mixed>
