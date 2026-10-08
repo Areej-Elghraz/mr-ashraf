@@ -40,7 +40,7 @@ class PlatformContentTest extends TestCase
     {
         $response = $this->getJson('/api/v1/public/platform/contact-information');
         $response->assertStatus(200)
-            ->assertJsonStructure(['data' => ['id', 'phone', 'whatsapp', 'email', 'address' => ['country', 'city', 'place']]]);
+            ->assertJsonStructure(['data' => ['id', 'phone', 'whatsapp', 'email', 'location']]);
     }
 
     public function test_admin_can_update_contact_information()

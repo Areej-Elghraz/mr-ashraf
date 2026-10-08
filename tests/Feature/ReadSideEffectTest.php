@@ -51,7 +51,7 @@ class ReadSideEffectTest extends TestCase
             'phone' => null,
             'whatsapp' => null,
             'email' => null,
-            'address' => ['country' => null, 'city' => null, 'place' => null],
+            'location' => null,
         ];
     }
 
@@ -86,7 +86,7 @@ class ReadSideEffectTest extends TestCase
     {
         $row = ContactInformation::create([
             'phone' => '0100', 'whatsapp' => '0111', 'email' => 'info@example.com',
-            'country' => 'Egypt', 'city' => 'Cairo', 'place' => 'Nasr City',
+            'location' => 'مصر، القاهرة، مدينة نصر',
         ]);
 
         $this->recordWrites();
@@ -96,7 +96,7 @@ class ReadSideEffectTest extends TestCase
             'phone' => '0100',
             'whatsapp' => '0111',
             'email' => 'info@example.com',
-            'address' => ['country' => 'Egypt', 'city' => 'Cairo', 'place' => 'Nasr City'],
+            'location' => 'مصر، القاهرة، مدينة نصر',
         ];
 
         $this->getJson('/api/v1/public/platform/contact-information')->assertOk()->assertJsonPath('data', $expected);
@@ -109,8 +109,8 @@ class ReadSideEffectTest extends TestCase
     {
         $this->withHeaders($this->adminHeaders())->putJson('/api/v1/admin/platform/contact-information', [
             'phone' => '0100', 'whatsapp' => '0111', 'email' => 'info@example.com',
-            'country' => 'Egypt', 'city' => 'Cairo', 'place' => 'Nasr City',
-        ])->assertOk()->assertJsonPath('data.address.city', 'Cairo');
+            'location' => 'مصر، القاهرة، مدينة نصر',
+        ])->assertOk()->assertJsonPath('data.location', 'مصر، القاهرة، مدينة نصر');
 
         $this->assertSame(1, ContactInformation::query()->count());
     }

@@ -17,9 +17,7 @@ class UpdateContactInformationRequest extends FormRequest
             'phone' => 'nullable|string|max:20',
             'whatsapp' => 'nullable|string|max:20',
             'email' => 'nullable|email|max:255',
-            'country' => 'nullable|string|max:255',
-            'city' => 'nullable|string|max:255',
-            'place' => 'nullable|string|max:255',
+            'location' => 'nullable|string|max:500',
         ];
     }
 }

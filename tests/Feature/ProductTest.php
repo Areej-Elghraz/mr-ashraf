@@ -31,8 +31,7 @@ class ProductTest extends TestCase
         $product = Product::factory()->create([
             'color' => 'Beige / Brown',
             'color_visible' => true,
-            'width' => 100,
-            'height' => 200,
+            'size' => '100×200 سم',
             'size_visible' => false,
             'pieces_count' => null, // null value
             'pieces_count_visible' => true,
@@ -45,9 +44,8 @@ class ProductTest extends TestCase
         $this->assertArrayHasKey('color', $specs);
         $this->assertEquals('Beige / Brown', $specs['color']);
 
-        // Size visible is false, so width/height should be hidden
-        $this->assertArrayNotHasKey('width', $specs);
-        $this->assertArrayNotHasKey('height', $specs);
+        // Size visible is false, so size should be hidden
+        $this->assertArrayNotHasKey('size', $specs);
 
         // Pieces count is null, should be excluded even though it's visible
         $this->assertArrayNotHasKey('pieces_count', $specs);

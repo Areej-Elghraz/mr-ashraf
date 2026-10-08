@@ -36,11 +36,10 @@ class UpdateProductRequest extends FormRequest
 
             // Specifications
             'base_material' => 'nullable|string|max:255',
-            'color' => 'nullable|string|max:255',
-            'width' => 'nullable|numeric|min:0|max:99999999.99',
-            'height' => 'nullable|numeric|min:0|max:99999999.99',
+            'color' => 'nullable|string|max:500',
+            'size' => 'nullable|string|max:500',
             'style_pattern' => 'nullable|string|max:255',
-            'pieces_count' => 'nullable|integer|min:1|max:4294967295',
+            'pieces_count' => 'nullable|string|max:500',
             'manufacturing_origin_country' => 'nullable|string|max:255',
 
             // Spec Visibilities

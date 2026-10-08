@@ -135,7 +135,7 @@ class ProductNewFeaturedTest extends TestCase
             'name' => 'Renamed',
             'description' => 'Changed',
             'color' => 'Beige / Brown',
-            'width' => 99.5,
+            'size' => '200×180 سم',
             'manufacturing_origin_country' => 'Italy',
             'size_visible' => false,
             'category_id' => fn () => Category::factory()->create()->id,

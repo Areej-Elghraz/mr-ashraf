@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
-#[Fillable(['phone', 'whatsapp', 'email', 'country', 'city', 'place'])]
+#[Fillable(['phone', 'whatsapp', 'email', 'location'])]
 class ContactInformation extends Model
 {
     use HasFactory;
@@ -17,8 +17,6 @@ class ContactInformation extends Model
         'phone',
         'whatsapp',
         'email',
-        'country',
-        'city',
-        'place',
+        'location',
     ];
 }

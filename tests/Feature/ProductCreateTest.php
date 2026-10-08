@@ -157,9 +157,6 @@ class ProductCreateTest extends TestCase
         // under MySQL/MariaDB strict mode ("1264 Out of range value") => generic 500.
         $cases = [
             'price' => ['price' => '100000000000'],
-            'width' => ['width' => '100000000000'],
-            'height' => ['height' => '100000000000'],
-            'pieces_count' => ['pieces_count' => '99999999999'],
             'delivery_to_days' => ['delivery_available' => '1', 'delivery_from_days' => '1', 'delivery_to_days' => '99999999999'],
         ];
 
@@ -168,7 +165,7 @@ class ProductCreateTest extends TestCase
         }
 
         // Exactly at capacity is accepted.
-        $this->store(['price' => '99999999.99', 'width' => '99999999.99'])->assertCreated();
+        $this->store(['price' => '99999999.99'])->assertCreated();
     }
 
     public function test_description_is_bounded_by_the_text_column_byte_capacity_on_store_and_update(): void

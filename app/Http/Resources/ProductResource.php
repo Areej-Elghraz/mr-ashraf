@@ -38,13 +38,9 @@ class ProductResource extends JsonResource
         if ($isAdmin) {
             $specifications['base_material'] = ['value' => $this->base_material, 'visible' => (bool) $this->base_material_visible];
             $specifications['color'] = ['value' => $this->color, 'visible' => (bool) $this->color_visible];
-            $specifications['size'] = [
-                'width' => $this->width !== null ? (float) $this->width : null,
-                'height' => $this->height !== null ? (float) $this->height : null,
-                'visible' => (bool) $this->size_visible,
-            ];
+            $specifications['size'] = ['value' => $this->size, 'visible' => (bool) $this->size_visible];
             $specifications['style_pattern'] = ['value' => $this->style_pattern, 'visible' => (bool) $this->style_pattern_visible];
-            $specifications['pieces_count'] = ['value' => $this->pieces_count !== null ? (int) $this->pieces_count : null, 'visible' => (bool) $this->pieces_count_visible];
+            $specifications['pieces_count'] = ['value' => $this->pieces_count, 'visible' => (bool) $this->pieces_count_visible];
             $specifications['manufacturing_origin_country'] = ['value' => $this->manufacturing_origin_country, 'visible' => (bool) $this->manufacturing_origin_country_visible];
         } else {
             if ($this->base_material !== null && $this->base_material_visible) {
@@ -55,13 +51,8 @@ class ProductResource extends JsonResource
                 $specifications['color'] = $this->color;
             }
 
-            if ($this->size_visible) {
-                if ($this->width !== null) {
-                    $specifications['width'] = (float) $this->width;
-                }
-                if ($this->height !== null) {
-                    $specifications['height'] = (float) $this->height;
-                }
+            if ($this->size !== null && $this->size_visible) {
+                $specifications['size'] = $this->size;
             }
 
             if ($this->style_pattern !== null && $this->style_pattern_visible) {
@@ -69,7 +60,7 @@ class ProductResource extends JsonResource
             }
 
             if ($this->pieces_count !== null && $this->pieces_count_visible) {
-                $specifications['pieces_count'] = (int) $this->pieces_count;
+                $specifications['pieces_count'] = $this->pieces_count;
             }
 
             if ($this->manufacturing_origin_country !== null && $this->manufacturing_origin_country_visible) {

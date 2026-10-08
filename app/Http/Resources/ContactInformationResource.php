@@ -19,11 +19,7 @@ class ContactInformationResource extends JsonResource
             'phone' => $this->phone,
             'whatsapp' => $this->whatsapp,
             'email' => $this->email,
-            'address' => [
-                'country' => $this->country,
-                'city' => $this->city,
-                'place' => $this->place,
-            ],
+            'location' => $this->location,
         ];
     }
 }

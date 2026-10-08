@@ -274,7 +274,7 @@ Rules:
 
 All platform content is Admin-managed. Do not turn any of it into a page builder.
 
-- Contact information: fixed, platform-owned (NOT Supplier data). Fields: phone, WhatsApp, email, and address — where address is represented structurally as `country` + `city` + `place`. Preserve that structure; do NOT collapse it into a single address string/blob/dictionary column. Values may appear in several places across the platform.
+- Contact information: fixed, platform-owned (NOT Supplier data). Fields: phone, WhatsApp, email, and `location` — ONE nullable free-form text string (max 500 characters, e.g. `"مصر، دمياط، السنانية"`) that replaced the former structured `country` / `city` / `place` address. There is no `address` object; do NOT reintroduce structured address fields, coordinates, or a governorate link unless explicitly requested. Values may appear in several places across the platform.
 - Social links: fixed Facebook, X (Twitter), Instagram. Each has an editable nullable URL and show/hide. No add/remove/reorder.
 - App links: fixed platform app-download links; editable; URLs nullable. Do not add platforms or dynamic behavior unless requested.
 - FAQs: dynamic Admin CRUD. No sort order / reordering has been approved — do NOT add `sort_order` or drag/reorder unless explicitly requested.

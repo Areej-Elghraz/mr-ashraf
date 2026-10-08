@@ -20,10 +20,9 @@ class ProductFactory extends Factory
             // Specifications
             'base_material' => 'Wood',
             'color' => 'Brown / White',
-            'width' => 120.50,
-            'height' => 80.00,
+            'size' => '120×80 سم',
             'style_pattern' => 'Modern',
-            'pieces_count' => 3,
+            'pieces_count' => '3 قطع',
             'manufacturing_origin_country' => 'Egypt',
 
             // Visibility flags
