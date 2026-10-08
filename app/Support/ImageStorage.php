@@ -32,6 +32,8 @@ final class ImageStorage
 
     public const ABOUT = 'about';
 
+    public const HERO_BANNERS = 'hero_banners';
+
     /**
      * Every directory the application writes images to (used by files:clean-orphans).
      * `products` is a legacy directory from an earlier primary-replacement implementation.
@@ -46,6 +48,7 @@ final class ImageStorage
             self::SUPPLIER_LOGOS,
             self::SUPPLIER_COVERS,
             self::ABOUT,
+            self::HERO_BANNERS,
             'products',
         ];
     }

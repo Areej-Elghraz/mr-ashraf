@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\About;
 use App\Models\Category;
+use App\Models\HeroBanner;
 use App\Models\ProductImage;
 use App\Models\Supplier;
 use App\Support\ImageStorage;
@@ -44,6 +45,7 @@ class CleanOrphanFiles extends Command
             ->merge(Supplier::withTrashed()->whereNotNull('cover')->pluck('cover'))
             ->merge(ProductImage::query()->pluck('path'))
             ->merge(About::query()->whereNotNull('image')->pluck('image'))
+            ->merge(HeroBanner::query()->pluck('image'))
             ->flip();
 
         $deletedCount = 0;

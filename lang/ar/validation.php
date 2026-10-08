@@ -216,6 +216,7 @@ return [
         'cover' => 'صورة الغلاف',
         'manager' => 'المسؤول',
         'description' => 'الوصف',
+        'title' => 'العنوان',
         'is_verified' => 'حالة التوثيق',
         'delivery_available' => 'توفر التوصيل',
         'delivery_from_days' => 'أقل مدة للتوصيل بالأيام',
