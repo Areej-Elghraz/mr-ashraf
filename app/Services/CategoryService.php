@@ -246,42 +246,53 @@ class CategoryService
     /**
      * Force delete a category and its hierarchy.
      */
+    /**
+     * One atomic unit: the Category, its Children, their Products (with images, delivery
+     * areas) and all provenance are deleted in a single transaction; files are deleted only
+     * after it commits. Lock order: Category, Children (id), Products (id), images (id).
+     * Holding the Category lock makes a concurrent Product / Child insert wait and then fail
+     * its foreign-key check, so nothing is orphaned or silently promoted to a Parent.
+     */
     public function forceDeleteCategory(Category $category): void
     {
-        $activeAndTrashedChildrenIds = $category->children()->withTrashed()->pluck('id');
-        $affectedCategoryIds = $activeAndTrashedChildrenIds->push($category->id)->toArray();
+        $physicalFilesToDelete = DB::transaction(function () use ($category) {
+            $locked = Category::withTrashed()->whereKey($category->id)->lockForUpdate()->first();
 
-        $affectedProducts = Product::withTrashed()
-            ->whereIn('category_id', $affectedCategoryIds)
-            ->get();
-
-        $affectedCategories = Category::withTrashed()
-            ->whereIn('id', $affectedCategoryIds)
-            ->get();
-
-        $productIds = $affectedProducts->pluck('id')->toArray();
-
-        $physicalFilesToDelete = [];
-        foreach ($affectedCategories as $cat) {
-            if ($cat->image) {
-                $physicalFilesToDelete[] = $cat->image;
-            }
-        }
-
-        // Clean product dependencies physically through canonical method
-        $this->productService->forceDeleteProducts($productIds);
-
-        DB::transaction(function () use ($affectedCategoryIds, $activeAndTrashedChildrenIds, $category) {
-            if ($activeAndTrashedChildrenIds->isNotEmpty()) {
-                Category::withTrashed()->whereIn('id', $activeAndTrashedChildrenIds)->forceDelete();
+            if (! $locked) {
+                return [];
             }
 
-            Category::withTrashed()->where('id', $category->id)->forceDelete();
+            $children = Category::withTrashed()->where('parent_id', $locked->id)->orderBy('id')->lockForUpdate()->get();
+            $childIds = $children->pluck('id')->all();
+            $affectedCategoryIds = [...$childIds, $locked->id];
+
+            $productIds = Product::withTrashed()
+                ->whereIn('category_id', $affectedCategoryIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->pluck('id')
+                ->all();
+
+            $files = $this->productService->forceDeleteProductRecords($productIds);
+
+            foreach ([...$children->all(), $locked] as $cat) {
+                if ($cat->image) {
+                    $files[] = $cat->image;
+                }
+            }
+
+            if ($childIds !== []) {
+                Category::withTrashed()->whereIn('id', $childIds)->forceDelete();
+            }
+
+            Category::withTrashed()->whereKey($locked->id)->forceDelete();
 
             $this->lifecycleService->cleanProvenanceForForceDeletedRecords('category', $affectedCategoryIds);
-        });
 
-        // After successful commit, delete physical files
-        ImageStorage::delete($physicalFilesToDelete, 'category force delete');
+            return $files;
+        }, 3);
+
+        // Only after the outermost transaction commits (never for a rolled-back attempt).
+        ImageStorage::deleteAfterCommit($physicalFilesToDelete, 'category force delete');
     }
 }

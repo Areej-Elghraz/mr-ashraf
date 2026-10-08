@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
@@ -78,5 +79,22 @@ final class ImageStorage
                 Log::error("Failed to delete image file during {$context}: {$path}", ['exception' => $e->getMessage()]);
             }
         }
+    }
+
+    /**
+     * Delete files only after the OUTERMOST database transaction commits (immediately when
+     * none is open). If any enclosing transaction rolls back, the callback is discarded and
+     * no file is deleted. Registered once per call; delete() never throws, so the
+     * post-commit callback cannot fail the request.
+     *
+     * @param  string|array<int, string|null>|null  $paths
+     */
+    public static function deleteAfterCommit(string|array|null $paths, string $context = 'image cleanup'): void
+    {
+        if (array_filter((array) $paths) === []) {
+            return;
+        }
+
+        DB::afterCommit(fn () => self::delete($paths, $context));
     }
 }

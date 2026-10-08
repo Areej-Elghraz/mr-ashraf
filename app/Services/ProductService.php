@@ -10,9 +10,11 @@ use App\Support\ImagePolicy;
 use App\Support\ImageStorage;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use LogicException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Throwable;
 
@@ -168,8 +170,10 @@ class ProductService
     {
         $editedAt = now();
 
-        DB::transaction(function () use ($product, $image, $editedAt) {
+        $deletedPath = DB::transaction(function () use ($product, $image, $editedAt) {
             $locked = $this->lockProduct($product);
+            // Decide on the CURRENT row (it may have become primary or been deleted meanwhile).
+            $current = $this->lockImage($locked, $image->id);
 
             if ($product->images()->count() <= 1) {
                 throw ValidationException::withMessages([
@@ -177,19 +181,21 @@ class ProductService
                 ]);
             }
 
-            if ($image->is_primary) {
+            if ($current->is_primary) {
                 throw ValidationException::withMessages([
                     'image' => 'لا يمكن حذف الصورة الرئيسية. قم بتعيين صورة أخرى كرئيسية أولاً.',
                 ]);
             }
 
-            $image->delete();
+            $current->delete();
 
             // Qualifying Product edit (image delete).
             $this->restartNewWindowIfStillNew($locked, $editedAt);
+
+            return $current->path;
         });
 
-        ImageStorage::delete($image->path, 'product image delete');
+        ImageStorage::delete($deletedPath, 'product image delete');
     }
 
     /**
@@ -203,17 +209,23 @@ class ProductService
 
         $editedAt = now();
 
-        DB::transaction(function () use ($product, $image, $editedAt) {
+        return DB::transaction(function () use ($product, $image, $editedAt) {
             $locked = $this->lockProduct($product);
+            // The image may have been deleted (404) or made primary meanwhile.
+            $current = $this->lockImage($locked, $image->id);
+
+            if ($current->is_primary) {
+                return false;
+            }
 
             $product->images()->update(['is_primary' => false]);
-            $image->update(['is_primary' => true]);
+            $current->update(['is_primary' => true]);
 
             // Qualifying Product edit (primary change; an already-primary image returned above).
             $this->restartNewWindowIfStillNew($locked, $editedAt);
-        });
 
-        return true;
+            return true;
+        });
     }
 
     /**
@@ -221,18 +233,27 @@ class ProductService
      */
     public function replacePrimaryImage(Product $product, ProductImage $primaryImage, UploadedFile $file): void
     {
-        $oldPath = $primaryImage->path;
         $editedAt = now();
         $newPath = ImageStorage::store($file, ImageStorage::PRODUCT_IMAGES);
 
         try {
-            DB::transaction(function () use ($product, $primaryImage, $newPath, $editedAt) {
+            $oldPath = DB::transaction(function () use ($product, $newPath, $editedAt) {
                 $locked = $this->lockProduct($product);
 
-                $primaryImage->update(['path' => $newPath]);
+                // Replace the CURRENT primary (the primary may have moved since the request read it).
+                $current = $locked->images()->where('is_primary', true)->orderBy('id')->lockForUpdate()->first();
+
+                if (! $current) {
+                    throw (new ModelNotFoundException)->setModel(ProductImage::class);
+                }
+
+                $oldPath = $current->path;
+                $current->update(['path' => $newPath]);
 
                 // Qualifying Product edit (primary file replacement).
                 $this->restartNewWindowIfStillNew($locked, $editedAt);
+
+                return $oldPath;
             });
         } catch (Throwable $e) {
             ImageStorage::delete($newPath, 'product primary replacement rollback');
@@ -241,6 +262,19 @@ class ProductService
         }
 
         ImageStorage::delete($oldPath, 'product primary replacement');
+    }
+
+    /**
+     * Re-read one of the (already locked) Product's images under a row lock; 404 when it no
+     * longer exists. Lock order: Product row, then its image rows.
+     */
+    protected function lockImage(Product $lockedProduct, int $imageId): ProductImage
+    {
+        return ProductImage::query()
+            ->where('product_id', $lockedProduct->id)
+            ->whereKey($imageId)
+            ->lockForUpdate()
+            ->firstOrFail();
     }
 
     protected function ensureImageCapacity(Product $product): void
@@ -465,22 +499,45 @@ class ProductService
             return;
         }
 
-        $images = ProductImage::whereIn('product_id', $productIds)->get();
-        $physicalFilesToDelete = [];
+        $physicalFilesToDelete = DB::transaction(fn () => $this->forceDeleteProductRecords($productIds), 3);
 
-        foreach ($images as $img) {
-            $physicalFilesToDelete[] = $img->path;
+        // Only after the outermost transaction commits: a failed force delete keeps every file.
+        ImageStorage::deleteAfterCommit($physicalFilesToDelete, 'product force delete');
+    }
+
+    /**
+     * Database part of a Product force delete; MUST run inside the caller's transaction so a
+     * parent (Category / Supplier) force delete is one atomic unit. Locks the Products, then
+     * their images (id order), deletes rows and provenance, and returns the image paths for
+     * the caller to delete only AFTER its transaction commits.
+     *
+     * @param  array<int, int>  $productIds
+     * @return array<int, string>
+     */
+    public function forceDeleteProductRecords(array $productIds): array
+    {
+        if (DB::transactionLevel() === 0) {
+            throw new LogicException('forceDeleteProductRecords must run inside a database transaction.');
         }
 
-        DB::transaction(function () use ($productIds) {
-            DB::table('product_delivery_areas')->whereIn('product_id', $productIds)->delete();
-            ProductImage::whereIn('product_id', $productIds)->delete();
-            Product::withTrashed()->whereIn('id', $productIds)->forceDelete();
+        if (empty($productIds)) {
+            return [];
+        }
 
-            $this->lifecycleService->cleanProvenanceForForceDeletedRecords('product', $productIds);
-        });
+        $productIds = Product::withTrashed()->whereIn('id', $productIds)->orderBy('id')->lockForUpdate()->pluck('id')->all();
 
-        // Only after commit: a failed force delete keeps every file.
-        ImageStorage::delete($physicalFilesToDelete, 'product force delete');
+        if (empty($productIds)) {
+            return [];
+        }
+
+        $paths = ProductImage::whereIn('product_id', $productIds)->orderBy('id')->lockForUpdate()->pluck('path')->all();
+
+        DB::table('product_delivery_areas')->whereIn('product_id', $productIds)->delete();
+        ProductImage::whereIn('product_id', $productIds)->delete();
+        Product::withTrashed()->whereIn('id', $productIds)->forceDelete();
+
+        $this->lifecycleService->cleanProvenanceForForceDeletedRecords('product', $productIds);
+
+        return $paths;
     }
 }

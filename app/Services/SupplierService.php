@@ -389,34 +389,44 @@ class SupplierService
         $this->lifecycleService->restore($supplier, $targets);
     }
 
+    /**
+     * One atomic unit: the Supplier, its Products (with images, delivery areas), its contacts
+     * (FK cascade) and all provenance are deleted in a single transaction; files are deleted
+     * only after it commits. Lock order: Supplier, Products (id), images (id). Holding the
+     * Supplier lock makes a concurrent Product insert wait and then fail its foreign-key check.
+     */
     public function forceDeleteSupplier(Supplier $supplier): void
     {
-        $affectedProducts = Product::withTrashed()
-            ->where('supplier_id', $supplier->id)
-            ->get();
+        $physicalFilesToDelete = DB::transaction(function () use ($supplier) {
+            $locked = Supplier::withTrashed()->whereKey($supplier->id)->lockForUpdate()->first();
 
-        $productIds = $affectedProducts->pluck('id')->toArray();
-        $supplierId = $supplier->id;
+            if (! $locked) {
+                return [];
+            }
 
-        $physicalFilesToDelete = [];
+            $productIds = Product::withTrashed()
+                ->where('supplier_id', $locked->id)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->pluck('id')
+                ->all();
 
-        if ($supplier->logo) {
-            $physicalFilesToDelete[] = $supplier->logo;
-        }
-        if ($supplier->cover) {
-            $physicalFilesToDelete[] = $supplier->cover;
-        }
+            $files = $this->productService->forceDeleteProductRecords($productIds);
 
-        // Canonical product cleanup
-        $this->productService->forceDeleteProducts($productIds);
+            foreach ([$locked->logo, $locked->cover] as $path) {
+                if ($path) {
+                    $files[] = $path;
+                }
+            }
 
-        DB::transaction(function () use ($supplierId) {
-            Supplier::withTrashed()->where('id', $supplierId)->forceDelete();
+            Supplier::withTrashed()->whereKey($locked->id)->forceDelete();
 
-            $this->lifecycleService->cleanProvenanceForForceDeletedRecords('supplier', [$supplierId]);
-        });
+            $this->lifecycleService->cleanProvenanceForForceDeletedRecords('supplier', [$locked->id]);
 
-        // After successful commit, delete physical files
-        ImageStorage::delete($physicalFilesToDelete, 'supplier force delete');
+            return $files;
+        }, 3);
+
+        // Only after the outermost transaction commits (never for a rolled-back attempt).
+        ImageStorage::deleteAfterCommit($physicalFilesToDelete, 'supplier force delete');
     }
 }
