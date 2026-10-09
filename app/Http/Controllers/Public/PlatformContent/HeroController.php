@@ -17,7 +17,7 @@ class HeroController extends Controller
         // Read-only. Always an object: null fields until the admin's first save.
         return $this->successResponse(
             new HeroResource(Hero::current() ?? new Hero),
-            'تم جلب البانر الرئيسي بنجاح.'
+            'تم جلب بيانات الواجهة الرئيسية بنجاح.'
         );
     }
 }

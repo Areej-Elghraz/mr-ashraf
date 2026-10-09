@@ -190,7 +190,7 @@ class HeroTest extends TestCase
     {
         $this->getJson(self::PUBLIC_URI)
             ->assertOk()
-            ->assertExactJson(['success' => true, 'message' => 'تم جلب البانر الرئيسي بنجاح.', 'data' => self::EMPTY]);
+            ->assertExactJson(['success' => true, 'message' => 'تم جلب بيانات الواجهة الرئيسية بنجاح.', 'data' => self::EMPTY]);
     }
 
     public function test_admin_get_returns_null_fields_before_configuration_without_writing(): void
@@ -199,7 +199,7 @@ class HeroTest extends TestCase
 
         $this->withToken($this->token)->getJson(self::ADMIN_URI)
             ->assertOk()
-            ->assertExactJson(['success' => true, 'message' => 'تم جلب البانر الرئيسي بنجاح.', 'data' => self::EMPTY]);
+            ->assertExactJson(['success' => true, 'message' => 'تم جلب بيانات الواجهة الرئيسية بنجاح.', 'data' => self::EMPTY]);
 
         $this->assertSame(1, Hero::count());
         $this->assertEquals($before, Hero::sole()->updated_at);
@@ -283,7 +283,7 @@ class HeroTest extends TestCase
         $this->configure()
             ->assertOk()
             ->assertJsonPath('success', true)
-            ->assertJsonPath('message', 'تم تحديث البانر الرئيسي بنجاح.')
+            ->assertJsonPath('message', 'تم تحديث الواجهة الرئيسية بنجاح.')
             ->assertJsonPath('data.title', 'أثاث فاخر لمنزلك')
             ->assertJsonStructure(['data' => ['title', 'description', 'image']]);
 

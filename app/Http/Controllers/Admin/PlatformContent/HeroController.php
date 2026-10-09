@@ -23,7 +23,7 @@ class HeroController extends Controller
         // Read-only (no DB write on GET); null fields until the first save.
         return $this->successResponse(
             new HeroResource(Hero::current() ?? new Hero),
-            'تم جلب البانر الرئيسي بنجاح.'
+            'تم جلب بيانات الواجهة الرئيسية بنجاح.'
         );
     }
 
@@ -51,7 +51,7 @@ class HeroController extends Controller
 
         return $this->successResponse(
             new HeroResource($hero),
-            'تم تحديث البانر الرئيسي بنجاح.'
+            'تم تحديث الواجهة الرئيسية بنجاح.'
         );
     }
 
