@@ -110,7 +110,7 @@ class ProductController extends Controller
         $includes = [];
 
         if ($request->has('includes') && is_array($request->includes)) {
-            $includes = array_values(array_intersect($request->includes, ['supplier', 'category', 'images', 'deliveryAreas']));
+            $includes = array_values(array_intersect($request->includes, ['supplier', 'category', 'images', 'mainImage', 'galleryImages', 'deliveryAreas']));
         }
 
         $query = Product::query()->withResourceRelations($includes, 'admin');
