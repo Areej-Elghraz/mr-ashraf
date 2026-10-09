@@ -213,11 +213,14 @@ class Product extends Model
 
     public static function resolveFeaturedReferenceTime($request)
     {
-        if ($request->has('featured_reference_time')) {
-            return (int) $request->input('featured_reference_time');
-        }
-        $time = now()->timestamp;
-        $request->merge(['featured_reference_time' => $time]);
+        $time = $request->has('featured_reference_time')
+            ? (int) $request->input('featured_reference_time')
+            : now()->timestamp;
+
+        // Stored in the query bag (not merge(), which targets the JSON body for requests sent
+        // with Content-Type: application/json): cursor links are built from $request->query(),
+        // so links.next must carry it whatever the request content type.
+        $request->query->set('featured_reference_time', $time);
 
         return $time;
     }
