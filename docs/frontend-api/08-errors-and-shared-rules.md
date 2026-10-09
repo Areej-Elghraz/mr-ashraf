@@ -1,0 +1,289 @@
+# 08 — Errors & Shared Rules
+
+## 1. Base URL & Headers
+
+```
+{BASE_URL}/api/v1/...
+Accept: application/json                ← دايماً
+Authorization: Bearer <token>            ← المحمي
+Content-Type: application/json           ← JSON
+Content-Type: multipart/form-data        ← ملفات (سيبه للـ browser)
+```
+
+| Token | يستخدم في |
+|---|---|
+| `access_token` (ساعتين) | كل `/admin/*` + `auth/me`, `auth/logout`, `auth/change-password`, `auth/change-email*`, `auth/change-phone*` |
+| `remember_token` / refresh (14 يوم) | `POST /api/v1/auth/refresh` بس |
+
+### CORS (الإعداد الحالي)
+
+مفيش `config/cors.php` في المشروع، فالـ backend شغال بإعداد Laravel الافتراضي (middleware `HandleCors`):
+
+| Setting | القيمة |
+|---|---|
+| `paths` | `api/*`, `sanctum/csrf-cookie` |
+| `allowed_origins` | `*` (أي origin) |
+| `allowed_methods` | `*` |
+| `allowed_headers` | `*` |
+| `exposed_headers` | `[]` |
+| `supports_credentials` | `false` |
+| `max_age` | `0` |
+
+- الـ React app من أي domain يقدر يكلّم الـ API بـ `Authorization: Bearer …` من غير مشاكل CORS.
+- ⚠️ **متبعتش `withCredentials: true`** (axios) / `credentials: 'include'` (fetch) — مش محتاجينه (مفيش cookies، الـ auth بالـ Bearer)، ومع `supports_credentials: false` الـ browser هيرفض الـ response.
+- مفيش response headers مكشوفة غير الافتراضية (مثلاً `Retry-After` مش متاح — ومش موجود أصلاً؛ استخدم `errors.retry_after_seconds`).
+- **تقييد الـ origins في الإنتاج** (مثلاً domain الفرونت بس) قرار deployment منفصل — مش متعمل ومش جزء من الـ API contract.
+
+---
+
+## 2. Response Envelope
+
+### نجاح — عنصر واحد
+```json
+{ "success": true, "message": "تم جلب المورد بنجاح.", "data": { "id": 1, "…": "…" } }
+```
+
+### نجاح — من غير بيانات (logout, change-password, reset, force delete, FAQ delete)
+```json
+{ "success": true, "message": "تم تسجيل الخروج بنجاح.", "data": {} }
+```
+`data` هنا **object فاضي `{}`**.
+
+### نجاح — Collection (products / suppliers / categories / trashed / nested)
+```json
+{
+  "success": true,
+  "message": "…",
+  "data": [ ],
+  "meta": { "path": "…", "per_page": 4, "next_cursor": "…", "prev_cursor": null, "total_count": 10, "count": 4 },
+  "links": { "first": null, "last": null, "prev": null, "next": "…" }
+}
+```
+- `data` **دايماً array** (حتى لو فاضي `[]`). مفيش wrappers زي `data.products`.
+- `meta` و `links` في الـ root.
+
+### نجاح — قوايم ثابتة (social-links, app-links, faqs, governorates)
+```json
+{ "success": true, "message": "…", "data": [ … ] }
+```
+مفيش `meta` ولا `links`.
+
+### خطأ
+```json
+{ "success": false, "message": "…", "errors": { } }
+```
+- `errors` **دايماً object**: `{}` لو مفيش تفاصيل، أو `{ field: [messages] }` في الـ validation، أو مفاتيح خاصة (`retry_after_seconds`, `blocking_dependencies`).
+- اعتمد على **HTTP status** + `success` — مش على نص الرسالة.
+
+---
+
+## 3. Status codes
+
+| Status | message (ثابتة إلا لو مكتوب) | errors | إمتى | الفرونت يعمل إيه |
+|---|---|---|---|---|
+| 200 | حسب الـ endpoint | — | نجاح | |
+| 201 | حسب الـ endpoint | — | إنشاء (category, supplier, product, product image, FAQ) | |
+| 400 | **ديناميك** (مثلاً `رمز التحقق غير صحيح أو منتهي الصلاحية.`) أو `الطلب غير صالح.` | `{}` | OTP/grant غلط، طلب تغيير مش موجود | اعرض الـ message |
+| 401 | `يجب تسجيل الدخول أولاً.` | `{}` | مفيش token / منتهي / ملغي | refresh مرة ⇒ لو فشل: login |
+| 403 | `ليس لديك صلاحية لتنفيذ هذا الإجراء.` | `{}` | نوع token غلط (refresh مكان access أو العكس) | bug في الفرونت — اتشيّك على التوكن المبعوت |
+| 404 | `غير موجود.` — أو ديناميك: `القسم غير متاح.` / `المورد غير متاح.` / `المنتج لا يحتوي على صورة رئيسية لتغييرها.` | `{}` | id مش موجود / مش متاح / route غلط أو متعطل | صفحة "غير متاح" |
+| 405 | `طريقة الطلب غير مسموح بها لهذا المسار.` | `{}` | method غلط | bug |
+| 409 | **ديناميك** | `{}` أو `{ blocking_dependencies: [...] }` | restore ممنوع، show ممنوع | اعرض الـ message |
+| 413 | `حجم البيانات المرفوعة يتجاوز الحد المسموح به.` | `{}` | الـ request كله أكبر من حد السيرفر (`post_max_size`) | قلل حجم/عدد الصور |
+| 419 | `انتهت صلاحية الجلسة. يرجى إعادة المحاولة.` | `{}` | (نظرياً — مش متوقع مع Bearer) | |
+| 422 | `البيانات المدخلة غير صحيحة.` | `{ field: [msgs] }` | validation | اعرض تحت الحقول |
+| 429 | `تم إرسال عدد كبير من الطلبات. يرجى المحاولة مرة أخرى لاحقًا.` **أو** `يرجى الانتظار قبل طلب رمز تحقق جديد.` | `{ retry_after_seconds: N }` | throttle أو OTP cooldown | عداد N ثانية |
+| 500 | `حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى لاحقًا.` | `{}` | خطأ سيرفر | رسالة عامة + retry |
+
+### 422 — Validation
+```json
+{
+  "success": false,
+  "message": "البيانات المدخلة غير صحيحة.",
+  "errors": {
+    "supplier_id": ["إن المورد المحدد غير صالح."],
+    "price": ["يجب أن يكون السعر رقمًا."],
+    "images": ["حقل الصور مطلوب."]
+  }
+}
+```
+- كل حقل ⇒ **array** رسائل (ممكن أكتر من واحدة). اعرض `[0]` أو كلهم.
+- مفاتيح الـ arrays بالنقطة: `images.0.file`, `price_ranges.0.max`, `includes.0`, `category_ids.1`.
+- فيه أخطاء على مفاتيح **مش حقول فورم**: `featured` (جدول التمييز)، `image` (عمليات الصور)، `identifier` (login غلط).
+
+### 429
+```json
+{ "success": false, "message": "يرجى الانتظار قبل طلب رمز تحقق جديد.", "errors": { "retry_after_seconds": 90 } }
+```
+- `retry_after_seconds` = الوقت **الباقي فعلاً** (int ≥ 0). ممكن يكون غايب لو غير معروف.
+- ⚠️ الـ 429 **مفيهوش header `Retry-After`** (الـ exception handler بيبني response جديد) — اعتمد على `errors.retry_after_seconds` من الـ body بس.
+- الـ cooldown بتاع forgot-password مفتاحه الـ **identifier** (بعد trim + lowercase) مش الحساب، فـ identifier موجود ومجهول بياخدوا **نفس** الـ 200 ونفس الـ 429 بالظبط.
+- Throttles: login 5/دقيقة، forgot-password 3/دقيقة، verify-otp 5/دقيقة. Cooldown الـ OTP (forgot, change-email, change-phone): 120 ثانية افتراضياً.
+
+### 409 — visibility blocked
+```json
+{ "success": false, "message": "لا يمكن إظهار المنتج قبل إظهار المورد التابع له.", "errors": { "blocking_dependencies": ["supplier"] } }
+```
+القيم: `supplier`, `category`, `parent_category`, `product`.
+
+### 409 — restore blocked (من غير `blocking_dependencies`)
+- `لا يمكن استعادة التصنيف الفرعي لأن التصنيف الرئيسي ما زال محذوفًا.`
+- `لا يمكن استعادة المنتج لأن العناصر التالية محذوفة: المورد و التصنيف.` (القايمة ديناميك)
+
+---
+
+## 4. Pagination
+
+### Cursor (الافتراضي)
+- Params: `limit` (1..16، default 4)، `cursor`.
+- `meta`: `path`, `per_page`, `next_cursor`, `prev_cursor`, `total_count`, `count` (+ `featured_reference_time` للمنتجات).
+- `links`: `first: null`, `last: null`, `prev`, `next` (URLs كاملة بكل الـ query params).
+- **مفيش page numbers** ولا `last_page` — الـ UI يبقى "تحميل المزيد"/infinite scroll.
+- `total_count` = إجمالي المطابق للفلتر (مش الصفحة).
+
+### `paginate=0`
+- بيرجع أول `limit` عنصر (default 4، **max 16**) — **مش الكل**.
+- `meta`: `{ total_count, count }` بس. مفيش `links`، مفيش cursor، مفيش `featured_reference_time`.
+- ⚠️ لو `total_count > count` ⇒ فيه عناصر تانية مش راجعة؛ استخدم cursor أو search.
+
+### Limits
+| Param | Range | Default | أكبر من الحد |
+|---|---|---|---|
+| `limit` | 1..16 | 4 | 422 `يجب ألا يكون عدد العناصر أكبر من 16.` (مش بيتقص) |
+| `children_limit`, `products_limit`, `categories_limit` | 1..16 | 4 | 422 |
+
+### Products & `featured_reference_time`
+راجع [03-products.md](03-products.md#query-params-للـ-collections-index--trashed--supplier-products). الأسهل: استخدم `links.next` كما هو — بيحتفظ بالـ `cursor` و `featured_reference_time` وكل الـ params، سواء الـ GET اتبعت بـ `Content-Type: application/json` أو من غيره (مش محتاج تشيل الـ header).
+
+### Trash
+`meta.total_trashed` = عدد المحذوفات المميز (قبل الفلاتر) — للـ badge.
+
+---
+
+## 5. Query arrays & booleans
+
+```
+category_ids[]=1&category_ids[]=5
+includes[]=supplier&includes[]=mainImage
+price_ranges[0][min]=1000&price_ranges[0][max]=5000
+```
+- axios: استخدم `paramsSerializer` بـ `qs.stringify(params, { arrayFormat: 'brackets' })` (أو `indices` — الاتنين مقبولين).
+- Booleans في **query string و multipart**: ابعت `1`/`0` بس. الـ strings `"true"`/`"false"` **بترجع 422** (rule `boolean` في Laravel بيقبل `true, false, 1, 0, "1", "0"` بس).
+- في JSON body: `true`/`false` (أو `1`/`0`).
+
+### `includes[]`
+- قيم غير مسموحة ⇒ 422 `includes.N: ["إن البيان المضمن المحدد غير صالح."]`.
+- العلاقة غير المطلوبة **مش بتظهر خالص** في الـ JSON (مش `null`) — اتعامل معاها كـ optional (`product.supplier?.name`).
+
+| Resource | includes |
+|---|---|
+| Product | `supplier`, `category`, `images`, `mainImage`, `galleryImages`, `deliveryAreas` |
+| Category | `children`, `parent`, `products` |
+| Supplier | `categories`, `products` |
+
+### Search
+- ابعت النص الخام. السيرفر بيعمل "contains" literal (الـ `%` و `_` بيتعاملوا كحروف عادية).
+- Product: الاسم + اسم المورد + المسؤول + اسم التصنيف + اسم التصنيف الأب. **مش الوصف.**
+- Supplier: الاسم + المسؤول + أسماء تصنيفات منتجاته.
+- Category: الاسم + اسم الأب + أسماء الأبناء.
+
+---
+
+## 6. PATCH / multipart
+
+- رفع ملف مع تعديل ⇒ **`POST` + `_method=PATCH`** في الـ FormData (PHP مبيقراش multipart في PATCH/PUT).
+  ```js
+  fd.append('_method', 'PATCH');
+  api.post('/api/v1/admin/suppliers/1', fd);
+  ```
+- من غير ملفات ⇒ `PATCH` بـ JSON عادي.
+- **omitted** = مفيش تغيير. **`null` صريح** = مسح (للحقول nullable)، أو 422 للحقول الإلزامية.
+  - Category `parent_id: null` ⇒ يتحول Parent (مش "مفيش تغيير").
+  - Product `description: null` ⇒ يمسح الوصف.
+  - Hero: `null` مرفوض دايماً.
+- في multipart مفيش طريقة تبعت `null` حقيقي (الحقل الفاضي `""` بيتحول `null` في Laravel) — خلي بالك: حقل فاضي في FormData = مسح.
+- DELETE بـ body: `api.delete(url, { data: { confirm: true } })` أو `?confirm=1`.
+
+---
+
+## 7. Files & Images
+
+| | |
+|---|---|
+| الأنواع | jpeg, jpg, png, gif, svg, webp |
+| الحجم | ≤ **2048 KB** لكل ملف |
+| صور المنتج | 1..7، رئيسية واحدة بالظبط |
+| التخزين | السيرفر بيحفظ الملف الأصلي (من غير ضغط/resize) باسم random |
+
+- كل الصور في الـ responses **URLs كاملة**: `{APP_URL}/storage/{dir}/{random}.{ext}` (dirs: `product_images`, `categories`, `suppliers/logos`, `suppliers/covers`, `about`, `heroes`).
+- لو صورة اختيارية مش موجودة ⇒ `null` (مثلاً `image_url` لتصنيف فرعي) ⇒ placeholder من الفرونت.
+- استبدال الصورة بيولّد URL جديد ⇒ مفيش مشاكل cache.
+- اعمل validation للحجم والنوع في الفرونت قبل الرفع (أسرع للمستخدم)، بس السيرفر هو المرجع.
+- 413 = مجموع الـ request أكبر من حد PHP على السيرفر (مثلاً 7 صور × 2MB) — بلّغ الباك إند لو حصل.
+
+### أسماء حقول الصور
+| Resource | الحقل |
+|---|---|
+| Category | `image_url` |
+| Supplier | `logo`, `cover` |
+| Product image | `url` (+ `id`, `is_primary`) |
+| About / Hero | `image` |
+
+---
+
+## 8. Data types
+
+| النوع | الشكل | مثال |
+|---|---|---|
+| Timestamps | ISO-8601 **UTC** بالمايكرو ثانية | `"2026-10-08T20:15:07.000000Z"` — حوّلها للتوقيت المحلي في العرض |
+| Datetime input (`featured_from/until`) | أي صيغة يفهمها `strtotime`؛ يُفضّل ISO مع timezone (`2026-10-08T10:00:00+03:00`) أو UTC | السيرفر timezone = **UTC** — صيغة من غير offset هتتفسر UTC |
+| `featured_reference_time` | **unix seconds (int)** | `1791490507` |
+| IDs | int | |
+| `price` | number (int أو float) | `18500`, `9500.5` |
+| Counts | int | |
+| Booleans | `true`/`false` | |
+| Phones | **string** | `"01012345678"` (متخزنش كرقم) |
+| OTP | **string** 6 حروف | `"012345"` |
+| `membership_years`, `years_of_experience` | int (about ممكن `null`) | |
+
+### null vs missing
+| الحالة | معناها |
+|---|---|
+| الحقل `null` | القيمة فاضية (مثلاً `description: null`, `image_url: null`, `delivery.period: null`) |
+| الحقل مش موجود | علاقة مش مطلوبة في `includes[]`، أو `delivery.areas` من غير `deliveryAreas` |
+| `specifications: {}` (public) | مفيش مواصفات ظاهرة — دايماً object (في كل مسارات المنتجات) |
+
+---
+
+## 9. Public vs Admin — الفروق
+
+| الحاجة | Public | Admin |
+|---|---|---|
+| المحتوى | المؤهل بس (ظاهر + غير محذوف + dependencies سليمة) | كل غير المحذوف + المخفي |
+| Product `specifications` | `{ field: "value" }` للظاهر بس | `{ field: { value, visible } }` للستة |
+| Product حقول إضافية | — | `is_visible`, `featured_from`, `featured_until`, `featured_cancelled_at`, `deleted_at` |
+| Category/Supplier `is_visible` / `deleted_at` | موجودين (دايماً `true` / `null`) | حقيقيين |
+| Counts | المؤهل | غير المحذوف (بما فيه المخفي) |
+| Social/App links | الظاهر بس، `{platform, url}` | الكل، `{id, platform, url, is_visible}` |
+| FAQs | الظاهر، `{id, question, answer}` | الكل + `is_visible` |
+| About | `years_of_experience` | `experience_start_year` |
+| ترتيب التصنيفات | الأكتر منتجات | `id` تصاعدي |
+| ترتيب الموردين | الموثّق أولاً | الأحدث |
+
+---
+
+## 10. عدم اتساقات معروفة (اتعامل معاها)
+
+1. `delivery.areas`: `[]` لو التوصيل مش متاح، لكن **غايب** لو متاح ومش طالب `deliveryAreas`.
+2. ~~Public `specifications` الفاضية = `[]` بدل `{}`~~ — **اتصلح**: دايماً `{}`.
+3. 404 الـ public: `غير موجود.` (id مش موجود) vs `القسم غير متاح.` / `المورد غير متاح.` (موجود بس مخفي). `/{supplier}/products` و `/{supplier}/categories` بيرجعوا `غير موجود.` في الحالتين.
+4. Admin `GET /categories/{child}/children` ⇒ 404 `غير موجود.`؛ Public ⇒ 404 `القسم غير متاح.`.
+5. `years_of_experience`: `null` في about، `0` في statistics.
+6. `top_growing_categories` object مش array.
+7. Path params الصور: `{id}` vs `{product}` (نفس القيمة).
+8. ~~Admin product show بيتجاهل `includes[]=mainImage/galleryImages`~~ — **اتصلح**: بيرجّعهم زي الـ index.
+9. Restore بيرجع 200 لما العنصر نفسه يرجع (والحالات المانعة بترجع 409)، لكن استعادة أب/مورد ممكن تسيب أبناء/منتجات كانوا محذوفين لوحدهم في السلة ⇒ refetch للسلة و `trashed-counts`.
+12. ترتيب السلة: التصنيفات والموردين `deleted_at` تنازلي، لكن **المنتجات** بترتيب الـ index (المميّز ← الأحدث إنشاءً).
+10. ~~رسائل الـ Hero لسه "البانر الرئيسي"~~ — **اتصلح**: بقت "الواجهة الرئيسية".
+11. Collections بتستخدم مصطلح "التصنيفات" بينما الـ public show بيقول "القسم".
+13. PATCH `{ "is_visible": true }` (منتج / تصنيف) بيرجع **200** حتى لو فيه مانع تاني (مورد / أب مخفي) والعنصر يفضل `is_visible: false`؛ بينما `POST …/show` بيرجع **409** بالسبب. اتشيّك على `data.is_visible` بعد الـ PATCH. (المورد استثناء: مالوش مانع خارجي.) — [02](02-categories.md)، [03](03-products.md)، [04](04-suppliers.md).

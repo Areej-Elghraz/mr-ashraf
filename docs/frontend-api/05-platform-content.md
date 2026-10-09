@@ -1,0 +1,247 @@
+# 05 — Platform Content + Admin Utilities (22 endpoint)
+
+| # | Method | Path | Auth |
+|---|---|---|---|
+| 1 | GET | `/api/v1/public/platform/about` | none |
+| 2 | GET | `/api/v1/public/platform/contact-information` | none |
+| 3 | GET | `/api/v1/public/platform/statistics` | none |
+| 4 | GET | `/api/v1/public/platform/social-links` | none |
+| 5 | GET | `/api/v1/public/platform/app-links` | none |
+| 6 | GET | `/api/v1/public/platform/faqs` | none |
+| 7 | GET | `/api/v1/admin/platform/about` | access |
+| 8 | PATCH | `/api/v1/admin/platform/about` | access |
+| 9 | GET | `/api/v1/admin/platform/contact-information` | access |
+| 10 | PUT | `/api/v1/admin/platform/contact-information` | access |
+| 11 | GET | `/api/v1/admin/platform/social-links` | access |
+| 12 | PUT | `/api/v1/admin/platform/social-links/{social_link}` | access |
+| 13 | GET | `/api/v1/admin/platform/app-links` | access |
+| 14 | PUT | `/api/v1/admin/platform/app-links/{app_link}` | access |
+| 15 | GET | `/api/v1/admin/platform/faqs` | access |
+| 16 | POST | `/api/v1/admin/platform/faqs` | access |
+| 17 | GET | `/api/v1/admin/platform/faqs/{faq}` | access |
+| 18 | PUT/PATCH | `/api/v1/admin/platform/faqs/{faq}` | access |
+| 19 | DELETE | `/api/v1/admin/platform/faqs/{faq}` | access |
+| 20 | GET | `/api/v1/admin/dashboard/statistics` | access |
+| 21 | GET | `/api/v1/admin/governorates` | access |
+| 22 | GET | `/api/v1/admin/trashed-counts` | access |
+
+> الـ Hero في [06-hero.md](06-hero.md).
+> كل الـ endpoints دي **مش paginated** — `data` object أو array مباشرة، **مفيش `meta`/`links`**.
+
+---
+
+## About
+
+### 1) GET `/api/v1/public/platform/about`
+
+**200**
+```json
+{
+  "success": true,
+  "message": "تم جلب البيانات بنجاح.",
+  "data": { "name": "م. أشرف", "bio": "نبذة عن المنصة", "image": "http://localhost:8000/storage/about/hWh9….jpg", "years_of_experience": 16 }
+}
+```
+قبل ما الأدمن يملاها: كل القيم `null` (بما فيها `years_of_experience`) — **مش 404**.
+
+### 7) GET `/api/v1/admin/platform/about`
+
+**200** `message: "تم جلب بيانات حول المنصة بنجاح."`
+```json
+{ "name": null, "bio": null, "image": null, "experience_start_year": null }
+```
+⚠️ الأدمن بيشوف `experience_start_year` (سنة) والـ public بيشوف `years_of_experience` (محسوب).
+
+### 8) PATCH `/api/v1/admin/platform/about`
+
+**B.** JSON، أو `POST` + `_method=PATCH` multipart لو فيه صورة.
+
+| Field | Rules |
+|---|---|
+| `name` | nullable, string, max 255 |
+| `bio` | nullable, string |
+| `image` | **required لو مفيش صورة محفوظة** (يعني أول مرة)، بعد كده اختياري. ≤ 2048KB |
+| `experience_start_year` | nullable, integer, 1900 .. السنة الحالية |
+
+- الحقول اللي مش مبعوتة متتغيرش؛ `null` صريح بيمسح القيمة (name/bio/year).
+
+**D. 200** `message: "تم تحديث البيانات بنجاح."` + `{name, bio, image, experience_start_year}`.
+
+**E.**
+- 422 `errors.image: ["حقل الصورة مطلوب."]` (أول مرة من غير صورة).
+- 422 `errors.experience_start_year: ["يجب أن يكون سنة بدء الخبرة على الأقل 1900."]`.
+
+---
+
+## Contact information
+
+### 2) GET `/api/v1/public/platform/contact-information` / 9) GET admin
+
+**200** `message: "تم جلب معلومات الاتصال بنجاح."` — نفس الشكل للاتنين:
+```json
+{ "id": 1, "phone": "01000000000", "whatsapp": "01000000000", "email": "info@example.com", "location": "مصر، دمياط، السنانية" }
+```
+قبل الإعداد: `{ "id": 1, "phone": null, "whatsapp": null, "email": null, "location": null }`.
+
+- `location` = **نص واحد حر** (max 500). مفيش `country`/`city`/`place` منفصلين.
+
+### 10) PUT `/api/v1/admin/platform/contact-information`
+
+JSON:
+| Field | Rules |
+|---|---|
+| `phone` | nullable, string, max 20 |
+| `whatsapp` | nullable, string, max 20 |
+| `email` | nullable, email, max 255 |
+| `location` | nullable, string, max 500 |
+
+- ⚠️ رغم إنه PUT، **الحقول اللي مش مبعوتة متتغيرش**؛ `null` صريح بيمسحها. ابعت الفورم كله عشان تبقى في الأمان.
+
+**200** `تم تحديث معلومات الاتصال بنجاح.`
+
+**422**
+```json
+{ "errors": { "email": ["يجب أن يكون البريد الإلكتروني عنوان بريد إلكتروني صحيح."], "location": ["يجب ألا يكون طول الموقع أكبر من 500 حرفًا."] } }
+```
+
+---
+
+## Social links (Facebook / X / Instagram — ثابتين)
+
+### 4) GET `/api/v1/public/platform/social-links`
+
+**200** `تم جلب روابط التواصل الاجتماعي بنجاح.`
+```json
+[ { "platform": "facebook", "url": "https://facebook.com/mrashraf" }, { "platform": "instagram", "url": null } ]
+```
+- المخفي (`is_visible=false`) **مش بيرجع**.
+- ⚠️ الظاهر اللي `url: null` **بيرجع** — الفرونت لازم يخفي الأيقونة لو `url` null.
+- قيم `platform`: `facebook`, `x`, `instagram`.
+
+### 11) GET `/api/v1/admin/platform/social-links`
+
+**200** — كل التلاتة:
+```json
+[ { "id": 1, "platform": "facebook", "url": null, "is_visible": true }, { "id": 2, "platform": "x", "url": null, "is_visible": true }, { "id": 3, "platform": "instagram", "url": null, "is_visible": true } ]
+```
+
+### 12) PUT `/api/v1/admin/platform/social-links/{social_link}`
+
+`{social_link}` = الـ `id` من القايمة.
+
+| Field | Rules |
+|---|---|
+| `url` | nullable, url صحيح, max 255 |
+| `is_visible` | **required**, boolean |
+
+```json
+{ "url": "https://facebook.com/mrashraf", "is_visible": true }
+```
+**200** `تم تحديث رابط التواصل الاجتماعي بنجاح.` + `{id, platform, url, is_visible}`.
+**422** `errors.url: ["يجب أن يكون الرابط رابطًا صحيحًا."]`، `errors.is_visible: ["حقل حالة الظهور مطلوب."]`. **404** id غلط.
+مفيش إضافة/حذف/ترتيب.
+
+---
+
+## App links (android / ios — ثابتين)
+
+### 5) GET public — **200** `تم جلب روابط التطبيق بنجاح.`
+```json
+[ { "platform": "android", "url": "https://play.google.com/store/apps/details?id=com.example" }, { "platform": "ios", "url": null } ]
+```
+نفس قواعد social links (المخفي مش بيرجع؛ `url: null` ممكن).
+
+### 13) GET admin — `[{ "id", "platform", "url", "is_visible" }]`.
+
+### 14) PUT `/api/v1/admin/platform/app-links/{app_link}`
+
+نفس body الـ social (`url` nullable url max 255، `is_visible` required boolean). **200** `تم تحديث رابط التطبيق بنجاح.`.
+
+---
+
+## FAQs
+
+### 6) GET `/api/v1/public/platform/faqs`
+
+**200** `تم جلب الأسئلة الشائعة بنجاح.` — الظاهر بس، من غير `is_visible`:
+```json
+[ { "id": 1, "question": "هل يوجد توصيل؟", "answer": "نعم، لكل المحافظات." } ]
+```
+فاضي ⇒ `"data": []`. مفيش pagination ولا ترتيب مخصص (مفيش sort_order).
+
+### 15) GET `/api/v1/admin/platform/faqs` — كلهم + `is_visible`.
+
+### 16) POST `/api/v1/admin/platform/faqs`
+
+| Field | Rules |
+|---|---|
+| `question` | required, string, max 255 |
+| `answer` | required, string |
+| `is_visible` | boolean (default ظاهر) |
+
+**201** `تم إنشاء السؤال الشائع بنجاح.` + `{id, question, answer, is_visible}`.
+**422** `{ "question": ["حقل السؤال مطلوب."], "answer": ["حقل الإجابة مطلوب."] }`.
+
+### 17) GET `/api/v1/admin/platform/faqs/{faq}` — **200** `تم جلب السؤال الشائع بنجاح.`؛ 404 `غير موجود.`.
+
+### 18) PATCH `/api/v1/admin/platform/faqs/{faq}` — نفس الحقول بـ `sometimes` (ابعت اللي اتغير بس). **200** `تم تحديث السؤال الشائع بنجاح.`.
+
+### 19) DELETE `/api/v1/admin/platform/faqs/{faq}` — حذف **نهائي** (مفيش سلة، مفيش `confirm`). **200** `{ "success": true, "message": "تم حذف السؤال الشائع بنجاح.", "data": {} }`.
+
+---
+
+## Statistics
+
+### 3) GET `/api/v1/public/platform/statistics`
+
+**200** `تم جلب الإحصائيات بنجاح.`
+```json
+{ "years_of_experience": 0, "products_count": 0, "categories_count": 0, "suppliers_count": 0 }
+```
+- ⚠️ `years_of_experience` هنا **`0`** لو سنة البداية مش متسجلة، بينما في `about` بيرجع **`null`**.
+- الأرقام = اللي **الزائر يقدر يشوفه فعلاً** (نفس قواعد الإتاحة بتاعة الـ public listings):
+
+  | Field | بيعد | مش بيعد |
+  |---|---|---|
+  | `products_count` | المنتجات المؤهلة للعرض العام (نفس `GET /public/products`): المنتج ظاهر + مورده ظاهر + تصنيفه ظاهر + الأب ظاهر لو التصنيف فرعي، والكل غير محذوف | المخفي، المحذوف، أو اللي مورده/تصنيفه/أبوه مخفي أو محذوف |
+  | `categories_count` | **كل** التصنيفات الظاهرة: الرئيسية **و** الفرعية (نفس `GET /public/categories`)، بمنتجات أو من غيرها. الفرعي لازم أبوه يكون ظاهر وغير محذوف | المخفي، المحذوف، والفرعي اللي أبوه مخفي/محذوف |
+  | `suppliers_count` | **كل** الموردين الظاهرين (نفس `GET /public/suppliers`) — **حتى اللي مالوش منتجات**. التوثيق (`is_verified`) مش شرط | المخفي والمحذوف |
+
+  يعني الأرقام دي بتساوي `meta.total_count` بتاع `GET /public/products|categories|suppliers?paginate=0` من غير فلاتر.
+- `years_of_experience` = السنة الحالية − `experience_start_year`.
+
+### 20) GET `/api/v1/admin/dashboard/statistics`
+
+**200** `تم جلب إحصائيات لوحة التحكم بنجاح.`
+```json
+{
+  "total_products": 4,
+  "featured_products": 1,
+  "new_products": 4,
+  "total_suppliers": 2,
+  "verified_suppliers": 1,
+  "total_categories": 3,
+  "total_parent_categories": 2,
+  "total_child_categories": 1,
+  "top_growing_categories": { "id": 1, "name": "غرف نوم", "effective_products_count": 4 }
+}
+```
+- ⚠️ `top_growing_categories` رغم إن اسمه جمع، هو **object واحد أو `null`** (مش array).
+
+---
+
+## 21) GET `/api/v1/admin/governorates`
+
+**200** `تم جلب المحافظات بنجاح.`
+```json
+[ { "id": 1, "name": "القاهرة" }, { "id": 2, "name": "الجيزة" } ]
+```
+القايمة كاملة (مش paginated). استخدم الـ ids في `delivery_areas[]` بتاع المنتجات. **Admin بس** — الـ public بيشوف المحافظات جوه `delivery.areas` بتاع المنتج.
+
+## 22) GET `/api/v1/admin/trashed-counts`
+
+**200** `تم جلب إحصائيات المحذوفات بنجاح.`
+```json
+{ "products": 0, "suppliers": 0, "categories": 0 }
+```
+للـ badges على تابات سلة المحذوفات.

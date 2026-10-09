@@ -1,0 +1,109 @@
+# MR Ashraf API — دليل ربط الفرونت إند (Overview)
+
+> الدليل ده متكتب من **الكود الفعلي** (routes, middleware, controllers, Form Requests, Resources, services, exception handler, config).
+> كل الـ JSON examples اتسجلت من requests حقيقية اتنفذت على نسخة test (in-memory SQLite)؛ القيم (ids, tokens, file names, timestamps) أمثلة بس.
+> لو لقيت أي اختلاف بين الدليل وسلوك السيرفر، **الكود هو المرجع** — بلّغ الباك إند.
+
+## الملفات
+
+| الملف | المحتوى |
+|---|---|
+| [00-overview.md](00-overview.md) | الصورة العامة، base URL، الـ headers، أنواع الـ auth |
+| [01-authentication.md](01-authentication.md) | Login / Refresh / Logout / Me / Forgot & Reset Password / Change Password / Email / Phone (12 endpoint) |
+| [02-categories.md](02-categories.md) | التصنيفات Public + Admin (15 endpoint) |
+| [03-products.md](03-products.md) | المنتجات Public + Admin + الصور (20 endpoint) |
+| [04-suppliers.md](04-suppliers.md) | الموردين Public + Admin، ومعاهم منتجات/تصنيفات المورد (17 endpoint) |
+| [05-platform-content.md](05-platform-content.md) | About, Contact, Social links, App links, FAQs, Statistics, Dashboard, Governorates, Trashed counts (22 endpoint) |
+| [06-hero.md](06-hero.md) | الـ Hero (الواجهة الرئيسية) Public + Admin (3 endpoint) |
+| [07-complete-frontend-flows.md](07-complete-frontend-flows.md) | السيناريوهات الكاملة خطوة بخطوة |
+| [08-errors-and-shared-rules.md](08-errors-and-shared-rules.md) | شكل الـ response، الأخطاء، الـ pagination، الملفات، التواريخ … |
+| [09-route-coverage-and-open-questions.md](09-route-coverage-and-open-questions.md) | جرد كل الـ routes (89)، المعطّل، الملاحظات والأسئلة المفتوحة |
+
+**إجمالي الـ endpoints الشغالة: 89** (12 auth + 18 public + 59 admin) — مطابق لـ `php artisan route:list --path=api --except-vendor` ("Showing [89] routes").
+
+## Base URL
+
+```
+{BASE_URL}/api/v1
+```
+
+- `{BASE_URL}` = قيمة `APP_URL` على السيرفر (مثلاً `https://api.example.com`). على الـ local كانت `http://localhost:8000`.
+- كل الـ paths في الدليل مكتوبة كاملة: `/api/v1/...`.
+
+## مجموعات الـ routes
+
+| Prefix | مين يستخدمه | الـ Auth |
+|---|---|---|
+| `/api/v1/auth/*` | شاشة دخول الأدمن + إعدادات الحساب | بعضها بدون token، `refresh` بالـ refresh token، والباقي بالـ access token |
+| `/api/v1/public/*` | موقع/تطبيق الزوار | **بدون أي token** |
+| `/api/v1/admin/*` | لوحة التحكم | **access token** إجباري (`auth:sanctum` + `abilities:access`) |
+
+## الحسابات
+
+- في V1 فيه **أدمن واحد بس** (`User`). مفيش حسابات عملاء ولا موردين ولا roles.
+- الزائر مش بيعمل login خالص — كل الـ public endpoints مفتوحة.
+
+## الـ Headers
+
+| Header | إمتى | القيمة |
+|---|---|---|
+| `Accept` | **دايماً** | `application/json` |
+| `Authorization` | الـ endpoints المحمية | `Bearer <token>` |
+| `Content-Type` | JSON body | `application/json` |
+| `Content-Type` | رفع ملفات | `multipart/form-data` (سيبه للـ browser/axios يحطه بالـ boundary) |
+
+> ⚠️ ابعت `Accept: application/json` في كل request. ده اللي بيخلّي أخطاء الـ validation والـ auth ترجع JSON بالـ envelope الموحّد بدل redirect/HTML.
+
+## نوعين من الـ tokens
+
+| Token | الـ ability | العمر | بيُستخدم في |
+|---|---|---|---|
+| `access_token` | `access` | ساعتين | كل `/admin/*` + `auth/me`, `auth/logout`, `auth/change-*` |
+| `remember_token` (الـ refresh token) | `refresh` | 14 يوم | `POST /api/v1/auth/refresh` **بس** |
+
+- استخدام الـ refresh token في endpoint محتاج access (أو العكس) ⇒ **403** `ليس لديك صلاحية لتنفيذ هذا الإجراء.`
+- token منتهي/ملغي/غلط ⇒ **401** `يجب تسجيل الدخول أولاً.`
+- **جلسة واحدة بس**: أي login ناجح بيلغي كل الـ tokens القديمة (أي جهاز تاني هيطلع).
+- التفاصيل في [01-authentication.md](01-authentication.md).
+
+## شكل الـ Response (مختصر)
+
+```json
+// نجاح
+{ "success": true, "message": "…", "data": { } }
+
+// collection
+{ "success": true, "message": "…", "data": [ ], "meta": { }, "links": { } }
+
+// خطأ
+{ "success": false, "message": "…", "errors": { } }
+```
+
+- `message` دايماً بالعربي وجاهزة تتعرض للمستخدم.
+- `errors` الفاضي = `{}`، و`data` الفاضي في عملية من غير بيانات (logout، force delete …) = `{}`، والـ collection الفاضية = `[]`. التفاصيل في [08-errors-and-shared-rules.md](08-errors-and-shared-rules.md).
+
+## اللي **مش موجود** في الـ API (متدورش عليه)
+
+- **Catalog** — مش متنفذ. مفيش أي endpoint.
+- **Notifications** — مش متنفذ. مفيش أي endpoint.
+- مفيش cart / checkout / orders / payments / حسابات عملاء / رسائل.
+- 5 routes **متعطلة عن قصد** (موجودة كـ comments في `routes/api.php`) — بترجع 404 لو اتطلبت:
+  - `GET /api/v1/public/categories/{category}/products`
+  - `GET /api/v1/public/categories/{category}/suppliers`
+  - `GET /api/v1/admin/categories/trashed/{id}`
+  - `GET /api/v1/admin/suppliers/trashed/{id}`
+  - `GET /api/v1/admin/products/trashed/{id}`
+
+  البديل: لمنتجات تصنيف استخدم `GET /api/v1/public/products?category_ids[]={id}`؛ ولتفاصيل عنصر محذوف استخدم بياناته من قايمة `trashed`.
+
+## مصطلحات
+
+| المصطلح | المعنى |
+|---|---|
+| Parent / Child category | التصنيفات مستويين بس: رئيسي ← فرعي |
+| Hidden (`is_visible=false`) | مخفي من الـ public بس موجود في الأدمن |
+| Soft-deleted / Trashed | في سلة المحذوفات (`deleted_at` مش null) وممكن يترجع |
+| Force delete | حذف نهائي + مسح الملفات — مفيش رجوع |
+| Publicly eligible product | منتج ظاهر وغير محذوف + مورده ظاهر وغير محذوف + تصنيفه (والتصنيف الأب لو فرعي) ظاهر وغير محذوف |
+| Featured | منتج مميز في فترة (`featured_from` → `featured_until`) ومش ملغي تمييزه |
+| New | منتج اتعمل (أو اتعدل وهو لسه جديد) خلال آخر 72 ساعة — بيتحسب أوتوماتيك |
