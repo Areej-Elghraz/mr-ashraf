@@ -13,11 +13,11 @@ class ProductResource extends JsonResource
 
         $data = $resourceCollection->response()->getData(true);
 
-        if (! isset($data['data'])) {
-            $data = [
-                'data' => $resourceCollection->resolve(),
-            ];
-        }
+        // Items always come from resolve(): the JSON round trip above decodes empty objects
+        // (e.g. `specifications: {}`) into `[]`. Only paginator meta/links are taken from it.
+        $data = isset($data['data'])
+            ? ['data' => $resourceCollection->resolve()] + $data
+            : ['data' => $resourceCollection->resolve()];
 
         $data['meta'] = $data['meta'] ?? [];
 
