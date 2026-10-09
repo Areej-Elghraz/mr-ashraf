@@ -16,8 +16,8 @@ class PlatformStatistic extends Model
     ];
 
     /**
-     * Precompute the public platform statistics (same values as before), so the Resource
-     * only serializes them.
+     * Precompute the public platform statistics, so the Resource only serializes them.
+     * Counts use the public eligibility scopes of the public listings.
      *
      * @return array{years_of_experience: int, products_count: int, categories_count: int, suppliers_count: int}
      */
@@ -31,9 +31,10 @@ class PlatformStatistic extends Model
 
         return [
             'years_of_experience' => $yearsOfExperience,
-            'products_count' => Product::count(),
-            'categories_count' => Category::count(),
-            'suppliers_count' => Supplier::count(),
+            // Same eligibility as the public listings (soft-deleted rows are excluded by default).
+            'products_count' => Product::query()->publiclyEligible()->count(),
+            'categories_count' => Category::query()->publiclyEligible()->count(),
+            'suppliers_count' => Supplier::query()->public()->count(),
         ];
     }
 }
