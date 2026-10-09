@@ -4,16 +4,47 @@ namespace Database\Seeders;
 
 use App\Models\User;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use RuntimeException;
 
 class DatabaseSeeder extends Seeder
 {
     /**
-     * Seed the application's database.
+     * Seed the application's database. Safe to re-run: the platform seeders are
+     * idempotent, and the Admin is created only when no User exists yet.
      */
     public function run(): void
     {
+        DB::transaction(function (): void {
+            $this->seedAdmin();
+
+            $this->call([
+                GovernorateSeeder::class,
+                PlatformContentSeeder::class,
+            ]);
+        });
+    }
+
+    /**
+     * V1 has exactly one Admin (the only User). An existing Admin is never modified or
+     * duplicated — even when the seed credentials changed or are no longer configured.
+     * More than one User violates the single-Admin invariant: fail without touching any account.
+     */
+    private function seedAdmin(): void
+    {
+        $users = User::query()->count();
+
+        if ($users > 1) {
+            throw new RuntimeException("Expected at most one User (the single V1 Admin), found {$users}. Seeding aborted; no accounts were changed.");
+        }
+
+        if ($users === 1) {
+            $this->command?->info('Admin already exists — Admin seeding skipped.');
+
+            return;
+        }
+
         $admin = $this->adminCredentials();
 
         User::create([
@@ -22,11 +53,6 @@ class DatabaseSeeder extends Seeder
             'phone' => $admin['phone'],
             'password' => Hash::make($admin['password']),
             'email_verified_at' => now(),
-        ]);
-
-        $this->call([
-            GovernorateSeeder::class,
-            PlatformContentSeeder::class,
         ]);
     }
 

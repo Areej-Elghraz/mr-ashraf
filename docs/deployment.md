@@ -130,4 +130,15 @@ Keep SMTP fast and reliable (the change-email/phone requests wait for it, and PH
 ## Admin seed credentials
 
 `php artisan db:seed` creates the single Admin from `ADMIN_SEED_EMAIL`, `ADMIN_SEED_PHONE`
-and `ADMIN_SEED_PASSWORD` (min. 8 characters) in `.env`; seeding fails if any is missing.
+and `ADMIN_SEED_PASSWORD` (min. 8 characters) in `.env`. When no User exists yet, seeding
+fails before writing anything if any of them is missing or invalid.
+
+Re-running `db:seed` is safe: once an Admin exists, Admin seeding is skipped (the existing
+Admin is never modified or duplicated, and the `ADMIN_SEED_*` values are not required), while
+the governorate and platform-content seeders only create missing rows and never overwrite
+Admin-edited content. If more than one User exists (a violation of the single-Admin
+invariant), seeding aborts with an error and changes no accounts.
+
+After the first successful seed, remove `ADMIN_SEED_PASSWORD` from the production `.env`
+before running `php artisan config:cache`, so the plaintext password is not kept on the
+server or in `bootstrap/cache/config.php`.
