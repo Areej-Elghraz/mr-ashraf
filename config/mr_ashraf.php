@@ -73,4 +73,30 @@ return [
     | files:clean-orphans deletes unreferenced image files older than this many hours.
     */
     'orphan_file_grace_hours' => (int) env('ORPHAN_FILE_GRACE_HOURS', 24),
+
+    /*
+    | notifications:push (App\Services\NotificationPushService); FCM credentials are in
+    | config/services.php `fcm`. A published notification is pushed at most once, within
+    | `max_age_minutes` of its publication; ambiguous outcomes are never retried.
+    |
+    | Topic guard: in the production environment the configured FCM topic (FCM_TOPIC) must be
+    | `production_topic`, in every other environment `testing_topic`, and outside production
+    | the production topic is refused even if these values are changed. Anything else blocks
+    | pushing before any token request, claim or HTTP request. The two topic names are fixed
+    | here on purpose (no env override).
+    */
+    'push' => [
+        'max_age_minutes' => (int) env('PUSH_MAX_AGE_MINUTES', 60),
+        'max_attempts' => (int) env('PUSH_MAX_ATTEMPTS', 5),
+        'batch_size' => (int) env('PUSH_BATCH_SIZE', 20),
+        // Delay before attempt 2, 3, 4, 5 after a DEFINITE (not sent) failure.
+        'backoff_minutes' => [1, 2, 5, 10],
+        'stale_sending_minutes' => (int) env('PUSH_STALE_SENDING_MINUTES', 5),
+        'run_deadline_seconds' => (int) env('PUSH_RUN_DEADLINE_SECONDS', 45),
+        'breaker_failures' => (int) env('PUSH_BREAKER_FAILURES', 3),
+        'production_topic' => 'mr_ashraf_production',
+        'testing_topic' => 'mr_ashraf_testing',
+        'android_channel_id' => env('FCM_ANDROID_CHANNEL_ID', 'mr_ashraf_notifications'),
+        'ios_sound' => env('FCM_IOS_SOUND', 'default'),
+    ],
 ];

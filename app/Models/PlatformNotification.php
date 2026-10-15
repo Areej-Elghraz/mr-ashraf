@@ -32,6 +32,26 @@ class PlatformNotification extends Model
 
     public const TYPE_SUPPLIER_VERIFIED = 'supplier_verified';
 
+    /*
+    | Push delivery states (see the add_push_state migration and NotificationPushService).
+    */
+    public const PUSH_PENDING = 'pending';
+
+    public const PUSH_SENDING = 'sending';
+
+    public const PUSH_RETRY = 'retry';
+
+    public const PUSH_SENT = 'sent';
+
+    public const PUSH_FAILED = 'failed';
+
+    public const PUSH_UNKNOWN = 'unknown';
+
+    public const PUSH_EXPIRED = 'expired';
+
+    /** States from which a push may still be attempted. */
+    public const PUSH_OPEN_STATES = [self::PUSH_PENDING, self::PUSH_RETRY];
+
     protected function casts(): array
     {
         return [
@@ -41,6 +61,7 @@ class PlatformNotification extends Model
             'pushed_at' => 'datetime',
             'push_attempts' => 'integer',
             'push_last_attempted_at' => 'datetime',
+            'push_next_attempt_at' => 'datetime',
         ];
     }
 
