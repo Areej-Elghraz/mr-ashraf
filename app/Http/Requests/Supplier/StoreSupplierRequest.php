@@ -17,7 +17,7 @@ class StoreSupplierRequest extends FormRequest
         return [
             'manager' => 'required|string|max:255',
             'name' => 'required|string|max:255',
-            'description' => 'nullable|string',
+            'description' => 'required|string',
             'logo' => ['required', ImagePolicy::rule()],
             'cover' => ['required', ImagePolicy::rule()],
             'is_visible' => 'nullable|boolean',

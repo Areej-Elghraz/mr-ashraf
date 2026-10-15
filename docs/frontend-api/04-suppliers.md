@@ -53,7 +53,7 @@
 | Field | ملاحظات |
 |---|---|
 | `logo` / `cover` | URL كامل (أو `null` نظرياً — الاتنين required في الإنشاء) |
-| `description` | string أو `null` |
+| `description` | string — **required** في الإنشاء ومينفعش يتمسح (موردين قدام قبل التعديل ممكن يرجعوا `null` لحد ما الأدمن يكتب لهم وصف) |
 | `is_verified` | علامة "موثّق" ✔ — **مش** شرط للظهور العام |
 | `joined_at` | = وقت الإنشاء |
 | `membership_years` | سنين كاملة من `joined_at` (int ≥ 0) — "عضو منذ X سنة" |
@@ -197,10 +197,10 @@
 | `name` | required, string, max 255 (اسم المعرض) |
 | `manager` | required, string, max 255 |
 | `logo` | required, صورة ≤ 2048KB (jpeg/jpg/png/gif/svg/webp) |
-| `cover` | required, صورة ≤ 2048KB |
+| `cover` | required, صورة ≤ 2048KB (jpeg/jpg/png/gif/svg/webp) |
 | `phone` | required, string, max 50 |
 | `whatsapp` | required, string, max 50 |
-| `description` | nullable, string |
+| `description` | **required**, string غير فاضي (`null` / `""` / مسافات بس ⇒ 422 `حقل الوصف مطلوب.`) |
 | `is_visible` | nullable boolean (default ظاهر) |
 | `is_verified` | nullable boolean (default غير موثّق) |
 
@@ -239,6 +239,7 @@
   "message": "البيانات المدخلة غير صحيحة.",
   "errors": {
     "manager": ["حقل المسؤول مطلوب."],
+    "description": ["حقل الوصف مطلوب."],
     "logo": ["حقل الشعار مطلوب."],
     "cover": ["حقل صورة الغلاف مطلوب."],
     "phone": ["حقل رقم الهاتف مطلوب."],
@@ -251,15 +252,15 @@
 
 Query: `includes[]` (`categories`,`products`) + limits. **200** `تم جلب المورد بنجاح.`. 404 لو محذوف/مش موجود.
 
-## 8) PATCH `/api/v1/admin/suppliers/{supplier}`
+## 8) PUT / PATCH `/api/v1/admin/suppliers/{supplier}`
 
-**B.** JSON، أو **`POST` + `_method=PATCH`** multipart لو فيه `logo`/`cover`.
+**B.** `PUT` و `PATCH` الاتنين شغالين وبنفس القواعد بالظبط (partial update في الحالتين — `PUT` **مش** محتاج كل الحقول). JSON، أو **`POST` + `_method=PUT`/`_method=PATCH`** multipart لو فيه `logo`/`cover`.
 
 | Field | omitted | قيمة فاضية/null |
 |---|---|---|
 | `name`, `manager`, `phone`, `whatsapp` | مفيش تغيير | ❌ 422 (`حقل رقم الهاتف مطلوب.`) — مينفعش يتمسحوا |
 | `logo`, `cover` | الصورة تفضل | null = مفيش تغيير (مينفعش تمسح اللوجو) |
-| `description` | مفيش تغيير | `null` ⇒ يمسح الوصف |
+| `description` | مفيش تغيير (الوصف القديم يفضل) | ❌ 422 (`حقل الوصف مطلوب.`) — `null` / `""` / مسافات بس مرفوضين، مينفعش يتمسح |
 | `is_visible` | مفيش تغيير | `false` = hide؛ `true` = يشيل سبب الإخفاء اللي مصدره المورد (راجع الملاحظة تحت) |
 | `is_verified` | مفيش تغيير | boolean |
 
@@ -274,7 +275,9 @@ logo=<file>   (اختياري)
 
 **D. 200** `تم تحديث المورد بنجاح.` — نفس شكل الـ 201 بتاع الإنشاء بالقيم الجديدة.
 
-**E.** 422 `errors.phone: ["حقل رقم الهاتف مطلوب."]` لو بعت `phone: ""`؛ 404.
+**E.** 422 `errors.phone: ["حقل رقم الهاتف مطلوب."]` لو بعت `phone: ""`، و `errors.description: ["حقل الوصف مطلوب."]` لو بعت `description` فاضي/null؛ 404.
+
+**F.** في فورم التعديل اعرض الوصف كحقل required (مينفعش يتساب فاضي)، بس مش لازم تبعته في كل request — لو مبعتوش بيفضل زي ما هو.
 
 **`is_visible` في PATCH للمورد:** في V1 المورد **مالوش** أي مصدر إخفاء خارجي (مفيش أب ولا dependency بيخفّيه) — سبب إخفائه الوحيد هو نفسه. عشان كده:
 - PATCH `{ "is_visible": true }` بيظهّر المورد فعلاً (`data.is_visible: true`)، وبيظهّر منتجاته اللي كانت مخفية **بسببه** بس (المنتج اللي متخفي لوحده أو بسبب تصنيفه يفضل مخفي).

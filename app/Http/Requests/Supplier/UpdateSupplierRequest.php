@@ -17,7 +17,7 @@ class UpdateSupplierRequest extends FormRequest
         return [
             'manager' => 'sometimes|required|string|max:255',
             'name' => 'sometimes|required|string|max:255',
-            'description' => 'nullable|string',
+            'description' => 'sometimes|required|string',
             // Omitted => current logo/cover preserved; supplied => replaced safely.
             'logo' => ['nullable', ImagePolicy::rule()],
             'cover' => ['nullable', ImagePolicy::rule()],

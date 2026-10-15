@@ -332,6 +332,7 @@ class ProductUpdateVisibilityTest extends TestCase
         $stored = $this->withHeaders($this->headers)->post('/api/v1/admin/suppliers', [
             'manager' => 'M',
             'name' => 'Hidden Supplier',
+            'description' => 'Hidden supplier description',
             'phone' => '0100',
             'whatsapp' => '0111',
             'logo' => UploadedFile::fake()->image('l.jpg'),

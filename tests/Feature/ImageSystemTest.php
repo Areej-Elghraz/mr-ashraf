@@ -483,7 +483,7 @@ class ImageSystemTest extends TestCase
         ])->assertUnprocessable()->assertJsonValidationErrors(['logo', 'cover']);
 
         $response = $this->send('POST', '/api/v1/admin/suppliers', [
-            'name' => 'S', 'manager' => 'M', 'phone' => '1', 'whatsapp' => '2',
+            'name' => 'S', 'manager' => 'M', 'description' => 'D', 'phone' => '1', 'whatsapp' => '2',
             'logo' => $this->svg('logo.svg'), 'cover' => UploadedFile::fake()->image('cover.webp'),
         ])->assertCreated();
 

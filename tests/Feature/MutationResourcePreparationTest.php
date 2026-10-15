@@ -218,6 +218,7 @@ class MutationResourcePreparationTest extends TestCase
             ->post('/api/v1/admin/suppliers', [
                 'manager' => 'Manager',
                 'name' => 'Showroom',
+                'description' => 'Showroom description',
                 'phone' => '0100',
                 'whatsapp' => '0111',
                 'logo' => UploadedFile::fake()->image('logo.jpg'),
