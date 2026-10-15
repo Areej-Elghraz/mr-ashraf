@@ -18,8 +18,9 @@
 | [07-complete-frontend-flows.md](07-complete-frontend-flows.md) | السيناريوهات الكاملة خطوة بخطوة |
 | [08-errors-and-shared-rules.md](08-errors-and-shared-rules.md) | شكل الـ response، الأخطاء، الـ pagination، الملفات، التواريخ … |
 | [09-route-coverage-and-open-questions.md](09-route-coverage-and-open-questions.md) | جرد كل الـ routes (89)، المعطّل، الملاحظات والأسئلة المفتوحة |
+| [12-notifications.md](12-notifications.md) | الإشعارات العامة: الـ feed وعدد الجديد (2 endpoint) |
 
-**إجمالي الـ endpoints الشغالة: 89** (12 auth + 18 public + 59 admin) — مطابق لـ `php artisan route:list --path=api --except-vendor` ("Showing [89] routes").
+**إجمالي الـ endpoints الشغالة: 91** (12 auth + 20 public + 59 admin) — مطابق لـ `php artisan route:list --path=api --except-vendor` ("Showing [91] routes").
 
 ## Base URL
 

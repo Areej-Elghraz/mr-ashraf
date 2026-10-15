@@ -20,7 +20,10 @@ use Throwable;
 
 class ProductService
 {
-    public function __construct(protected LifecycleService $lifecycleService) {}
+    public function __construct(
+        protected LifecycleService $lifecycleService,
+        protected NotificationService $notifications,
+    ) {}
 
     public function createProduct(array $data): Product
     {
@@ -49,6 +52,12 @@ class ProductService
             $product = new Product;
             $product->fill($data);
             $product->is_visible = true;
+
+            // A schedule given on create is the Product's first Featured activation.
+            if ($product->featured_from !== null && $product->featured_until !== null) {
+                $this->advanceFeaturedActivation($product, false, now());
+            }
+
             $product->save();
 
             if (! empty($deliveryAreas)) {
@@ -78,6 +87,9 @@ class ProductService
 
             // Physical visibility is derived from the recorded causes.
             $product->refresh();
+
+            // Created already Featured: record (and, when publicly visible, publish) it.
+            $this->notifications->recordProductFeatured($product);
 
             DB::commit();
 
@@ -342,6 +354,7 @@ class ProductService
         DB::transaction(function () use ($product, $data, $deliveryAreas, $editedAt) {
             // Work on the locked, current persisted row (no-op detection + New state).
             $product->setRawAttributes($this->lockProduct($product)->getAttributes(), true);
+            $wasFeatured = $product->isFeaturedAt($editedAt);
 
             unset($data['delivery_areas']);
 
@@ -407,6 +420,13 @@ class ProductService
                 $this->restartNewWindowIfStillNew($product, $editedAt, save: false);
             }
 
+            // Only an actual schedule change is a Featured write: resubmitting the same
+            // instants (in any accepted format) changes nothing. Re-sending a cancelled
+            // schedule clears featured_cancelled_at, which is a change (re-featuring).
+            if ($featuredScheduleChanged && $product->isDirty(['featured_from', 'featured_until', 'featured_cancelled_at'])) {
+                $this->advanceFeaturedActivation($product, $wasFeatured, $editedAt);
+            }
+
             $product->save();
 
             // Reconcile inherited causes against the FINAL Supplier/Category/Parent dependencies.
@@ -422,9 +442,71 @@ class ProductService
             if ($requestedVisibility !== null) {
                 $this->lifecycleService->setSelfVisibility($product, $requestedVisibility);
             }
+
+            // Featured at the edit time after a schedule write: record (and, when publicly
+            // visible, publish) the current activation if it has no notification yet.
+            if ($featuredScheduleChanged) {
+                $this->notifications->recordProductFeatured($product, $editedAt);
+            }
         });
 
         return $product;
+    }
+
+    /**
+     * Cancel the Product's Featured schedule early, on the locked current row (same checks
+     * and order as before: already cancelled => no change; no complete schedule or an ended
+     * one => validation error). Not a qualifying edit for "New".
+     *
+     * @return bool false when the schedule was already cancelled (no change)
+     */
+    public function cancelFeatured(Product $product): bool
+    {
+        return DB::transaction(function () use ($product) {
+            $product->setRawAttributes($this->lockProduct($product)->getAttributes(), true);
+            $cancelledAt = now();
+
+            if ($product->featured_cancelled_at !== null) {
+                return false;
+            }
+
+            if (! $product->featured_from || ! $product->featured_until) {
+                throw ValidationException::withMessages([
+                    'featured' => 'المنتج غير مميز أو لا يملك فترة تمييز مكتملة.',
+                ]);
+            }
+
+            if ($product->featured_until->lt($cancelledAt)) {
+                throw ValidationException::withMessages([
+                    'featured' => 'لا يمكن إلغاء تمييز منتج انتهت فترة تمييزه.',
+                ]);
+            }
+
+            $wasFeatured = $product->isFeaturedAt($cancelledAt);
+            $product->featured_cancelled_at = $cancelledAt;
+            $this->advanceFeaturedActivation($product, $wasFeatured, $cancelledAt);
+            $product->save();
+
+            return true;
+        });
+    }
+
+    /**
+     * Featured activation numbering (notification validity). Called for every write of the
+     * Featured schedule (create with a schedule, update that actually changes the schedule,
+     * cancel) on the locked row, with the operation's single timestamp:
+     * a write that keeps a currently Featured Product Featured continues the same activation;
+     * any other one (ending the current activation, or writing a schedule that was not
+     * active) takes the next number. So a notification of an older activation is obsolete
+     * for good, and every later start is a new activation. Never exposed.
+     */
+    protected function advanceFeaturedActivation(Product $product, bool $wasFeatured, CarbonInterface $at): void
+    {
+        if ($wasFeatured && $product->isFeaturedAt($at)) {
+            return;
+        }
+
+        $product->forceFill(['featured_activation_seq' => (int) $product->featured_activation_seq + 1]);
     }
 
     /**

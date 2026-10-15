@@ -206,32 +206,11 @@ class ProductController extends Controller
     public function cancelFeatured($id): JsonResponse
     {
         $product = Product::findOrFail($id);
-
-        if ($product->featured_cancelled_at !== null) {
-            return $this->successResponse(
-                new ProductResource($product->fresh()->loadResourceRelations([], QueryContext::ADMIN)),
-                'المنتج ملغى تمييزه مسبقاً.'
-            );
-        }
-
-        if (! $product->featured_from || ! $product->featured_until) {
-            throw ValidationException::withMessages([
-                'featured' => 'المنتج غير مميز أو لا يملك فترة تمييز مكتملة.',
-            ]);
-        }
-
-        if ($product->featured_until->lt(now())) {
-            throw ValidationException::withMessages([
-                'featured' => 'لا يمكن إلغاء تمييز منتج انتهت فترة تمييزه.',
-            ]);
-        }
-
-        $product->featured_cancelled_at = now();
-        $product->save();
+        $cancelled = $this->productService->cancelFeatured($product);
 
         return $this->successResponse(
             new ProductResource($product->fresh()->loadResourceRelations([], QueryContext::ADMIN)),
-            'تم إلغاء تمييز المنتج بنجاح.'
+            $cancelled ? 'تم إلغاء تمييز المنتج بنجاح.' : 'المنتج ملغى تمييزه مسبقاً.'
         );
     }
 

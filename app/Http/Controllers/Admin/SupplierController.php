@@ -235,7 +235,7 @@ class SupplierController extends Controller
 
     public function verify(Supplier $supplier): JsonResponse
     {
-        $supplier->update(['is_verified' => true]);
+        $this->supplierService->setVerified($supplier, true);
 
         return $this->successResponse(
             new SupplierResource(Supplier::findForResource($supplier->id, QueryContext::ADMIN)),
@@ -245,7 +245,7 @@ class SupplierController extends Controller
 
     public function unverify(Supplier $supplier): JsonResponse
     {
-        $supplier->update(['is_verified' => false]);
+        $this->supplierService->setVerified($supplier, false);
 
         return $this->successResponse(
             new SupplierResource(Supplier::findForResource($supplier->id, QueryContext::ADMIN)),

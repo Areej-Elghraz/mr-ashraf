@@ -102,6 +102,52 @@ The scheduler then runs `files:clean-orphans` once a day. Locally, `php artisan 
 does the same in the foreground. Without the scheduler nothing breaks; unreferenced files
 simply accumulate. The command can also be run manually at any time.
 
+## Notification sync (scheduler, every minute)
+
+`php artisan notifications:sync` records Featured schedules that have started and Supplier
+verifications that have no notification yet, and publishes recorded notifications whose
+subject has become publicly visible. It is idempotent and safe to run concurrently. It is
+**already scheduled** in `routes/console.php`
+(`Schedule::command('notifications:sync')->everyMinute()->withoutOverlapping(5)`). The same
+single `schedule:run` cron entry above runs it; do **not** add a separate cron entry for it.
+
+Without the scheduler, writes still notify immediately (featuring a product now, verifying a
+visible supplier), but a **future** Featured schedule is never notified when it starts, and
+a subject that was hidden when it was featured/verified is never published once shown.
+
+Checks to do on the server before relying on it (nothing here is assumed about Hostinger):
+
+1. The hosting panel allows a cron entry **every minute**. If the smallest interval is
+   larger, notifications for started schedules / newly shown subjects are delayed by up to
+   that interval. That is acceptable, but record the actual interval.
+2. The cron entry uses the full path of the PHP **CLI** binary that matches the site's PHP
+   version (PHP >= 8.4.1), e.g. `/usr/bin/php` or `/opt/alt/php84/usr/bin/php`; check it with
+   `<php-path> -v` in SSH.
+3. `CACHE_STORE` in production is a shared store (`database` or `file`), **not** `array`:
+   `withoutOverlapping` keeps its lock in the cache.
+4. `php artisan schedule:list` shows both `files:clean-orphans` and `notifications:sync`.
+5. Run `php artisan notifications:sync` once by hand. It prints
+   `Notifications recorded: N, published: M.`
+
+Migrations (`2026_10_15_100000_create_platform_notifications_table`,
+`2026_10_15_200000_add_activation_sequences_to_products_and_suppliers`) create no
+notification. Existing active or expired Featured schedules and already verified Suppliers
+are never notified retrospectively. A still-valid **future** Featured schedule is notified
+once, when it starts (by the scheduler). Deploy the code and run the migrations together.
+
+Rollback: while `platform_notifications` has rows, rolling back
+`2026_10_15_200000_add_activation_sequences_to_products_and_suppliers` (alone with
+`--step=1`, or as part of its batch) is **refused and changes nothing**: resetting the
+activation numbers could make obsolete notifications current again. Rolling the feature
+back with data present means discarding the notification history. If that is the
+decision, empty `platform_notifications` deliberately first (after a backup), then roll
+back. Never re-run the activation migration on its own while notifications exist.
+
+Firebase Cloud Messaging is **not** part of this phase: no push is sent and no `FCM_*`
+setting is read. Any `FCM_*` values in `.env` are unused for now. When they are added, values
+containing backslashes (Windows paths) must be single-quoted or written with forward
+slashes, otherwise `.env` fails to parse.
+
 ## OTP email delivery (no queue worker required)
 
 V1 sends every OTP email synchronously over SMTP; **no queue worker or scheduled queue

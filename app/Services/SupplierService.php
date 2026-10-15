@@ -23,10 +23,13 @@ class SupplierService
 
     protected ProductService $productService;
 
-    public function __construct(LifecycleService $lifecycleService, ProductService $productService)
+    protected NotificationService $notifications;
+
+    public function __construct(LifecycleService $lifecycleService, ProductService $productService, NotificationService $notifications)
     {
         $this->lifecycleService = $lifecycleService;
         $this->productService = $productService;
+        $this->notifications = $notifications;
     }
 
     /**
@@ -217,7 +220,9 @@ class SupplierService
         $isVisible = LifecycleService::requestedVisibility($data) ?? true;
         unset($data['is_visible']);
         $data['is_visible'] = true; // Always start physical state as true to let hideSupplier add blocks
-        $data['is_verified'] = $data['is_verified'] ?? false;
+        // Created unverified; a requested verification is applied by setVerified() below.
+        $isVerified = filter_var($data['is_verified'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $data['is_verified'] = false;
 
         $phone = $data['phone'] ?? null;
         $whatsapp = $data['whatsapp'] ?? null;
@@ -239,6 +244,10 @@ class SupplierService
             }
             if ($whatsapp) {
                 $supplier->contacts()->create(['type' => 'whatsapp', 'value' => $whatsapp]);
+            }
+
+            if ($isVerified) {
+                $this->setVerified($supplier, true);
             }
 
             DB::commit();
@@ -307,6 +316,13 @@ class SupplierService
             unset($data['whatsapp']);
         }
 
+        // Verification transitions go through setVerified(); omitted keeps the current state.
+        $requestedVerified = null;
+        if (isset($data['is_verified'])) {
+            $requestedVerified = filter_var($data['is_verified'], FILTER_VALIDATE_BOOLEAN);
+            unset($data['is_verified']);
+        }
+
         try {
             DB::beginTransaction();
 
@@ -334,6 +350,10 @@ class SupplierService
                 );
             }
 
+            if ($requestedVerified !== null) {
+                $this->setVerified($supplier, $requestedVerified);
+            }
+
             DB::commit();
         } catch (Throwable $e) {
             DB::rollBack();
@@ -351,6 +371,43 @@ class SupplierService
         }
 
         return $supplier;
+    }
+
+    /**
+     * THE verification transition (verify / unverify endpoints, create, update), on the
+     * locked current row:
+     * - false => true: verified, next verification number, and the verification is recorded
+     *   (published when the Supplier is publicly visible);
+     * - true => false: unverified; the current verification's notification is no longer
+     *   valid (a later verification takes a new number);
+     * - unchanged: no write.
+     *
+     * @return bool whether the state changed
+     */
+    public function setVerified(Supplier $supplier, bool $verified): bool
+    {
+        return DB::transaction(function () use ($supplier, $verified) {
+            $locked = Supplier::withTrashed()->whereKey($supplier->id)->lockForUpdate()->firstOrFail();
+            $supplier->setRawAttributes($locked->getAttributes(), true);
+
+            if ($supplier->is_verified === $verified) {
+                return false;
+            }
+
+            $supplier->is_verified = $verified;
+
+            if ($verified) {
+                $supplier->forceFill(['verification_seq' => (int) $supplier->verification_seq + 1]);
+            }
+
+            $supplier->save();
+
+            if ($verified) {
+                $this->notifications->recordSupplierVerified($supplier);
+            }
+
+            return true;
+        });
     }
 
     protected function getSupplierTargets(Supplier $supplier): array

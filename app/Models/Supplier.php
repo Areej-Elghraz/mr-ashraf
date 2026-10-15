@@ -44,6 +44,7 @@ class Supplier extends Model
         return [
             'is_visible' => 'boolean',
             'is_verified' => 'boolean',
+            'verification_seq' => 'integer',
         ];
     }
 

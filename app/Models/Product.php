@@ -58,6 +58,7 @@ class Product extends Model
             'featured_from' => 'datetime',
             'featured_until' => 'datetime',
             'featured_cancelled_at' => 'datetime',
+            'featured_activation_seq' => 'integer',
             'new_started_at' => 'datetime',
             'is_visible' => 'boolean',
         ];
@@ -194,6 +195,19 @@ class Product extends Model
             ->whereNotNull('featured_until')
             ->where('featured_until', '>=', $time)
             ->whereNull('featured_cancelled_at');
+    }
+
+    /**
+     * The scopeFeatured() definition for this loaded row at $at (schedule contains $at and
+     * not cancelled).
+     */
+    public function isFeaturedAt(CarbonInterface $at): bool
+    {
+        return $this->featured_from !== null
+            && $this->featured_until !== null
+            && $this->featured_cancelled_at === null
+            && $this->featured_from->lte($at)
+            && $this->featured_until->gte($at);
     }
 
     public function getIsNewAttribute(): bool

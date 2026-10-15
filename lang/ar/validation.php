@@ -249,6 +249,7 @@ return [
         'children_limit' => 'عدد التصنيفات الفرعية المعروضة',
         'categories_limit' => 'عدد التصنيفات المعروضة',
         'products_limit' => 'عدد المنتجات المعروضة',
+        'after_id' => 'آخر إشعار تمت مشاهدته',
         'bio' => 'النبذة',
         'experience_start_year' => 'سنة بدء الخبرة',
         'token' => 'رمز الاستعادة',

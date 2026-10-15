@@ -8,6 +8,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\Public\AboutController;
 use App\Http\Controllers\Public\CategoryController;
 use App\Http\Controllers\Public\NestedProductController;
+use App\Http\Controllers\Public\NotificationController;
 use App\Http\Controllers\Public\PlatformContent\AppLinkController;
 use App\Http\Controllers\Public\PlatformContent\ContactInformationController;
 use App\Http\Controllers\Public\PlatformContent\FaqController;
@@ -76,6 +77,11 @@ Route::prefix('v1')->group(function () {
             Route::get('{product}', [ProductController::class, 'show']);
             Route::get('{product}/similar-products', [NestedProductController::class, 'similarProducts']);
             Route::get('{product}/supplier-other-products', [NestedProductController::class, 'supplierOtherProducts']);
+        });
+
+        Route::prefix('notifications')->group(function () {
+            Route::get('/', [NotificationController::class, 'index']);
+            Route::get('new-count', [NotificationController::class, 'newCount']);
         });
     });
 
