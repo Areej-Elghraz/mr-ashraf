@@ -51,6 +51,7 @@
 | `children_count` | Parent: عدد الأبناء المباشرين حسب السياق. Child: دايماً `0` |
 | `products_count` | Parent: منتجاته المباشرة + منتجات أبنائه. Child: منتجاته بس. حسب السياق (تحت) |
 | `children` / `parent` / `products` | **مش موجودين خالص** في الـ JSON إلا لو طلبتهم في `includes[]` (أو في سياق بيحمّلهم) |
+| `products[].delivery.all_governorates` | نفس الحقل اللي في ProductResource (03-products): boolean **موجود دايماً**، و`true` بس لو التوصيل متاح والمنتج مربوط بكل المحافظات الموجودة في السيستم. `false` لو التوصيل مش متاح أو مفيش محافظات. **مش بديل** لـ `delivery.areas`، و`areas` ماشية على نفس قواعد الـ include |
 
 **مفيش `parent_id` في الـ response** — استخدم `parent` (object) أو `parent === null`.
 
@@ -161,7 +162,7 @@ GET /api/v1/public/categories?parent_id=1&limit=8
     "children_count": 1, "products_count": 4,
     "children": [ { "id": 2, "name": "دواليب", "…": "…" } ],
     "products": [
-      { "id": 2, "name": "سرير كابيتونيه", "price": 9500, "description": null, "delivery": { "available": false, "areas": [], "period": null }, "specifications": {}, "is_new": true, "is_featured": true }
+      { "id": 2, "name": "سرير كابيتونيه", "price": 9500, "description": null, "delivery": { "available": false, "areas": [], "all_governorates": false, "period": null }, "specifications": {}, "is_new": true, "is_featured": true }
     ]
   }
 }

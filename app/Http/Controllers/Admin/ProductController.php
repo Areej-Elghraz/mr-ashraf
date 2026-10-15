@@ -178,7 +178,7 @@ class ProductController extends Controller
         $this->productService->hideProduct($product);
 
         return $this->successResponse(
-            new ProductResource($product->fresh()),
+            new ProductResource($product->fresh()->loadResourceRelations([], QueryContext::ADMIN)),
             'تم إخفاء المنتج بنجاح.'
         );
     }
@@ -195,7 +195,7 @@ class ProductController extends Controller
         }
 
         $this->productService->showProduct($product);
-        $product->refresh();
+        $product->refresh()->loadResourceRelations([], QueryContext::ADMIN);
 
         return $this->successResponse(
             new ProductResource($product),
@@ -209,7 +209,7 @@ class ProductController extends Controller
 
         if ($product->featured_cancelled_at !== null) {
             return $this->successResponse(
-                new ProductResource($product->fresh()),
+                new ProductResource($product->fresh()->loadResourceRelations([], QueryContext::ADMIN)),
                 'المنتج ملغى تمييزه مسبقاً.'
             );
         }
@@ -230,7 +230,7 @@ class ProductController extends Controller
         $product->save();
 
         return $this->successResponse(
-            new ProductResource($product->fresh()),
+            new ProductResource($product->fresh()->loadResourceRelations([], QueryContext::ADMIN)),
             'تم إلغاء تمييز المنتج بنجاح.'
         );
     }
@@ -242,7 +242,7 @@ class ProductController extends Controller
 
         // The deleted Resource in its final (Trashed) state.
         return $this->successResponse(
-            new ProductResource(Product::onlyTrashed()->findOrFail($product->id)),
+            new ProductResource(Product::onlyTrashed()->findOrFail($product->id)->loadResourceRelations([], QueryContext::TRASHED)),
             'تم حذف المنتج بنجاح.'
         );
     }
@@ -253,7 +253,7 @@ class ProductController extends Controller
         $this->productService->restoreProduct($product);
 
         return $this->successResponse(
-            new ProductResource($product->fresh()),
+            new ProductResource($product->fresh()->loadResourceRelations([], QueryContext::ADMIN)),
             'تم استعادة المنتج بنجاح.'
         );
     }

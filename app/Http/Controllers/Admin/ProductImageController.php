@@ -7,6 +7,7 @@ use App\Http\Requests\Product\StoreProductImageRequest;
 use App\Http\Resources\ProductResource;
 use App\Models\Product;
 use App\Services\ProductService;
+use App\Support\QueryContext;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 
@@ -24,7 +25,7 @@ class ProductImageController extends Controller
         $this->productService->addImage($product, $request->file('image'));
 
         return $this->successResponse(
-            new ProductResource($product->fresh(['images'])),
+            new ProductResource($product->fresh(['images'])->loadResourceRelations([], QueryContext::ADMIN)),
             'تم إضافة الصورة بنجاح.',
             201
         );
@@ -38,7 +39,7 @@ class ProductImageController extends Controller
         $this->productService->deleteImage($product, $image);
 
         return $this->successResponse(
-            new ProductResource($product->fresh(['images'])),
+            new ProductResource($product->fresh(['images'])->loadResourceRelations([], QueryContext::ADMIN)),
             'تم حذف الصورة بنجاح.'
         );
     }
@@ -51,7 +52,7 @@ class ProductImageController extends Controller
         $changed = $this->productService->setPrimaryImage($productModel, $targetImage);
 
         return $this->successResponse(
-            new ProductResource($productModel->fresh(['images'])),
+            new ProductResource($productModel->fresh(['images'])->loadResourceRelations([], QueryContext::ADMIN)),
             $changed ? 'تم تعيين الصورة كصورة رئيسية بنجاح.' : 'الصورة هي الصورة الرئيسية بالفعل.'
         );
     }
@@ -68,7 +69,7 @@ class ProductImageController extends Controller
         $this->productService->replacePrimaryImage($product, $primaryImage, $request->file('image'));
 
         return $this->successResponse(
-            new ProductResource($product->fresh(['images'])),
+            new ProductResource($product->fresh(['images'])->loadResourceRelations([], QueryContext::ADMIN)),
             'تم تغيير الصورة الرئيسية بنجاح.'
         );
     }

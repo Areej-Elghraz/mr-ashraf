@@ -133,7 +133,7 @@
     "products": [
       {
         "id": 2, "name": "سرير كابيتونيه", "price": 9500, "description": null,
-        "delivery": { "available": false, "areas": [], "period": null },
+        "delivery": { "available": false, "areas": [], "all_governorates": false, "period": null },
         "specifications": {}, "is_new": true, "is_featured": true
       }
     ]

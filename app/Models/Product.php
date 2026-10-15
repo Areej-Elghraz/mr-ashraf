@@ -351,7 +351,7 @@ class Product extends Model
                 ->fromSub(function ($q) use ($baseQuery, $timeObj) {
                     $q->from('products')
                         ->mergeWheres($baseQuery->wheres ?: [], $baseQuery->bindings['where'] ?? [])
-                        ->selectRaw('products.*, '.self::CURRENTLY_FEATURED_SQL.' as current_featured_sort', [$timeObj, $timeObj]);
+                        ->selectRaw('products.*, '.self::CURRENTLY_FEATURED_SQL.' as current_featured_sort, '.self::ALL_GOVERNORATES_SQL.' as '.self::ALL_GOVERNORATES_ATTRIBUTE, [$timeObj, $timeObj]);
                 }, 'products')
         );
 
@@ -364,6 +364,26 @@ class Product extends Model
      * 1 when the Product is currently Featured at the bound reference time (bind it twice), else 0.
      */
     public const CURRENTLY_FEATURED_SQL = '(CASE WHEN products.featured_from <= ? AND products.featured_until >= ? AND products.featured_cancelled_at IS NULL THEN 1 ELSE 0 END)';
+
+    /**
+     * 1 when the Product's delivery areas cover EVERY existing Governorate (and at least one
+     * exists), else 0. Not a column: ProductResource combines it with `delivery_available`.
+     */
+    public const ALL_GOVERNORATES_SQL = '(CASE WHEN EXISTS (SELECT 1 FROM governorates) AND NOT EXISTS (SELECT 1 FROM governorates AS all_gov WHERE NOT EXISTS (SELECT 1 FROM product_delivery_areas AS all_gov_areas WHERE all_gov_areas.product_id = products.id AND all_gov_areas.governorate_id = all_gov.id)) THEN 1 ELSE 0 END)';
+
+    public const ALL_GOVERNORATES_ATTRIBUTE = 'delivers_to_all_governorates';
+
+    /**
+     * Add the ALL_GOVERNORATES_SQL flag to a Product query (keeps an existing select).
+     */
+    public function scopeWithAllGovernoratesFlag($query)
+    {
+        if ($query->getQuery()->columns === null) {
+            $query->select('products.*');
+        }
+
+        return $query->selectRaw(self::ALL_GOVERNORATES_SQL.' as '.self::ALL_GOVERNORATES_ATTRIBUTE);
+    }
 
     /**
      * Canonical Product listing order as plain ORDER BY expressions (currently Featured,
@@ -448,6 +468,13 @@ class Product extends Model
             $this->load($relations);
         }
 
+        // One query per Product (single-model responses only); kept out of the dirty set.
+        $this->setAttribute(self::ALL_GOVERNORATES_ATTRIBUTE, (int) $this->getConnection()->table($this->getTable())
+            ->where('products.id', $this->getKey())
+            ->selectRaw(self::ALL_GOVERNORATES_SQL.' as flag')
+            ->value('flag'));
+        $this->syncOriginalAttribute(self::ALL_GOVERNORATES_ATTRIBUTE);
+
         return $this;
     }
 
@@ -461,6 +488,9 @@ class Product extends Model
         if (! empty($relations)) {
             $query->with($relations);
         }
+
+        // Collections are re-selected by applyIndexSort, which adds the same flag itself.
+        $query->withAllGovernoratesFlag();
 
         return $query;
     }

@@ -147,6 +147,7 @@ class Supplier extends Model
                     // Serialized is_featured uses the same internal evaluation time as the order.
                     ->select('products.*')
                     ->selectRaw(Product::CURRENTLY_FEATURED_SQL.' as current_featured_sort', [$referenceTime, $referenceTime])
+                    ->withAllGovernoratesFlag()
                     ->orderByCanonicalListing($referenceTime)
                     ->limit($productsLimit);
             }]);

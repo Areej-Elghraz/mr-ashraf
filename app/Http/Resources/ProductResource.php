@@ -2,8 +2,10 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Product;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use LogicException;
 
 class ProductResource extends JsonResource
 {
@@ -68,9 +70,12 @@ class ProductResource extends JsonResource
             }
         }
 
+        $attributes = $this->resource->getAttributes();
+
         $delivery = [
             'available' => (bool) $this->delivery_available,
             'areas' => [],
+            'all_governorates' => (bool) $this->delivery_available && $this->preparedAllGovernorates($attributes),
             'period' => null,
         ];
 
@@ -88,8 +93,6 @@ class ProductResource extends JsonResource
         // Collections prepared with the canonical Featured ordering carry `current_featured_sort`,
         // evaluated at the traversal reference time; serialize that same value. Otherwise
         // (single Show, etc.) evaluate the current state.
-        $attributes = $this->resource->getAttributes();
-
         $isCurrentlyFeatured = array_key_exists('current_featured_sort', $attributes)
             ? (bool) $attributes['current_featured_sort']
             : $this->featured_from !== null
@@ -145,5 +148,29 @@ class ProductResource extends JsonResource
         }
 
         return $response;
+    }
+
+    /**
+     * The flag must be prepared by the Product query/loading logic (withAllGovernoratesFlag,
+     * applyIndexSort, loadResourceRelations); the Resource never queries. A missing flag is a
+     * preparation bug: it fails loudly in local/testing and is reported elsewhere.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    private function preparedAllGovernorates(array $attributes): bool
+    {
+        if (array_key_exists(Product::ALL_GOVERNORATES_ATTRIBUTE, $attributes)) {
+            return (bool) $attributes[Product::ALL_GOVERNORATES_ATTRIBUTE];
+        }
+
+        $missing = new LogicException('ProductResource: delivery.all_governorates was not prepared for product '.$this->resource->getKey().'.');
+
+        if (app()->environment(['local', 'testing'])) {
+            throw $missing;
+        }
+
+        report($missing);
+
+        return false;
     }
 }

@@ -40,6 +40,7 @@
   "delivery": {
     "available": true,
     "areas": [ { "id": 1, "name": "القاهرة" }, { "id": 2, "name": "الجيزة" } ],
+    "all_governorates": false,
     "period": { "from_days": 3, "to_days": 7 }
   },
   "specifications": {
@@ -87,6 +88,7 @@
 | `delivery.available` | boolean |
 | `delivery.period` | `{from_days, to_days}` أو `null` لو التوصيل مش متاح |
 | `delivery.areas` | ⚠️ لو `available=false` ⇒ دايماً `[]`. لو `available=true` ⇒ **المفتاح بيظهر بس لو طلبت `includes[]=deliveryAreas`** (وإلا مش موجود خالص). Admin store/update بيرجّعه دايماً |
+| `delivery.all_governorates` | boolean، **موجود دايماً** جوه `delivery` في كل المسارات (Public/Admin/Trashed، show، collections، nested، والمنتجات جوه المورد أو التصنيف)، **من غير** أي include. `true` بس لو `available=true` **و** المنتج مربوط بكل المحافظات الموجودة في السيستم دلوقتي. `false` لو التوصيل مش متاح، أو لو مفيش محافظات في السيستم خالص، أو لو ناقصه ولو محافظة واحدة. لو اتضافت محافظة جديدة، المنتجات اللي كانت `true` بتبقى `false` لوحدها. **مش بديل** لـ `delivery.areas`: القايمة الكاملة لسه بترجع في `areas` بنفس قواعد الـ include اللي فوق. مثال للعرض: لو `true` اكتب "كل المحافظات"، وإلا اعرض `areas` |
 | `specifications` (Public) | **دايماً JSON object**: فيه بس الحقول اللي `visible=true` وقيمتها مش null. لو مفيش ولا حقل ظاهر ⇒ `{}` — في كل المسارات (show، cursor lists، `paginate=0`، similar، supplier-other، supplier products، nested includes) |
 | `specifications` (Admin) | الستة حقول دايماً بشكل `{value, visible}` |
 | `color` / `size` / `pieces_count` | **نص حر** (max 500)، مش array. مثال `"بيج / بني"` — اعرضه زي ما هو |
@@ -152,14 +154,14 @@ GET /api/v1/public/products?search=دولاب%20زان
   "data": [
     {
       "id": 2, "name": "سرير كابيتونيه", "price": 9500, "description": null,
-      "delivery": { "available": false, "areas": [], "period": null },
+      "delivery": { "available": false, "areas": [], "all_governorates": false, "period": null },
       "specifications": {},
       "is_new": true, "is_featured": true,
       "mainImage": { "id": 3, "url": "http://localhost:8000/storage/product_images/Exiu….jpg", "is_primary": true }
     },
     {
       "id": 4, "name": "تسريحة", "price": 4200, "description": null,
-      "delivery": { "available": false, "areas": [], "period": null },
+      "delivery": { "available": false, "areas": [], "all_governorates": false, "period": null },
       "specifications": {}, "is_new": true, "is_featured": false,
       "mainImage": { "id": 5, "url": "…", "is_primary": true }
     }
@@ -309,6 +311,7 @@ fd.append('featured_until', '2026-10-15 23:59:59');
     "delivery": {
       "available": true,
       "areas": [ { "id": 1, "name": "القاهرة" }, { "id": 2, "name": "الجيزة" } ],
+      "all_governorates": false,
       "period": { "from_days": 3, "to_days": 7 }
     },
     "specifications": {
@@ -496,7 +499,7 @@ fd.append('featured_until', '2026-10-15 23:59:59');
     "name": "كومودينو",
     "price": 2500,
     "description": null,
-    "delivery": { "available": false, "areas": [], "period": null },
+    "delivery": { "available": false, "areas": [], "all_governorates": false, "period": null },
     "specifications": {
       "base_material": { "value": null, "visible": true },
       "color": { "value": null, "visible": true },

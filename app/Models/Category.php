@@ -273,6 +273,7 @@ class Category extends Model
             ->select('products.*', 'preview_candidates.preview_owner_id')
             // Serialized is_featured uses the same internal evaluation time as the order.
             ->selectRaw("{$featured} as current_featured_sort", [$referenceTime, $referenceTime])
+            ->withAllGovernoratesFlag()
             ->selectRaw(
                 "ROW_NUMBER() OVER (PARTITION BY preview_candidates.preview_owner_id ORDER BY {$featured} DESC, products.created_at DESC, products.id DESC) as preview_rank",
                 [$referenceTime, $referenceTime]
