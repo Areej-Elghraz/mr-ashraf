@@ -289,14 +289,15 @@ class CategoryController extends Controller
         $category = Category::withTrashed()->findOrFail($id);
 
         $activeAndTrashedChildrenIds = $category->children()->withTrashed()->pluck('id');
-        $affectedCategoryIds = $activeAndTrashedChildrenIds->push($category->id)->toArray();
 
+        // Products of the category itself and of its children are affected.
         $affectedProductsCount = Product::withTrashed()
-            ->whereIn('category_id', $affectedCategoryIds)
+            ->whereIn('category_id', $activeAndTrashedChildrenIds->concat([$category->id]))
             ->count();
 
         return $this->successResponse([
-            'categories_count' => count($affectedCategoryIds),
+            // Child categories only; the selected category itself is not counted.
+            'categories_count' => $activeAndTrashedChildrenIds->count(),
             'products_count' => $affectedProductsCount,
         ], 'بيانات تأثير الحذف.');
     }

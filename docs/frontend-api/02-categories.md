@@ -519,7 +519,8 @@ name=دواليب ملابس
 
 **D. 200**
 ```json
-{ "success": true, "message": "بيانات تأثير الحذف.", "data": { "categories_count": 1, "products_count": 0 } }
+{ "success": true, "message": "بيانات تأثير الحذف.", "data": { "categories_count": 0, "products_count": 0 } }
 ```
-- `categories_count` بيشمل التصنيف نفسه.
+- `categories_count` = عدد التصنيفات الفرعية (الأبناء) بس، من غير التصنيف نفسه. تصنيف من غير أبناء ⇒ `0`.
+- `products_count` = منتجات التصنيف نفسه + منتجات أبنائه.
 - **F:** اعرضها في dialog التأكيد قبل delete/force.

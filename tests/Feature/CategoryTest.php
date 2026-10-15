@@ -270,8 +270,70 @@ class CategoryTest extends TestCase
             ->getJson("/api/v1/admin/categories/{$parent->id}/delete-impact");
 
         $response->assertStatus(200)
-            ->assertJsonPath('data.categories_count', 2)
+            ->assertJsonPath('data.categories_count', 1)
             ->assertJsonPath('data.products_count', 2);
+    }
+
+    public function test_impact_preview_counts_only_child_categories_excluding_the_selected_one()
+    {
+        $admin = User::factory()->create();
+        $token = $admin->createToken('admin', ['access'])->plainTextToken;
+
+        $parent = Category::factory()->create();
+        $children = Category::factory()->count(4)->create(['parent_id' => $parent->id]);
+        Product::factory()->count(2)->create(['category_id' => $parent->id]);
+        foreach ($children as $child) {
+            Product::factory()->count(2)->create(['category_id' => $child->id]);
+        }
+        Category::factory()->create(); // unrelated category is never counted
+
+        $this->withHeaders(['Authorization' => "Bearer $token"])
+            ->getJson("/api/v1/admin/categories/{$parent->id}/delete-impact")
+            ->assertOk()
+            ->assertJsonPath('data.categories_count', 4)
+            ->assertJsonPath('data.products_count', 10);
+
+        // Same counts once the Parent (and with it the children and products) is soft-deleted.
+        $this->withHeaders(['Authorization' => "Bearer $token"])
+            ->deleteJson("/api/v1/admin/categories/{$parent->id}", ['confirm' => true])
+            ->assertOk();
+        $this->assertSoftDeleted($parent);
+        $this->assertSoftDeleted($children->first());
+
+        $this->withHeaders(['Authorization' => "Bearer $token"])
+            ->getJson("/api/v1/admin/categories/{$parent->id}/delete-impact")
+            ->assertOk()
+            ->assertJsonPath('data.categories_count', 4)
+            ->assertJsonPath('data.products_count', 10);
+    }
+
+    public function test_impact_preview_for_a_category_without_children_returns_zero_categories()
+    {
+        $admin = User::factory()->create();
+        $token = $admin->createToken('admin', ['access'])->plainTextToken;
+
+        $parent = Category::factory()->create();
+        $child = Category::factory()->create(['parent_id' => $parent->id]);
+        $lonelyParent = Category::factory()->create();
+        Product::factory()->count(3)->create(['category_id' => $child->id]);
+        Product::factory()->create(['category_id' => $parent->id]);
+
+        // A Child category (no children of its own): only its own products.
+        $this->withHeaders(['Authorization' => "Bearer $token"])
+            ->getJson("/api/v1/admin/categories/{$child->id}/delete-impact")
+            ->assertOk()
+            ->assertExactJson([
+                'success' => true,
+                'message' => 'بيانات تأثير الحذف.',
+                'data' => ['categories_count' => 0, 'products_count' => 3],
+            ]);
+
+        // A Parent category without children or products.
+        $this->withHeaders(['Authorization' => "Bearer $token"])
+            ->getJson("/api/v1/admin/categories/{$lonelyParent->id}/delete-impact")
+            ->assertOk()
+            ->assertJsonPath('data.categories_count', 0)
+            ->assertJsonPath('data.products_count', 0);
     }
 
     public function test_category_overlapping_visibility()
