@@ -30,6 +30,8 @@ class NotificationResource extends JsonResource
                 'type' => $isProduct ? 'product' : 'supplier',
                 'id' => $isProduct ? $this->product_id : $this->supplier_id,
             ],
+            // Current Product primary image / Supplier logo (null when none).
+            'image_url' => $this->resource->subjectImageUrl(),
             'published_at' => $this->published_at,
         ];
     }

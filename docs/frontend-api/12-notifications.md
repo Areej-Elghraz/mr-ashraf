@@ -21,11 +21,14 @@ Feed إشعارات **عام ومشترك** (مفيش حسابات للمستخ�
   "title": "منتج مميز جديد",
   "body": "كنبة مودرن",
   "subject": { "type": "product", "id": 42 },
+  "image_url": "https://<host>/storage/product_images/x.jpg",
   "published_at": "2026-11-01T10:00:00.000000Z"
 }
 ```
 - `subject` كفاية تفتح بيه صفحة المنتج (`/public/products/{id}`) أو المورد (`/public/suppliers/{id}`).
 - `title`/`body` نص ثابت اتاخد وقت الحدث (لو اسم المنتج اتغير بعد كده، الإشعار مش بيتغير).
+- `image_url`: الصورة **الحالية** (مش نسخة وقت الحدث): الصورة الرئيسية للمنتج في `product_featured`، ولوجو المورد في `supplier_verified`. `null` لو مفيش صورة. URL كامل زي باقي صور الـ API.
+- `published_at` = وقت **نشر** الإشعار (UTC)، مش وقت بداية التمييز. تمييز بيبدأ في المستقبل بيتنشر خلال حوالي دقيقة من بدايته الفعلية بتوقيت UTC.
 - `id` هوية الإشعار بس. **مش** هو الـ marker بتاع العدّ (شوف `latest_id` تحت). متقارنش `id` بـ `latest_id`.
 
 ## إمتى الإشعار يظهر
@@ -120,6 +123,13 @@ Feed إشعارات **عام ومشترك** (مفيش حسابات للمستخ�
 - اطلب إذن الإشعارات: iOS، و Android 13+ (`POST_NOTIFICATIONS`).
 - Android: اعمل notification channel بالـ id **`mr_ashraf_notifications`** (الإشعار بيوصل عليه). الصوت في iOS `default`.
 
+### الصورة في الـ Push
+- لو صورة المنتج أو لوجو المورد ليها URL بـ **HTTPS**، السيرفر بيبعتها في `notification.image`، وفي `apns.fcm_options.image` مع `mutable-content: 1` لـ iOS، وفي `data.image_url`. لو مفيش صورة أو الـ URL مش HTTPS (زي `http://localhost` وقت التطوير) الـ push بيتبعت من غير صورة و`data.image_url` = `""`.
+- **Android:** بيعرض الصورة لوحده (big picture) في الخلفية. أقصى حجم للصورة **1 MB**؛ صورنا ممكن توصل 2 MB ومش بنضغطها، فالصورة الكبيرة ممكن متظهرش (الإشعار نفسه بيوصل). JPEG/PNG مدعومين بالكامل؛ WebP/GIF الدعم بيختلف.
+- **iOS:** لازم **Notification Service Extension** في التطبيق (`FirebaseMessaging` / `FIRMessagingExtensionHelper`)، وإلا الإشعار بيوصل من غير صورة.
+- **التطبيق مفتوح (foreground):** اعرض الصورة في الـ local notification من `data.image_url` (`BigPictureStyleInformation` في `flutter_local_notifications`).
+- الصورة اللي في الـ push هي الصورة وقت الإرسال؛ الـ feed بيرجّع الصورة الحالية دايماً.
+
 ### شكل الرسالة
 ```json
 {
@@ -129,7 +139,8 @@ Feed إشعارات **عام ومشترك** (مفيش حسابات للمستخ�
     "type": "product_featured",
     "subject_type": "product",
     "subject_id": "42",
-    "published_seq": "7"
+    "published_seq": "7",
+    "image_url": "https://<host>/storage/product_images/x.jpg"
   }
 }
 ```

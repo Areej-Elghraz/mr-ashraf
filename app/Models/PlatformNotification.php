@@ -76,6 +76,34 @@ class PlatformNotification extends Model
     }
 
     /**
+     * Eager-load what subjectImageUrl() reads (a fixed number of queries per page).
+     */
+    public function scopeWithSubjectImage($query)
+    {
+        return $query->with(['product.mainImage', 'supplier']);
+    }
+
+    /**
+     * The subject's CURRENT image (not a snapshot): the Product's primary image or the
+     * Supplier's logo, as an absolute public URL built like ProductResource /
+     * SupplierResource. Reads only already-loaded relations (withSubjectImage) and never
+     * queries; null when not loaded or when the subject has no image.
+     */
+    public function subjectImageUrl(): ?string
+    {
+        if ($this->type === self::TYPE_PRODUCT_FEATURED) {
+            $product = $this->relationLoaded('product') ? $this->product : null;
+            $image = $product?->relationLoaded('mainImage') ? $product->mainImage : null;
+
+            return $image?->path ? url('storage/'.$image->path) : null;
+        }
+
+        $supplier = $this->relationLoaded('supplier') ? $this->supplier : null;
+
+        return $supplier?->logo ? asset('storage/'.$supplier->logo) : null;
+    }
+
+    /**
      * The subject is publicly visible now and this row's activation is the subject's current
      * one (an obsolete activation never comes back):
      * - product_featured: Product::publiclyEligible, currently Featured (PHP now(), as

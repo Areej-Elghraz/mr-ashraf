@@ -140,6 +140,19 @@ Without the scheduler, writes still notify immediately (featuring a product now,
 visible supplier), but a **future** Featured schedule is never notified when it starts, and
 a subject that was hidden when it was featured/verified is never published once shown.
 
+**Local development:** there is no cron locally. To see future Featured schedules (and
+subjects shown again) publish, keep the scheduler running in a separate terminal:
+
+```bash
+php artisan schedule:work
+```
+
+It runs `notifications:sync` (and the disabled-by-default `notifications:push`) every minute.
+A single manual run is `php artisan notifications:sync`. Featured dates are sent as ISO 8601
+with `Z` or an offset (naive values are rejected with 422) and are compared in UTC, so a
+schedule starting at `2026-10-16T08:10:00Z` publishes at 08:10 UTC (11:10 in UTC+3), within
+about a minute while the scheduler runs. `published_at` is that publication time.
+
 Checks to do on the server before relying on it (nothing here is assumed about Hostinger):
 
 1. The hosting panel allows a cron entry **every minute**. If the smallest interval is
@@ -238,6 +251,14 @@ within the deadline plus database time (≤ about 50 s), before the next minute'
 - Redirects are never followed (a 3xx is an ambiguous outcome) and every push uses a fresh
   connection (Laravel builds a new client per request), so a transport-level resend of an
   already-delivered request cannot happen across pushes.
+
+Push images: a notification push carries the subject's current image (Product primary image or
+Supplier logo) only when its URL is HTTPS. The push runs from the CLI, where Laravel builds
+URLs from `APP_URL`, so production `APP_URL` must be the public **https://** API domain
+(`http://localhost` produces pushes without images). Android shows images up to 1 MB; iOS
+needs a Notification Service Extension in the app (see docs/frontend-api/12-notifications.md).
+If HTTPS is terminated by a proxy/CDN in front of PHP, make sure Laravel sees the request as
+HTTPS (trusted proxies) so the feed `image_url` values are https as well.
 
 Checks before setting `FCM_ENABLED=true` in production (nothing here is assumed about the
 host):

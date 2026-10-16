@@ -5,9 +5,11 @@ namespace Tests\Feature;
 use App\Models\Category;
 use App\Models\PlatformNotification;
 use App\Models\Product;
+use App\Models\ProductImage;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Services\NotificationService;
+use App\Services\ProductService;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -72,8 +74,8 @@ class PlatformNotificationTest extends TestCase
     private function schedule(Product $product, ?int $fromHours, ?int $untilHours)
     {
         return $this->admin('PATCH', "products/{$product->id}", [
-            'featured_from' => $fromHours === null ? null : now()->addHours($fromHours)->format('Y-m-d H:i:s'),
-            'featured_until' => $untilHours === null ? null : now()->addHours($untilHours)->format('Y-m-d H:i:s'),
+            'featured_from' => $fromHours === null ? null : now()->addHours($fromHours)->toIso8601ZuluString(),
+            'featured_until' => $untilHours === null ? null : now()->addHours($untilHours)->toIso8601ZuluString(),
         ])->assertOk();
     }
 
@@ -161,6 +163,7 @@ class PlatformNotificationTest extends TestCase
             'title' => 'منتج مميز جديد',
             'body' => 'كنبة مودرن',
             'subject' => ['type' => 'product', 'id' => $product->id],
+            'image_url' => null, // the factory Product has no images
             'published_at' => $second->published_at->toJSON(),
         ], $response->json('data.0'));
         $this->assertSame([
@@ -169,6 +172,7 @@ class PlatformNotificationTest extends TestCase
             'title' => 'مورد موثّق جديد',
             'body' => 'معرض النور',
             'subject' => ['type' => 'supplier', 'id' => $this->supplier->id],
+            'image_url' => asset('storage/'.$this->supplier->logo),
             'published_at' => $first->published_at->toJSON(),
         ], $response->json('data.1'));
         $this->assertSame([1, 2], [$first->published_seq, $second->published_seq]);
@@ -176,7 +180,7 @@ class PlatformNotificationTest extends TestCase
         $this->assertArrayHasKey('links', $response->json());
 
         // No internal fields (sequence numbers, push bookkeeping, raw FKs) in the payload.
-        $this->assertSame(['id', 'type', 'title', 'body', 'subject', 'published_at'], array_keys($response->json('data.0')));
+        $this->assertSame(['id', 'type', 'title', 'body', 'subject', 'image_url', 'published_at'], array_keys($response->json('data.0')));
     }
 
     public function test_empty_feed_is_an_array_and_paginate_zero_is_supported(): void
@@ -280,6 +284,99 @@ class PlatformNotificationTest extends TestCase
     }
 
     /*
+    | image_url: the subject's CURRENT image
+    */
+
+    public function test_feed_image_url_is_the_current_product_primary_image_or_supplier_logo(): void
+    {
+        $product = $this->product(['name' => 'بصورة']);
+        $primary = ProductImage::create(['product_id' => $product->id, 'path' => 'product_images/primary.jpg', 'is_primary' => true]);
+        $gallery = ProductImage::create(['product_id' => $product->id, 'path' => 'product_images/gallery.jpg', 'is_primary' => false]);
+        $this->featured($product);
+        $this->admin('POST', "suppliers/{$this->supplier->id}/verify");
+
+        $noLogo = Supplier::factory()->create(['is_verified' => false, 'logo' => null]);
+        $this->admin('POST', "suppliers/{$noLogo->id}/verify");
+        $noImage = $this->featured(name: 'بدون صورة');
+
+        $byBody = fn () => collect($this->feed()->json('data'))->pluck('image_url', 'body')->all();
+
+        $this->assertSame([
+            'بدون صورة' => null,
+            $noLogo->name => null,
+            'معرض النور' => asset('storage/'.$this->supplier->logo),
+            'بصورة' => url('storage/product_images/primary.jpg'),
+        ], $byBody());
+
+        // The CURRENT image, not a snapshot: a new primary image / logo shows up immediately.
+        app(ProductService::class)->setPrimaryImage($product, $gallery);
+        $this->supplier->update(['logo' => 'suppliers/logos/new-logo.png']);
+        $this->assertSame(url('storage/product_images/gallery.jpg'), $byBody()['بصورة']);
+        $this->assertSame(asset('storage/suppliers/logos/new-logo.png'), $byBody()['معرض النور']);
+        $this->assertSame($primary->id, $primary->fresh()->id);
+        unset($noImage);
+    }
+
+    public function test_feed_queries_stay_constant_with_images(): void
+    {
+        $measure = function (): int {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $this->feed('?limit=16');
+            $count = count(DB::getQueryLog());
+            DB::disableQueryLog();
+
+            return $count;
+        };
+
+        $withImage = function (string $name) {
+            $product = $this->product(['name' => $name]);
+            ProductImage::create(['product_id' => $product->id, 'path' => "product_images/{$name}.jpg", 'is_primary' => true]);
+            $this->featured($product);
+        };
+
+        $withImage('a');
+        $this->admin('POST', "suppliers/{$this->supplier->id}/verify");
+        $before = $measure();
+
+        foreach (range(1, 6) as $i) {
+            $withImage("p{$i}");
+            $this->admin('POST', 'suppliers/'.Supplier::factory()->create(['is_verified' => false])->id.'/verify');
+        }
+
+        $this->assertSame($before, $measure(), 'No N+1: images are eager-loaded.');
+        $this->assertCount(14, array_filter(array_column($this->feed('?limit=16')->json('data'), 'image_url')));
+    }
+
+    /*
+    | UTC: explicit-offset input, activation at the real instant, publication time
+    */
+
+    public function test_a_future_schedule_sent_with_an_offset_is_published_at_its_real_utc_instant(): void
+    {
+        $product = $this->product(['name' => 'موعد']);
+        // Now is T0 = 10:00 UTC. 14:00 at +03:00 is 11:00 UTC: the schedule starts in one hour.
+        $this->admin('PATCH', "products/{$product->id}", [
+            'featured_from' => '2026-11-01T14:00:00+03:00',
+            'featured_until' => '2026-11-02T14:00:00+03:00',
+        ])->assertOk()
+            ->assertJsonPath('data.featured_from', '2026-11-01T11:00:00.000000Z')
+            ->assertJsonPath('data.featured_until', '2026-11-02T11:00:00.000000Z');
+
+        $this->travelTo(Carbon::parse('2026-11-01T10:59:59Z'));
+        app(NotificationService::class)->sync();
+        $this->assertCount(0, $this->productEvents($product), 'Not before its UTC start.');
+
+        $this->travelTo(Carbon::parse('2026-11-01T11:00:30Z'));
+        app(NotificationService::class)->sync();
+        $event = $this->productEvents($product)->sole();
+
+        // published_at is the PUBLICATION time (the sync run), not featured_from.
+        $this->assertSame('2026-11-01T11:00:30.000000Z', $event->published_at->toJSON());
+        $this->assertSame('2026-11-01T11:00:30.000000Z', $this->feed()->json('data.0.published_at'));
+    }
+
+    /*
     | Featured activations
     */
 
@@ -370,15 +467,15 @@ class PlatformNotificationTest extends TestCase
         $until = now()->addHours(50);
         $send = fn (array $data) => $this->admin('PATCH', "products/{$product->id}", $data)->assertOk();
 
-        $send(['featured_from' => $from->format('Y-m-d H:i:s'), 'featured_until' => $until->format('Y-m-d H:i:s')]);
+        $send(['featured_from' => $from->toIso8601ZuluString(), 'featured_until' => $until->toIso8601ZuluString()]);
         $this->assertSame(1, $product->fresh()->featured_activation_seq);
         $updatedAt = $product->fresh()->updated_at;
         $this->travel(1)->minutes();
 
         // Same instants, same format / another accepted format / one of the two keys only.
-        $send(['featured_from' => $from->format('Y-m-d H:i:s'), 'featured_until' => $until->format('Y-m-d H:i:s')]);
+        $send(['featured_from' => $from->toIso8601ZuluString(), 'featured_until' => $until->toIso8601ZuluString()]);
         $send(['featured_from' => $from->copy()->setTimezone('+03:00')->toIso8601String(), 'featured_until' => $until->copy()->setTimezone('+03:00')->toIso8601String()]);
-        $send(['featured_until' => $until->format('Y-m-d H:i:s')]);
+        $send(['featured_until' => $until->toIso8601ZuluString()]);
         $this->assertSame(1, $product->fresh()->featured_activation_seq);
         $this->assertTrue($product->fresh()->updated_at->eq($updatedAt), 'A no-op resubmission writes nothing.');
 
@@ -389,11 +486,11 @@ class PlatformNotificationTest extends TestCase
 
         // An expired schedule resubmitted unchanged stays the same (inactive) activation.
         $this->travel(51)->hours();
-        $send(['featured_from' => $from->format('Y-m-d H:i:s'), 'featured_until' => $until->format('Y-m-d H:i:s')]);
+        $send(['featured_from' => $from->toIso8601ZuluString(), 'featured_until' => $until->toIso8601ZuluString()]);
         $this->assertSame(1, $product->fresh()->featured_activation_seq);
 
         // Genuine changes still advance: extending the ended schedule reactivates it now.
-        $send(['featured_until' => now()->addDay()->format('Y-m-d H:i:s')]);
+        $send(['featured_until' => now()->addDay()->toIso8601ZuluString()]);
         $this->assertSame(2, $product->fresh()->featured_activation_seq);
         $this->assertSame([2], $this->productEvents($product)->pluck('activation')->all());
 
@@ -401,7 +498,7 @@ class PlatformNotificationTest extends TestCase
         $this->admin('POST', "products/{$product->id}/cancel-featured")->assertOk();
         $this->assertSame(3, $product->fresh()->featured_activation_seq);
         $fresh = $product->fresh();
-        $send(['featured_from' => $fresh->featured_from->format('Y-m-d H:i:s'), 'featured_until' => $fresh->featured_until->format('Y-m-d H:i:s')]);
+        $send(['featured_from' => $fresh->featured_from->toIso8601ZuluString(), 'featured_until' => $fresh->featured_until->toIso8601ZuluString()]);
         $this->assertNull($product->fresh()->featured_cancelled_at);
         $this->assertSame(4, $product->fresh()->featured_activation_seq);
         $this->assertSame([2, 4], $this->productEvents($product)->pluck('activation')->all());
@@ -425,8 +522,8 @@ class PlatformNotificationTest extends TestCase
             'price' => 100,
             'supplier_id' => $this->supplier->id,
             'category_id' => $this->category->id,
-            'featured_from' => now()->addHours($from)->format('Y-m-d H:i:s'),
-            'featured_until' => now()->addHours(48)->format('Y-m-d H:i:s'),
+            'featured_from' => now()->addHours($from)->toIso8601ZuluString(),
+            'featured_until' => now()->addHours(48)->toIso8601ZuluString(),
             'images' => [['file' => UploadedFile::fake()->image('a.jpg'), 'is_primary' => 1]],
         ];
 

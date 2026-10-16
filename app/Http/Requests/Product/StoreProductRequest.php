@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Product;
 
 use App\Rules\MaxUtf8Bytes;
+use App\Rules\TimezoneAwareDateTime;
 use App\Support\ImagePolicy;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -54,8 +55,9 @@ class StoreProductRequest extends FormRequest
 
             // Lifecycle and Featured
             'is_visible' => 'nullable|boolean',
-            'featured_from' => 'nullable|date|required_with:featured_until',
-            'featured_until' => 'nullable|date|required_with:featured_from|after_or_equal:featured_from',
+            // Time-zone-aware ISO 8601 only (Z or offset); naive and date-only values are 422.
+            'featured_from' => ['nullable', 'bail', new TimezoneAwareDateTime, 'required_with:featured_until'],
+            'featured_until' => ['nullable', 'bail', new TimezoneAwareDateTime, 'required_with:featured_from', 'after_or_equal:featured_from'],
 
             // Images: 1..ImagePolicy::maxProductImages() entries, each images[i][file] +
             // images[i][is_primary]; exactly one primary.

@@ -158,7 +158,7 @@ class ProductNewFeaturedTest extends TestCase
     {
         $product = $this->product(1, [
             'name' => 'Sofa', 'price' => 100, 'color' => 'Beige',
-            'featured_from' => '2026-10-06 00:00:00', 'featured_until' => '2026-10-07 00:00:00',
+            'featured_from' => '2026-10-06T00:00:00Z', 'featured_until' => '2026-10-07T00:00:00Z',
         ]);
 
         $this->travelTo($this->t0->copy()->addHours(5));
@@ -168,8 +168,8 @@ class ProductNewFeaturedTest extends TestCase
             'color' => 'Beige',
             'supplier_id' => (string) $product->supplier_id,
             'category_id' => $product->category_id,
-            'featured_from' => '2026-10-06 00:00:00',
-            'featured_until' => '2026-10-07 00:00:00',
+            'featured_from' => '2026-10-06T00:00:00Z',
+            'featured_until' => '2026-10-07T00:00:00Z',
         ])->assertOk();
 
         $this->assertNewStartedAt($this->t0, $product);
@@ -184,7 +184,7 @@ class ProductNewFeaturedTest extends TestCase
         $product = $this->product();
         $this->travelTo($this->t0->copy()->addHours(96));
 
-        $this->admin('PATCH', "/api/v1/admin/products/{$product->id}", ['price' => 999, 'featured_from' => '2026-10-09 00:00:00', 'featured_until' => '2026-10-20 00:00:00'])->assertOk();
+        $this->admin('PATCH', "/api/v1/admin/products/{$product->id}", ['price' => 999, 'featured_from' => '2026-10-09T00:00:00Z', 'featured_until' => '2026-10-20T00:00:00Z'])->assertOk();
 
         $this->assertNewStartedAt($this->t0, $product);
         $this->assertFalse($this->isNewViaApi($product));
@@ -323,10 +323,10 @@ class ProductNewFeaturedTest extends TestCase
 
     public function test_featured_schedule_change_restarts_same_schedule_does_not_and_cancel_does_not(): void
     {
-        $product = $this->product(1, ['featured_from' => '2026-10-05 00:00:00', 'featured_until' => '2026-10-10 00:00:00']);
+        $product = $this->product(1, ['featured_from' => '2026-10-05T00:00:00Z', 'featured_until' => '2026-10-10T00:00:00Z']);
 
         $this->travelTo($this->t0->copy()->addHours(1));
-        $this->admin('PATCH', "/api/v1/admin/products/{$product->id}", ['featured_from' => '2026-10-05 00:00:00', 'featured_until' => '2026-10-10 00:00:00'])->assertOk();
+        $this->admin('PATCH', "/api/v1/admin/products/{$product->id}", ['featured_from' => '2026-10-05T00:00:00Z', 'featured_until' => '2026-10-10T00:00:00Z'])->assertOk();
         $this->assertNewStartedAt($this->t0, $product);
 
         $this->admin('POST', "/api/v1/admin/products/{$product->id}/cancel-featured")->assertOk()->assertJsonPath('data.is_featured', false);
@@ -334,7 +334,7 @@ class ProductNewFeaturedTest extends TestCase
 
         $edit = $this->t0->copy()->addHours(2);
         $this->travelTo($edit);
-        $this->admin('PATCH', "/api/v1/admin/products/{$product->id}", ['featured_until' => '2026-10-12 00:00:00'])->assertOk()->assertJsonPath('data.is_featured', true);
+        $this->admin('PATCH', "/api/v1/admin/products/{$product->id}", ['featured_until' => '2026-10-12T00:00:00Z'])->assertOk()->assertJsonPath('data.is_featured', true);
         $this->assertNewStartedAt($edit, $product);
     }
 
@@ -532,12 +532,12 @@ class ProductNewFeaturedTest extends TestCase
         $product = $this->product(1);
         $uri = "/api/v1/admin/products/{$product->id}";
 
-        $this->admin('PATCH', $uri, ['featured_from' => '2026-10-06 00:00:00'])->assertUnprocessable()->assertJsonValidationErrors(['featured']);
-        $this->admin('PATCH', $uri, ['featured_from' => '2026-10-08 00:00:00', 'featured_until' => '2026-10-07 00:00:00'])->assertUnprocessable()->assertJsonValidationErrors(['featured_until']);
-        $this->admin('PATCH', $uri, ['featured_from' => 'not-a-date', 'featured_until' => '2026-10-07 00:00:00'])->assertUnprocessable()->assertJsonValidationErrors(['featured_from']);
+        $this->admin('PATCH', $uri, ['featured_from' => '2026-10-06T00:00:00Z'])->assertUnprocessable()->assertJsonValidationErrors(['featured']);
+        $this->admin('PATCH', $uri, ['featured_from' => '2026-10-08T00:00:00Z', 'featured_until' => '2026-10-07T00:00:00Z'])->assertUnprocessable()->assertJsonValidationErrors(['featured_until']);
+        $this->admin('PATCH', $uri, ['featured_from' => 'not-a-date', 'featured_until' => '2026-10-07T00:00:00Z'])->assertUnprocessable()->assertJsonValidationErrors(['featured_from']);
 
         // Equal boundaries are allowed (inclusive schedule).
-        $this->admin('PATCH', $uri, ['featured_from' => '2026-10-05 10:00:00', 'featured_until' => '2026-10-05 10:00:00'])->assertOk()->assertJsonPath('data.is_featured', true);
+        $this->admin('PATCH', $uri, ['featured_from' => '2026-10-05T10:00:00Z', 'featured_until' => '2026-10-05T10:00:00Z'])->assertOk()->assertJsonPath('data.is_featured', true);
 
         // Removing the schedule entirely.
         $this->admin('PATCH', $uri, ['featured_from' => null, 'featured_until' => null])->assertOk()->assertJsonPath('data.is_featured', false);
@@ -551,9 +551,9 @@ class ProductNewFeaturedTest extends TestCase
             'images' => [['file' => UploadedFile::fake()->image('a.jpg'), 'is_primary' => 1]],
         ], $extra));
 
-        $store(['featured_from' => '2026-10-06 00:00:00'])->assertUnprocessable()->assertJsonValidationErrors(['featured_until']);
-        $store(['featured_from' => '2026-10-08 00:00:00', 'featured_until' => '2026-10-07 00:00:00'])->assertUnprocessable()->assertJsonValidationErrors(['featured_until']);
-        $store(['featured_from' => '2026-10-05 09:00:00', 'featured_until' => '2026-10-06 00:00:00'])->assertCreated()->assertJsonPath('data.is_featured', true);
+        $store(['featured_from' => '2026-10-06T00:00:00Z'])->assertUnprocessable()->assertJsonValidationErrors(['featured_until']);
+        $store(['featured_from' => '2026-10-08T00:00:00Z', 'featured_until' => '2026-10-07T00:00:00Z'])->assertUnprocessable()->assertJsonValidationErrors(['featured_until']);
+        $store(['featured_from' => '2026-10-05T09:00:00Z', 'featured_until' => '2026-10-06T00:00:00Z'])->assertCreated()->assertJsonPath('data.is_featured', true);
     }
 
     public function test_cancel_featured_contract_is_preserved(): void
@@ -651,20 +651,57 @@ class ProductNewFeaturedTest extends TestCase
         $this->assertSame(['2026-10-01 07:00:00', '2026-10-01 07:00:00'], $this->rawSchedule($product));
     }
 
-    public function test_naive_datetimes_keep_the_utc_application_convention(): void
+    /**
+     * D1: featured_from / featured_until must carry an explicit time zone (Z or offset).
+     * Time-zone-naive and date-only values are ambiguous and rejected with 422 on Store and
+     * Update; nothing is persisted. Explicit UTC is stored and returned unchanged (Z).
+     */
+    public function test_timezone_naive_and_date_only_values_are_rejected(): void
     {
-        $product = $this->product(1);
+        $product = $this->product(1, ['featured_from' => '2026-10-04T00:00:00Z', 'featured_until' => '2026-10-20T00:00:00Z']);
+        $uri = "/api/v1/admin/products/{$product->id}";
+        $before = $this->rawSchedule($product);
 
-        $this->admin('PATCH', "/api/v1/admin/products/{$product->id}", ['featured_from' => '2026-10-06 00:00:00', 'featured_until' => '2026-10-10 23:59:59'])->assertOk()
+        $invalid = [
+            'naive with space' => '2026-10-06 00:00:00',
+            'naive ISO' => '2026-10-06T00:00:00',
+            'naive ISO without seconds' => '2026-10-06T00:00',
+            'date only' => '2026-10-06',
+            'lowercase z' => '2026-10-06T00:00:00z',
+            'offset hours only' => '2026-10-06T00:00:00+03',
+            'impossible date' => '2026-02-30T00:00:00Z',
+            'impossible hour' => '2026-10-06T24:00:00Z',
+            'impossible offset' => '2026-10-06T00:00:00+24:00',
+            'seven fractional digits' => '2026-10-06T00:00:00.1234567Z',
+            'not a date' => 'tomorrow',
+            'unix timestamp' => '1792123200',
+        ];
+
+        foreach ($invalid as $label => $value) {
+            $this->admin('PATCH', $uri, ['featured_from' => $value, 'featured_until' => '2026-10-10T00:00:00Z'])
+                ->assertUnprocessable()->assertJsonValidationErrors(['featured_from']);
+            $this->admin('PATCH', $uri, ['featured_from' => '2026-10-06T00:00:00Z', 'featured_until' => $value])
+                ->assertUnprocessable()->assertJsonValidationErrors(['featured_until']);
+            $this->storeProduct(['featured_from' => $value, 'featured_until' => '2026-10-10T00:00:00Z'])
+                ->assertUnprocessable()->assertJsonValidationErrors(['featured_from']);
+        }
+
+        $this->assertSame($before, $this->rawSchedule($product), 'A rejected value changes nothing.');
+        $this->assertSame(1, Product::count());
+
+        // The exact error text names the expected format.
+        $this->admin('PATCH', $uri, ['featured_from' => '2026-10-06 00:00:00', 'featured_until' => '2026-10-10T00:00:00Z'])
+            ->assertJsonPath('errors.featured_from.0', 'يجب أن يكون تاريخ بداية التمييز تاريخًا ووقتًا بصيغة ISO 8601 مع المنطقة الزمنية، مثل 2026-10-16T07:00:00Z أو 2026-10-16T10:00:00+03:00.');
+
+        // Explicit UTC (and null to remove) keep working; output is ISO 8601 UTC with Z.
+        $this->admin('PATCH', $uri, ['featured_from' => '2026-10-06T00:00:00Z', 'featured_until' => '2026-10-10T23:59:59Z'])->assertOk()
             ->assertJsonPath('data.featured_from', '2026-10-06T00:00:00.000000Z')
             ->assertJsonPath('data.featured_until', '2026-10-10T23:59:59.000000Z');
-
         $this->assertSame(['2026-10-06 00:00:00', '2026-10-10 23:59:59'], $this->rawSchedule($product));
-
-        $stored = $this->storeProduct(['featured_from' => '2026-10-06 00:00:00', 'featured_until' => '2026-10-10 23:59:59'])->assertCreated();
-        $this->assertSame(['2026-10-06 00:00:00', '2026-10-10 23:59:59'], $this->rawSchedule($stored->json('data.id')));
+        $this->admin('PATCH', $uri, ['featured_from' => null, 'featured_until' => null])->assertOk()->assertJsonPath('data.featured_from', null);
 
         $this->travelTo(Carbon::parse('2026-10-06 00:00:00', 'UTC'));
+        $this->admin('PATCH', $uri, ['featured_from' => '2026-10-06T03:00:00+03:00', 'featured_until' => '2026-10-07T00:00:00Z'])->assertOk();
         $this->assertTrue($this->getJson("/api/v1/public/products/{$product->id}")->json('data.is_featured'));
     }
 
@@ -672,7 +709,7 @@ class ProductNewFeaturedTest extends TestCase
 
     public function test_reactivating_a_cancelled_schedule_while_new_restarts_new(): void
     {
-        $schedule = ['featured_from' => '2026-10-05 00:00:00', 'featured_until' => '2026-10-10 00:00:00'];
+        $schedule = ['featured_from' => '2026-10-05T00:00:00Z', 'featured_until' => '2026-10-10T00:00:00Z'];
         $product = $this->product(1, $schedule);
 
         $this->travelTo($this->t0->copy()->addHours(1));
@@ -691,7 +728,7 @@ class ProductNewFeaturedTest extends TestCase
 
     public function test_reactivating_after_new_expired_does_not_revive_new(): void
     {
-        $schedule = ['featured_from' => '2026-10-05 00:00:00', 'featured_until' => '2026-10-20 00:00:00'];
+        $schedule = ['featured_from' => '2026-10-05T00:00:00Z', 'featured_until' => '2026-10-20T00:00:00Z'];
         $product = $this->product(1, $schedule);
 
         $this->travelTo($this->t0->copy()->addHours(100));
@@ -706,13 +743,14 @@ class ProductNewFeaturedTest extends TestCase
 
     public function test_identical_schedule_on_an_active_product_is_a_no_op_in_any_equivalent_notation(): void
     {
-        $product = $this->product(1, ['featured_from' => '2026-10-05 07:00:00', 'featured_until' => '2026-10-10 07:00:00']);
+        $product = $this->product(1, ['featured_from' => '2026-10-05T07:00:00Z', 'featured_until' => '2026-10-10T07:00:00Z']);
         $this->travelTo($this->t0->copy()->addHours(2));
 
         foreach ([
-            ['featured_from' => '2026-10-05 07:00:00', 'featured_until' => '2026-10-10 07:00:00'],
             ['featured_from' => '2026-10-05T07:00:00Z', 'featured_until' => '2026-10-10T07:00:00Z'],
+            ['featured_from' => '2026-10-05T07:00:00.000Z', 'featured_until' => '2026-10-10T07:00:00.000Z'],
             ['featured_from' => '2026-10-05T10:00:00+03:00', 'featured_until' => '2026-10-10T10:00:00+03:00'],
+            ['featured_from' => '2026-10-05T09:00:00+0200', 'featured_until' => '2026-10-10T09:00:00+0200'],
         ] as $sameInstants) {
             $this->admin('PATCH', "/api/v1/admin/products/{$product->id}", $sameInstants)->assertOk()->assertJsonPath('data.is_featured', true);
             $this->assertNewStartedAt($this->t0, $product);

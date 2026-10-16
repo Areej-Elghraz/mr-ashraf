@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Product;
 
 use App\Rules\MaxUtf8Bytes;
+use App\Rules\TimezoneAwareDateTime;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -52,8 +53,9 @@ class UpdateProductRequest extends FormRequest
 
             // Lifecycle and Featured
             'is_visible' => 'nullable|boolean',
-            'featured_from' => 'nullable|date',
-            'featured_until' => 'nullable|date',
+            // Time-zone-aware ISO 8601 only (Z or offset); naive and date-only values are 422.
+            'featured_from' => ['nullable', 'bail', new TimezoneAwareDateTime],
+            'featured_until' => ['nullable', 'bail', new TimezoneAwareDateTime],
 
             // Delivery Areas
             'delivery_areas' => 'nullable|array',

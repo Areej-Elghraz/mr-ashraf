@@ -268,8 +268,8 @@ GET /api/v1/public/products/1?includes[]=supplier&includes[]=category&includes[]
 | `manufacturing_origin_country` | string | nullable, max 255 |
 | `<spec>_visible` | boolean | nullable (default ظاهر) — لكل حقل من الستة: `base_material_visible`, `color_visible`, `size_visible`, `style_pattern_visible`, `pieces_count_visible`, `manufacturing_origin_country_visible` |
 | `is_visible` | boolean | nullable — default ظاهر |
-| `featured_from` | datetime | nullable، لازم مع `featured_until` |
-| `featured_until` | datetime | nullable، ≥ `featured_from` |
+| `featured_from` | datetime | nullable، لازم مع `featured_until`. **ISO 8601 بمنطقة زمنية صريحة** (`Z` أو offset)، غير كده 422 |
+| `featured_until` | datetime | nullable، ≥ `featured_from` (بتتقارن كلحظة UTC حقيقية). **ISO 8601 بمنطقة زمنية صريحة** |
 | `images[i][file]` | file | required — 1..7 صور، كل صورة jpeg/jpg/png/gif/webp ≤ 2048KB |
 | `images[i][is_primary]` | boolean | required — **صورة واحدة بالظبط** `1` |
 
@@ -293,8 +293,8 @@ fd.append('images[0][is_primary]', '1');
 fd.append('images[1][file]', sideFile);
 fd.append('images[1][is_primary]', '0');
 // featured (اختياري)
-fd.append('featured_from', '2026-10-08 00:00:00');
-fd.append('featured_until', '2026-10-15 23:59:59');
+fd.append('featured_from', '2026-10-07T21:00:00Z');   // = 2026-10-08 00:00 بتوقيت +03:00
+fd.append('featured_until', '2026-10-15T20:59:59Z');
 ```
 > في multipart ابعت الـ booleans كـ `1`/`0` (مش `"true"`/`"false"`).
 
@@ -417,7 +417,7 @@ fd.append('featured_until', '2026-10-15 23:59:59');
 { "price": 19000, "size": "مقاسات متعددة حسب الطلب", "description": null }
 ```
 ```json
-{ "featured_from": "2026-10-08 10:00:00", "featured_until": "2026-10-11 10:00:00" }
+{ "featured_from": "2026-10-08T07:00:00Z", "featured_until": "2026-10-11T07:00:00Z" }
 ```
 
 **D. 200** `message: "تم تحديث المنتج بنجاح."` — نفس شكل الـ 201 بتاع الإنشاء بالظبط (Admin resource فيه `images`, `supplier`, `category`, `delivery.areas`) بالقيم الجديدة.
@@ -432,6 +432,7 @@ fd.append('featured_until', '2026-10-15 23:59:59');
 | `color` | `يجب ألا يكون طول اللون أكبر من 500 حرفًا.` |
 | `featured` | `يجب تحديد تاريخ بداية ونهاية فترة التمييز معاً.` |
 | `featured_until` | `يجب أن يكون تاريخ نهاية التمييز بعد أو مساوياً لتاريخ البداية.` |
+| `featured_from` / `featured_until` (من غير منطقة زمنية أو تاريخ بس) | `يجب أن يكون تاريخ بداية التمييز تاريخًا ووقتًا بصيغة ISO 8601 مع المنطقة الزمنية، مثل 2026-10-16T07:00:00Z أو 2026-10-16T10:00:00+03:00.` |
 404 لو المنتج محذوف.
 
 **`is_visible: true` في PATCH vs `POST …/show` (متجرب على الكود الحالي):**

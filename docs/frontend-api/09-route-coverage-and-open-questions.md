@@ -197,7 +197,7 @@ Auth: `none` = بدون token، `access` = access token، `refresh` = refresh to
 6. **PATCH مع ملفات** لازم `POST` + `_method=PATCH`.
 7. **حقل فاضي في FormData = `null` = مسح** (للحقول nullable) — متبعتش حقول فاضية مش مقصودة.
 8. **Force delete شغال على عناصر نشطة** — التأكيد في الـ UI ضروري.
-9. **Timezone**: السيرفر UTC؛ `featured_from/until` من غير offset هتتفسر UTC.
+9. **Timezone**: السيرفر UTC؛ `featured_from/until` لازم ISO 8601 بـ `Z` أو offset، ومن غير كده 422 (شوف عقد التوقيت في 08).
 10. **Product create** بأكتر من صورة كبيرة ممكن يعدي `post_max_size` ⇒ 413.
 
 ## أسئلة محتاجة تأكيد من الباك إند / البيزنس

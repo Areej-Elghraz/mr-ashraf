@@ -184,8 +184,8 @@ class ProductPhaseVerificationTest extends TestCase
 
         // Reschedule clears cancellation
         $this->asAdmin()->putJson('/api/v1/admin/products/'.$product->id, [
-            'featured_from' => now()->addDays(2)->format('Y-m-d H:i:s'),
-            'featured_until' => now()->addDays(10)->format('Y-m-d H:i:s'),
+            'featured_from' => now()->addDays(2)->toIso8601ZuluString(),
+            'featured_until' => now()->addDays(10)->toIso8601ZuluString(),
             'name' => 'updated',
             'price' => 10,
             'category_id' => $product->category_id,

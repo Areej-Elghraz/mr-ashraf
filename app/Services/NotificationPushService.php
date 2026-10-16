@@ -319,6 +319,7 @@ class NotificationPushService
             ->where('platform_notifications.published_at', '>=', $this->oldestAllowedPublication($now))
             ->where(fn ($q) => $q->whereNull('platform_notifications.push_next_attempt_at')
                 ->orWhere('platform_notifications.push_next_attempt_at', '<=', $now))
+            ->withSubjectImage()
             ->orderBy('platform_notifications.published_seq')
             ->limit($this->policy('batch_size'))
             ->get();
@@ -418,14 +419,21 @@ class NotificationPushService
     /**
      * The FCM `message` (HTTP v1): the stored snapshot title/body; `data` values are strings.
      *
+     * Image: the subject's CURRENT image at push time (Product primary image / Supplier
+     * logo), only when its URL is HTTPS (FCM / Android / iOS fetch it from the device; an
+     * http or local URL would be a broken image). Android shows notification.image; iOS needs
+     * mutable-content + fcm_options.image and a Notification Service Extension in the app;
+     * data.image_url lets the app build a local notification in the foreground.
+     *
      * @return array<string, mixed>
      */
     public function message(PlatformNotification $notification): array
     {
         $isProduct = $notification->type === PlatformNotification::TYPE_PRODUCT_FEATURED;
         $ttl = $this->policy('max_age_minutes') * 60;
+        $image = $this->pushableImageUrl($notification->subjectImageUrl());
 
-        return [
+        $message = [
             'topic' => (string) config('services.fcm.topic'),
             'notification' => ['title' => $notification->title, 'body' => $notification->body],
             'data' => [
@@ -434,6 +442,7 @@ class NotificationPushService
                 'subject_type' => $isProduct ? 'product' : 'supplier',
                 'subject_id' => (string) ($isProduct ? $notification->product_id : $notification->supplier_id),
                 'published_seq' => (string) $notification->published_seq,
+                'image_url' => (string) $image,
             ],
             'android' => [
                 'priority' => 'high',
@@ -445,6 +454,22 @@ class NotificationPushService
                 'payload' => ['aps' => ['sound' => (string) $this->policy('ios_sound', false)]],
             ],
         ];
+
+        if ($image !== null) {
+            $message['notification']['image'] = $image;
+            $message['apns']['payload']['aps']['mutable-content'] = 1;
+            $message['apns']['fcm_options'] = ['image' => $image];
+        }
+
+        return $message;
+    }
+
+    /**
+     * Only absolute HTTPS URLs are sent to devices.
+     */
+    private function pushableImageUrl(?string $url): ?string
+    {
+        return $url !== null && str_starts_with(strtolower($url), 'https://') && filter_var($url, FILTER_VALIDATE_URL) !== false ? $url : null;
     }
 
     private function oldestAllowedPublication(CarbonInterface $now): CarbonInterface

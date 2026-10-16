@@ -26,7 +26,7 @@ class NotificationController extends Controller
             ->where('platform_notifications.published_seq', '<=', $latestId);
         $totalCount = (clone $query)->count();
 
-        $notifications = $query->applyIndexSort()->paginateOrLimit($request);
+        $notifications = $query->withSubjectImage()->applyIndexSort()->paginateOrLimit($request);
 
         $meta = ['total_count' => $totalCount];
 

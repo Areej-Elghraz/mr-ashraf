@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Category;
 use App\Models\PlatformNotification;
 use App\Models\Product;
+use App\Models\ProductImage;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Services\NotificationPushService;
@@ -37,6 +38,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 use Tests\TestCase;
 
 /**
@@ -121,8 +123,8 @@ class NotificationPushTest extends TestCase
     {
         $product = Product::factory()->create(['supplier_id' => $this->supplier->id, 'category_id' => $this->category->id, 'name' => $name]);
         $this->admin('PATCH', "products/{$product->id}", [
-            'featured_from' => now()->subHour()->format('Y-m-d H:i:s'),
-            'featured_until' => now()->addDays(2)->format('Y-m-d H:i:s'),
+            'featured_from' => now()->subHour()->toIso8601ZuluString(),
+            'featured_until' => now()->addDays(2)->toIso8601ZuluString(),
         ]);
 
         $notification = PlatformNotification::where('product_id', $product->id)->sole();
@@ -218,6 +220,7 @@ class NotificationPushTest extends TestCase
                     'subject_type' => 'product',
                     'subject_id' => (string) $product->id,
                     'published_seq' => '1',
+                    'image_url' => '', // no image (and APP_URL is http in tests)
                 ]
                 && $message['android'] === ['priority' => 'high', 'ttl' => '3600s', 'notification' => ['channel_id' => 'mr_ashraf_notifications']]
                 && $message['apns']['headers']['apns-priority'] === '10'
@@ -236,6 +239,75 @@ class NotificationPushTest extends TestCase
         $this->travel(5)->minutes();
         $this->push();
         Http::assertSentCount(1);
+    }
+
+    public function test_an_https_subject_image_is_sent_for_android_ios_and_the_app(): void
+    {
+        URL::forceRootUrl('https://api.mrashraf.example');
+        URL::forceScheme('https');
+        [$product, $notification] = $this->publishedProduct();
+        ProductImage::create(['product_id' => $product->id, 'path' => 'product_images/sofa.jpg', 'is_primary' => true]);
+        $this->fcmResponds(Http::response(['name' => 'm']));
+
+        $this->push();
+
+        $image = 'https://api.mrashraf.example/storage/product_images/sofa.jpg';
+        Http::assertSent(fn (Request $request) => $request['message']['notification']['image'] === $image
+            && $request['message']['apns']['fcm_options'] === ['image' => $image]
+            && $request['message']['apns']['payload']['aps']['mutable-content'] === 1
+            && $request['message']['apns']['payload']['aps']['sound'] === 'default'
+            && $request['message']['data']['image_url'] === $image
+            && $request['message']['android']['notification'] === ['channel_id' => 'mr_ashraf_notifications']);
+        $this->assertSame(PlatformNotification::PUSH_SENT, $notification->fresh()->push_state);
+    }
+
+    public function test_the_supplier_logo_is_the_image_of_a_verification_push(): void
+    {
+        URL::forceRootUrl('https://api.mrashraf.example');
+        URL::forceScheme('https');
+        $this->supplier->update(['logo' => 'suppliers/logos/nour.png']);
+        $this->admin('POST', "suppliers/{$this->supplier->id}/verify");
+        $this->fcmResponds(Http::response(['name' => 'm']));
+
+        $this->push();
+
+        Http::assertSent(fn (Request $request) => $request['message']['notification']['image'] === 'https://api.mrashraf.example/storage/suppliers/logos/nour.png'
+            && $request['message']['data']['image_url'] === 'https://api.mrashraf.example/storage/suppliers/logos/nour.png');
+    }
+
+    public function test_no_image_is_sent_when_the_url_is_not_https_or_there_is_no_image(): void
+    {
+        // Tests run with APP_URL = http://localhost: a device could not load it.
+        [$product] = $this->publishedProduct('http');
+        ProductImage::create(['product_id' => $product->id, 'path' => 'product_images/x.jpg', 'is_primary' => true]);
+        $this->supplier->update(['logo' => null]);
+        $this->admin('POST', "suppliers/{$this->supplier->id}/verify");
+        $this->fcmAlways(Http::response(['name' => 'm']));
+
+        $this->push();
+
+        Http::assertSentCount(2);
+        foreach (Http::recorded() as [$request]) {
+            $message = $request['message'];
+            $this->assertArrayNotHasKey('image', $message['notification']);
+            $this->assertArrayNotHasKey('fcm_options', $message['apns']);
+            $this->assertSame(['sound' => 'default'], $message['apns']['payload']['aps']);
+            $this->assertSame('', $message['data']['image_url']);
+        }
+    }
+
+    public function test_dry_run_shows_the_image_without_sending(): void
+    {
+        URL::forceRootUrl('https://api.mrashraf.example');
+        URL::forceScheme('https');
+        [$product] = $this->publishedProduct();
+        ProductImage::create(['product_id' => $product->id, 'path' => 'product_images/sofa.jpg', 'is_primary' => true]);
+
+        $candidate = app(NotificationPushService::class)->dryRun()['candidates'][0];
+
+        $this->assertSame('https://api.mrashraf.example/storage/product_images/sofa.jpg', $candidate['message']['notification']['image']);
+        Http::assertNothingSent();
+        $this->assertSame(0, $this->tokens->fetches);
     }
 
     public function test_supplier_verification_is_pushed_with_its_subject(): void
@@ -261,7 +333,7 @@ class NotificationPushTest extends TestCase
 
         $this->assertSame($before, $this->getJson('/api/v1/public/notifications')->json());
         $this->assertSame($count, $this->getJson('/api/v1/public/notifications/new-count?after_id=0')->json());
-        $this->assertSame(['id', 'type', 'title', 'body', 'subject', 'published_at'], array_keys($before['data'][0]));
+        $this->assertSame(['id', 'type', 'title', 'body', 'subject', 'image_url', 'published_at'], array_keys($before['data'][0]));
         $this->assertSame(1, PlatformNotification::latestPublishedSeq());
     }
 
@@ -565,7 +637,7 @@ class NotificationPushTest extends TestCase
     {
         $product = Product::factory()->create(['supplier_id' => $this->supplier->id, 'category_id' => $this->category->id]);
         $this->admin('POST', "products/{$product->id}/hide");
-        $this->admin('PATCH', "products/{$product->id}", ['featured_from' => now()->subHour()->format('Y-m-d H:i:s'), 'featured_until' => now()->addDay()->format('Y-m-d H:i:s')]);
+        $this->admin('PATCH', "products/{$product->id}", ['featured_from' => now()->subHour()->toIso8601ZuluString(), 'featured_until' => now()->addDay()->toIso8601ZuluString()]);
         $notification = PlatformNotification::sole();
         $this->assertNull($notification->published_seq);
 
