@@ -276,6 +276,41 @@ host):
    (`2026_10_16_000000_add_push_state_to_platform_notifications_table`). Notifications
    published before FCM is enabled are older than 60 minutes by then and are never pushed.
 
+## Dates: DATETIME columns and a UTC database session
+
+The application works in UTC (`config('app.timezone')`), the API returns ISO 8601 UTC
+(`2026-10-16T07:00:00.000000Z`) and `featured_from` / `featured_until` must carry `Z` or an
+offset. On MySQL / MariaDB every date column is `DATETIME` (stores the UTC value as written, no
+session conversion, range up to 9999) since
+`2026_10_16_100000_convert_timestamp_columns_to_datetime`. Before it, the columns were
+`TIMESTAMP`: converted through the connection's session time zone and limited to 2038 (a
+featured date after 2038 returned 500).
+
+**Order on every existing database (local, staging, production) — do not change it:**
+
+1. Full backup: `mysqldump --single-transaction --routines --triggers --events --hex-blob
+   --databases <db> > backup.sql` (`--tz-utc` is the default and keeps `TIMESTAMP` instants
+   portable). Check it restores into a scratch database.
+2. Deploy the code and run `php artisan migrate` **while `DB_TIMEZONE` is still unset**. The
+   migration converts the 50 `TIMESTAMP` columns of 20 tables under the server's global time
+   zone (the zone the data was written in, because the connection never set one), keeps
+   nullability, `DEFAULT CURRENT_TIMESTAMP` and indexes, and refuses (changing nothing) when a
+   zero date exists. On SQLite it does nothing.
+3. Only then set `DB_TIMEZONE=+00:00` in `.env` and run `php artisan config:clear` (or
+   `config:cache` in production). Verify on a new connection:
+   `php artisan tinker --execute="echo DB::selectOne('select @@session.time_zone tz')->tz;"`
+   prints `+00:00`.
+
+Do **not** set `DB_TIMEZONE` while the columns are still `TIMESTAMP`: a UTC session reads
+every existing value shifted by the server offset (−3 h on an Asia/Riyadh server). Leave the
+key absent (not an empty value) to keep the server default.
+
+- Rollback (`migrate:rollback`) converts back to `TIMESTAMP` and refuses while any value is
+  outside 1970–2038; unset `DB_TIMEZONE` before rolling back. Otherwise, restore the backup.
+- New migrations must use `dateTime()` / `datetimes()` / `softDeletesDatetime()` instead of
+  `timestamp()` / `timestamps()` / `softDeletes()`. `tests/Feature/DateTimeStorageTest.php`
+  (MySQL / MariaDB runs) fails if a `TIMESTAMP` column appears.
+
 ## OTP email delivery (no queue worker required)
 
 V1 sends every OTP email synchronously over SMTP; **no queue worker or scheduled queue

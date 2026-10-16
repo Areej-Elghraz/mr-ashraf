@@ -53,6 +53,9 @@ return [
             'username' => env('DB_USERNAME', 'root'),
             'password' => env('DB_PASSWORD', ''),
             'unix_socket' => env('DB_SOCKET', ''),
+            // Session time zone (e.g. +00:00). Empty = server default. Set it only AFTER the
+            // TIMESTAMP -> DATETIME migration (see docs/deployment.md).
+            'timezone' => env('DB_TIMEZONE'),
             'charset' => env('DB_CHARSET', 'utf8mb4'),
             'collation' => env('DB_COLLATION', 'utf8mb4_unicode_ci'),
             'prefix' => '',
@@ -73,6 +76,9 @@ return [
             'username' => env('DB_USERNAME', 'root'),
             'password' => env('DB_PASSWORD', ''),
             'unix_socket' => env('DB_SOCKET', ''),
+            // Session time zone (e.g. +00:00). Empty = server default. Set it only AFTER the
+            // TIMESTAMP -> DATETIME migration (see docs/deployment.md).
+            'timezone' => env('DB_TIMEZONE'),
             'charset' => env('DB_CHARSET', 'utf8mb4'),
             'collation' => env('DB_COLLATION', 'utf8mb4_unicode_ci'),
             'prefix' => '',
