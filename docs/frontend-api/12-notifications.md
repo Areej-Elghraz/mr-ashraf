@@ -98,4 +98,57 @@ Feed إشعارات **عام ومشترك** (مفيش حسابات للمستخ�
 2. كل شوية (أو لما التطبيق يفتح): `new-count?after_id=<المخزّن>` ⇐ اعرض `new_count` على الـ badge. **متغيّرش** القيمة المخزّنة هنا.
 3. لما المستخدم يفتح شاشة الإشعارات: اعرض أول صفحة من الـ feed، وخزّن `meta.latest_id` بتاعها ⇐ العدّ يرجع `0`.
 
-> Push notifications (FCM) مش موجودة لسه. الـ API دي بالـ polling بس.
+---
+
+## Push notifications (FCM) — Flutter
+
+السيرفر بيبعت كل إشعار **اتنشر وظاهر** مرة واحدة لـ **FCM topic**. مفيش device tokens بتتبعت للباك إند ولا endpoint للتسجيل: التطبيق بيشترك في الـ topic بس.
+
+### الـ Topic
+| Build | Topic |
+|---|---|
+| Production (المتجر) | `mr_ashraf_production` |
+| Debug / Test / Staging | `mr_ashraf_testing` |
+
+- اشترك في topic **واحد بس** حسب الـ flavor (`FirebaseMessaging.instance.subscribeToTopic(...)`)، ولو الـ flavor اتغير اعمل `unsubscribeFromTopic` للتاني.
+- **مينفعش** build تجريبي يشترك في `mr_ashraf_production`.
+
+### الإعداد
+- package `firebase_messaging` (+ `flutter_local_notifications` لعرض الإشعار والتطبيق مفتوح).
+- ملفات Firebase بتاعة التطبيق (`google-services.json` / `GoogleService-Info.plist`) جوه التطبيق — دي **مش** الـ service account بتاع السيرفر، ومتحطش أي ملف سيرفر في التطبيق.
+- iOS: مفتاح APNs (`.p8`) متضاف في Firebase، و Push Notifications + Background Modes (Remote notifications) في Xcode.
+- اطلب إذن الإشعارات: iOS، و Android 13+ (`POST_NOTIFICATIONS`).
+- Android: اعمل notification channel بالـ id **`mr_ashraf_notifications`** (الإشعار بيوصل عليه). الصوت في iOS `default`.
+
+### شكل الرسالة
+```json
+{
+  "notification": { "title": "منتج مميز جديد", "body": "كنبة مودرن" },
+  "data": {
+    "notification_id": "12",
+    "type": "product_featured",
+    "subject_type": "product",
+    "subject_id": "42",
+    "published_seq": "7"
+  }
+}
+```
+- كل قيم `data` **strings** (حوّل `subject_id` لـ int بنفسك).
+- `title`/`body` = نفس اللي في الـ feed.
+- `type`: `product_featured` أو `supplier_verified`. أي نوع تاني تجاهله.
+
+### التعامل
+| الحالة | اعمل إيه |
+|---|---|
+| التطبيق مفتوح (`onMessage`) | الإشعار **مش** بيظهر لوحده: اعرضه بـ local notification، وحدّث الـ badge بنداء `new-count` |
+| الضغط على الإشعار (`onMessageOpenedApp` / `getInitialMessage`) | افتح `/api/v1/public/products/{subject_id}` أو `/api/v1/public/suppliers/{subject_id}` حسب `subject_type`. لو رجع **404** ⇐ اعرض "العنصر غير متاح حالياً" |
+| الـ badge والقايمة | **الـ API هي المرجع** (`new-count` و الـ feed)، مش عدد الـ pushes |
+
+### حدود لازم التطبيق يستحملها
+- **مفيش ضمان توصيل:** الـ push ممكن **يضيع أحياناً** (السيرفر بيبعت مرة واحدة بالكتير ومش بيعيد لو النتيجة مش أكيدة، و FCM نفسه best-effort، والجهاز ممكن يكون مقفول أو الإشعارات مقفولة). عشان كده الـ badge والـ feed لازم يتحدّثوا من الـ API.
+- **التأخير:** لحد حوالي دقيقة بعد النشر، والإشعار بيتبعت بس خلال **60 دقيقة** من نشره (بعدها مش بيتبعت، بس بيفضل في الـ feed).
+- الإشعار اللي اتبعت بيوصل مرة واحدة: إخفاء المنتج/المورد وإظهاره تاني **مش** بيبعت push تاني.
+- ممكن push يوصل لعنصر اتخفى أو اتحذف بعدها بثواني ⇐ الـ 404 اللي فوق.
+
+### الاختبار
+- استخدم build تجريبي مشترك في `mr_ashraf_testing` بس، مع سيرفر غير الـ production (`FCM_TOPIC=mr_ashraf_testing`). السيرفر بيرفض يبعت لـ `mr_ashraf_production` من أي بيئة غير الـ production.

@@ -168,10 +168,92 @@ back with data present means discarding the notification history. If that is the
 decision, empty `platform_notifications` deliberately first (after a backup), then roll
 back. Never re-run the activation migration on its own while notifications exist.
 
-Firebase Cloud Messaging is **not** part of this phase: no push is sent and no `FCM_*`
-setting is read. Any `FCM_*` values in `.env` are unused for now. When they are added, values
-containing backslashes (Windows paths) must be single-quoted or written with forward
-slashes, otherwise `.env` fails to parse.
+## Push notifications (Firebase Cloud Messaging)
+
+`php artisan notifications:push` sends every **published, currently publicly visible**
+notification once to an FCM topic (HTTP v1, OAuth2 through `google/auth`). It is scheduled
+right after `notifications:sync` (`everyMinute()->withoutOverlapping(10)`) and runs from the
+same single `schedule:run` cron entry: **no queue worker**, no extra cron entry. It never
+runs inside a web request or an admin write, so an FCM outage cannot affect admin
+operations, publication or the public feed.
+
+It does nothing until `FCM_ENABLED=true`. Settings (`.env`):
+
+| Key | Value |
+|---|---|
+| `FCM_ENABLED` | `false` by default. Set `true` only after the checks below |
+| `FCM_PROJECT_ID` | the Firebase project id |
+| `FCM_TOPIC` | **production: `mr_ashraf_production`; every other environment: `mr_ashraf_testing`** |
+| `FCM_CREDENTIALS_PATH` | absolute path of the service-account JSON file |
+
+Topic guard: when `APP_ENV=production` the topic must be `mr_ashraf_production`; in any
+other environment it must be `mr_ashraf_testing`, and `mr_ashraf_production` is refused
+outside production whatever the configuration says. Both names are fixed in
+`config/mr_ashraf.php` (no environment override). A mismatch blocks pushing **before
+anything else** — no recovery/expiry write, no token request, no claim, no HTTP request;
+a warning is logged and the command exits non-zero. This prevents a local or staging copy
+from notifying real users.
+
+Service-account file:
+
+- It **must** be outside the project directory and outside the public directory: pushing
+  is refused (`credentials_inside_project`) for a file inside either of them, and for a
+  missing, unreadable or non-file path (`credentials_unreadable`). Paths are compared after
+  `realpath()` (`..`, symlinks resolved; case-insensitive on Windows). Store it e.g. at
+  `/home/<user>/private/fcm-service-account.json`, readable only by the account
+  (`chmod 600`). Never commit it, never copy it into the project, never paste its content
+  anywhere. Only its path goes into `.env` (single-quote paths with backslashes on Windows;
+  an unquoted backslash path makes `.env` unparsable).
+- It is read only when a token is needed; its content, the access token and FCM response
+  bodies are never logged (logs carry notification ids and short codes only).
+
+Delivery rules (`config/mr_ashraf.php` `push`): at most 20 per run, 3 consecutive failures
+stop the run, at most 5 attempts, retry delays 1 / 2 / 5 / 10 min, a notification is only
+pushed within **60 minutes** of its publication, and a claim left `sending` for 5 minutes
+is closed as `unknown`.
+
+Run time: timeouts are bounded (`FCM_CONNECT_TIMEOUT` 1–10 s, default 3; `FCM_TIMEOUT`
+2–20 s, default 10; zero, negative or invalid values fall back to the default). A request
+— the token request included — is started only when the remaining run budget
+(`PUSH_RUN_DEADLINE_SECONDS`, default 45, capped at 50) can absorb its full timeout, and a
+401 is retried with a fresh token only when two more requests fit. A run therefore ends
+within the deadline plus database time (≤ about 50 s), before the next minute's run.
+
+**Limitations (by design):**
+
+- **At most once.** A push is retried only when FCM certainly did not accept it
+  (connection never established, 429, 503 UNAVAILABLE, 401 after a token refresh, 403/404
+  configuration). A timeout after connecting, a 500/502/504, or a crash after the request
+  may have been sent is final (`unknown`): such a push **may occasionally be missed**, but
+  it is never sent twice by the server.
+- FCM topic delivery itself is best effort: no delivery receipts, offline devices receive it
+  only within the TTL (60 min), the OS or the user can suppress notifications.
+- A notification hidden before its push waits (up to 60 min from publication) and is pushed
+  if it becomes visible again with the same activation; after 60 min it is never pushed.
+  Hiding and showing after the push never pushes again.
+- Visibility and the current activation are rechecked (read-only) for each notification
+  immediately before it is claimed. A hide or cancellation committed in the few
+  milliseconds between that check and the request can still be pushed once; the app must
+  handle a subject that is no longer available.
+- Redirects are never followed (a 3xx is an ambiguous outcome) and every push uses a fresh
+  connection (Laravel builds a new client per request), so a transport-level resend of an
+  already-delivered request cannot happen across pushes.
+
+Checks before setting `FCM_ENABLED=true` in production (nothing here is assumed about the
+host):
+
+1. Outbound HTTPS (443) to `oauth2.googleapis.com` and `fcm.googleapis.com` works from PHP
+   CLI on the server; PHP CLI has the `openssl` and `curl` extensions.
+2. The server clock is synchronized (the OAuth2 assertion is time-bound).
+3. The cron entry runs `schedule:run` every minute; `CACHE_STORE` is a shared store (not
+   `array`) so `withoutOverlapping` works.
+4. Run `php artisan notifications:push --dry-run`: it shows the status, the topic and the
+   exact payloads it would send, without requesting a token, sending, or writing anything.
+5. First enable it with `FCM_TOPIC=mr_ashraf_testing` on a non-production environment and
+   a test build of the app subscribed to `mr_ashraf_testing`.
+6. `php artisan migrate` adds the push-state columns
+   (`2026_10_16_000000_add_push_state_to_platform_notifications_table`). Notifications
+   published before FCM is enabled are older than 60 minutes by then and are never pushed.
 
 ## OTP email delivery (no queue worker required)
 

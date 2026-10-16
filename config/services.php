@@ -35,4 +35,19 @@ return [
         ],
     ],
 
+    /*
+    | Firebase Cloud Messaging (HTTP v1, topic messages) for notification pushes. Disabled
+    | unless FCM_ENABLED=true. `credentials` is the PATH of the service-account JSON file,
+    | kept outside the repository and the web root; its content is never logged or exposed.
+    | Push policy (age, attempts, allowed topics …): config/mr_ashraf.php `push`.
+    */
+    'fcm' => [
+        'enabled' => (bool) env('FCM_ENABLED', false),
+        'project_id' => env('FCM_PROJECT_ID'),
+        'topic' => env('FCM_TOPIC'),
+        'credentials' => env('FCM_CREDENTIALS_PATH'),
+        'connect_timeout' => (float) env('FCM_CONNECT_TIMEOUT', 3),
+        'timeout' => (float) env('FCM_TIMEOUT', 10),
+    ],
+
 ];
