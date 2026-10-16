@@ -196,8 +196,8 @@
 |---|---|
 | `name` | required, string, max 255 (اسم المعرض) |
 | `manager` | required, string, max 255 |
-| `logo` | required, صورة ≤ 2048KB (jpeg/jpg/png/gif/svg/webp) |
-| `cover` | required, صورة ≤ 2048KB (jpeg/jpg/png/gif/svg/webp) |
+| `logo` | required, صورة ≤ 2048KB (jpeg/jpg/png/gif/webp) |
+| `cover` | required, صورة ≤ 2048KB (jpeg/jpg/png/gif/webp) |
 | `phone` | required, string, max 50 |
 | `whatsapp` | required, string, max 50 |
 | `description` | **required**, string غير فاضي (`null` / `""` / مسافات بس ⇒ 422 `حقل الوصف مطلوب.`) |

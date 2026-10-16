@@ -236,7 +236,7 @@ GET /api/v1/public/categories?parent_id=1&limit=8
 |---|---|---|
 | `name` | string | required, max 255 |
 | `parent_id` | integer | nullable — لازم يكون **Parent** صالح (مش Child، مش محذوف). لو مش مبعوت ⇒ التصنيف Parent |
-| `image` | file | **required لو Parent**، اختياري لو Child. jpeg/jpg/png/gif/svg/webp، max 2048 KB |
+| `image` | file | **required لو Parent**، اختياري لو Child. jpeg/jpg/png/gif/webp، max 2048 KB |
 | `is_visible` | boolean | nullable — لو مش مبعوت ⇒ ظاهر. في multipart ابعت `1`/`0` |
 
 **C.**
@@ -269,7 +269,7 @@ parent_id=1
 | 422 | Parent بدون صورة: `errors.image: ["حقل الصورة مطلوب."]` |
 | 422 | `parent_id` = Child أو مش موجود: `errors.parent_id: ["إن التصنيف الرئيسي المحدد غير صالح."]` |
 | 422 | صورة أكبر من 2MB: `errors.image: ["يجب ألا يكون حجم الصورة أكبر من 2048 كيلوبايت."]` |
-| 422 | نوع ملف غلط: `["يجب أن يكون الصورة ملفًا من نوع: jpeg, jpg, png, gif, svg, webp.", "يجب أن يكون الصورة صورة."]` |
+| 422 | نوع ملف غلط: `["يجب أن يكون الصورة ملفًا من نوع: jpeg, jpg, png, gif, webp.", "يجب أن يكون الصورة صورة."]` |
 | 413 | الـ request كله أكبر من حد السيرفر | `حجم البيانات المرفوعة يتجاوز الحد المسموح به.` |
 
 **F.** اعمل الصورة required في الفورم لو مفيش parent مختار.

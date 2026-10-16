@@ -43,7 +43,8 @@ return [
 
     /*
     | Canonical image policy (App\Support\ImagePolicy) for every standard V1 image input.
-    | Formats are validated by file CONTENT (MIME), not by extension; SVG is explicitly allowed.
+    | Formats are validated by file CONTENT (MIME), not by extension; SVG is NOT accepted
+    | (removed by client decision; see ImagePolicy and docs/deployment.md for stored legacy files).
     | Uploaded bytes are stored unchanged (no compression / resizing / re-encoding).
     |
     | `product_max_count` is the ONE source of the per-Product image limit (Store request,
@@ -54,7 +55,7 @@ return [
     | and the web-server request-body limit = 20 MB. See docs/deployment.md.
     */
     'images' => [
-        'mimes' => ['jpeg', 'jpg', 'png', 'gif', 'svg', 'webp'],
+        'mimes' => ['jpeg', 'jpg', 'png', 'gif', 'webp'],
         'max_kb' => (int) env('IMAGE_MAX_SIZE_KB', 2048),
         'product_max_count' => (int) env('PRODUCT_MAX_IMAGES', 7),
     ],

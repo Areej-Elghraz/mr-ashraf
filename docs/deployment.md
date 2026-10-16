@@ -6,7 +6,7 @@ application and must be configured on every server.
 
 ## Canonical image policy
 
-- Formats: `jpeg`, `jpg`, `png`, `gif`, `svg`, `webp` (MIME-aware: the real content type is checked, not only the extension).
+- Formats: `jpeg`, `jpg`, `png`, `gif`, `webp` (MIME-aware: the real content type is checked, not only the extension). **SVG is not accepted** (client decision): it is rejected with the standard 422 whatever its file name or browser-sent MIME type.
 - Max size: **2 MB per image** (`IMAGE_MAX_SIZE_KB=2048`). This is the project policy; a
   local `.env` may override it, but the test suite always runs against 2048 (`phpunit.xml`).
 - Original bytes are stored as uploaded (no compression, resizing, re-encoding or conversion).
@@ -43,10 +43,14 @@ Apache:
 LimitRequestBody 20971520
 ```
 
-## SVG serving headers (REQUIRED)
+## SVG serving headers (kept for SVG files stored earlier)
 
-SVG uploads are accepted and stored byte-for-byte (no sanitizer). An SVG can contain
-script, so it must never be rendered as an active same-origin document.
+New SVG uploads are **no longer accepted** (and no SVG sanitizer is used any more). The
+headers below are kept as protection for SVG files that may have been stored before
+that change: such a file is still served from `/storage` and must never be rendered as an
+active same-origin document (an SVG can contain script). If you have confirmed that no
+`.svg` file exists under `storage/app/public` and no database row references one, the
+headers are harmless and can stay.
 
 `public/storage` is a symlink to `storage/app/public`; stored images are served
 **directly by the web server**, never through Laravel. Application middleware
@@ -65,9 +69,15 @@ location ~* ^/storage/.+\.svg$ {
 }
 ```
 
-Apache (`public/.htaccess` or vhost, requires `mod_headers`):
+Apache / LiteSpeed (e.g. Hostinger) — **already included in `public/.htaccess`** (requires
+`mod_headers`; the `<IfModule>` guard means a server without it silently sends NO headers,
+so the verification below is mandatory):
 
 ```apache
+<IfModule mod_mime.c>
+    AddType image/svg+xml .svg
+</IfModule>
+
 <IfModule mod_headers.c>
     <FilesMatch "\.svg$">
         Header always set Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'"
@@ -81,6 +91,21 @@ Verify after deploying:
 ```sh
 curl -sI https://<host>/storage/categories/<file>.svg | grep -i -E "content-security-policy|x-content-type-options|content-type"
 ```
+
+Expected: `Content-Type: image/svg+xml`, `Content-Security-Policy: default-src 'none';
+style-src 'unsafe-inline'` and `X-Content-Type-Options: nosniff`. Check it on the REAL
+production URL after `php artisan storage:link`, using an SVG file already stored (new SVG uploads are rejected; to test, copy any harmless `.svg` into `storage/app/public/categories/` and remove it afterwards):
+
+- The rules only apply when the API document root is `public/` (so `public/.htaccess` is
+  read) and the `/storage` symlink is followed (`Options +FollowSymLinks` or
+  `SymLinksIfOwnerMatch`, allowed on Hostinger). A 403/404 on the SVG means the symlink is
+  not followed; missing headers mean `.htaccess` is not applied or `mod_headers` is missing.
+- If a CDN/proxy (e.g. Cloudflare, Hostinger CDN) sits in front, run the check through it as
+  well: it must pass the headers through and must not cache an older response without them.
+- LiteSpeed caches `.htaccess`; if headers do not appear right after deploying, restart
+  LiteSpeed / purge the cache from hPanel and re-check.
+- If the headers cannot be made to appear and stored SVG files exist, replace those images (re-upload as PNG/JPEG/WebP) or report it before
+  going live (the headers are a required second layer, not optional).
 
 Serving `/storage` from a separate cookieless domain is an additional hardening option.
 

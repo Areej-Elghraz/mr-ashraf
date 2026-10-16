@@ -396,9 +396,15 @@ class HeroTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors(['image']);
         $this->assertFalse(Hero::sole()->isConfigured());
 
-        $svg = UploadedFile::fake()->createWithContent('logo.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>');
-        $this->configure(['image' => $svg])->assertOk();
-        $this->assertStringEndsWith('.svg', Hero::sole()->image);
+        // SVG is not accepted (real file: content-based detection, as in production).
+        $path = tempnam(sys_get_temp_dir(), 'svg');
+        file_put_contents($path, '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>');
+        $this->configure(['image' => new UploadedFile($path, 'logo.svg', null, null, true)])
+            ->assertUnprocessable()->assertJsonValidationErrors(['image']);
+        $this->assertFalse(Hero::sole()->isConfigured());
+
+        $this->configure(['image' => UploadedFile::fake()->image('logo.png')])->assertOk();
+        $this->assertStringEndsWith('.png', Hero::sole()->image);
     }
 
     // ------------------------------------------------------------------ image replacement

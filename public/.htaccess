@@ -23,3 +23,17 @@
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteRule ^ index.php [L]
 </IfModule>
+
+# SVG uploads are no longer accepted. These rules stay as protection for any SVG file stored
+# before that change (served directly from /storage): it must never run as an active document —
+# no script, no external loads, no MIME sniffing. Verify on the live server (docs/deployment.md).
+<IfModule mod_mime.c>
+    AddType image/svg+xml .svg
+</IfModule>
+
+<IfModule mod_headers.c>
+    <FilesMatch "\.svg$">
+        Header always set Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'"
+        Header always set X-Content-Type-Options "nosniff"
+    </FilesMatch>
+</IfModule>

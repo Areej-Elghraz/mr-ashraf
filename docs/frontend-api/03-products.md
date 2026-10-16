@@ -270,7 +270,7 @@ GET /api/v1/public/products/1?includes[]=supplier&includes[]=category&includes[]
 | `is_visible` | boolean | nullable — default ظاهر |
 | `featured_from` | datetime | nullable، لازم مع `featured_until` |
 | `featured_until` | datetime | nullable، ≥ `featured_from` |
-| `images[i][file]` | file | required — 1..7 صور، كل صورة jpeg/jpg/png/gif/svg/webp ≤ 2048KB |
+| `images[i][file]` | file | required — 1..7 صور، كل صورة jpeg/jpg/png/gif/webp ≤ 2048KB |
 | `images[i][is_primary]` | boolean | required — **صورة واحدة بالظبط** `1` |
 
 **C. (FormData)**
@@ -554,7 +554,7 @@ fd.append('featured_until', '2026-10-15 23:59:59');
 multipart: `image` (file, required, ≤ 2048KB). الصورة الجديدة **مش** رئيسية.
 - **201** `تم إضافة الصورة بنجاح.`
 - 422 `errors.image: ["المنتج يحتوي بالفعل على الحد الأقصى من الصور وهو 7."]`
-- 422 نوع/حجم: `["يجب أن يكون الصورة ملفًا من نوع: jpeg, jpg, png, gif, svg, webp.", "يجب أن يكون الصورة صورة."]`
+- 422 نوع/حجم: `["يجب أن يكون الصورة ملفًا من نوع: jpeg, jpg, png, gif, webp.", "يجب أن يكون الصورة صورة."]`
 
 ### 18) DELETE `/api/v1/admin/products/{id}/images/{image}`
 

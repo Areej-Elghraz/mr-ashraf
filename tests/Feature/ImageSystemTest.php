@@ -56,9 +56,21 @@ class ImageSystemTest extends TestCase
         ];
     }
 
-    private function svg(string $name = 'a.svg'): UploadedFile
+    /**
+     * A REAL uploaded file with SVG content (not the Testing\File fake, whose MIME comes from
+     * the NAME): the content-based detection used in production decides.
+     */
+    private function svg(string $name = 'a.svg', string $content = self::SVG): UploadedFile
     {
-        return UploadedFile::fake()->createWithContent($name, self::SVG);
+        $path = tempnam(sys_get_temp_dir(), 'svg');
+        file_put_contents($path, $content);
+
+        return new UploadedFile($path, $name, null, null, true);
+    }
+
+    private function png(string $name = 'a.png'): UploadedFile
+    {
+        return UploadedFile::fake()->image($name);
     }
 
     private function productWithImages(int $count): Product
@@ -80,7 +92,7 @@ class ImageSystemTest extends TestCase
 
     public function test_canonical_policy_is_configured(): void
     {
-        $this->assertSame(['jpeg', 'jpg', 'png', 'gif', 'svg', 'webp'], ImagePolicy::formats());
+        $this->assertSame(['jpeg', 'jpg', 'png', 'gif', 'webp'], ImagePolicy::formats());
         $this->assertSame(2048, ImagePolicy::maxKilobytes());
         $this->assertSame(7, ImagePolicy::maxProductImages());
     }
@@ -116,24 +128,25 @@ class ImageSystemTest extends TestCase
         }
     }
 
-    public function test_svg_and_webp_are_accepted_as_is(): void
+    public function test_webp_and_png_are_stored_as_is(): void
     {
         $webp = UploadedFile::fake()->image('w.webp');
-        $webpBytes = file_get_contents($webp->getPathname());
+        $png = $this->png();
+        $bytes = [file_get_contents($png->getPathname()), file_get_contents($webp->getPathname())];
 
         $this->send('POST', '/api/v1/admin/products', $this->productPayload([
-            ['file' => $this->svg(), 'is_primary' => 1],
+            ['file' => $png, 'is_primary' => 1],
             ['file' => $webp, 'is_primary' => 0],
         ]))->assertCreated();
 
-        [$svgPath, $webpPath] = ProductImage::query()->orderBy('id')->pluck('path')->all();
+        [$pngPath, $webpPath] = ProductImage::query()->orderBy('id')->pluck('path')->all();
 
-        $this->assertStringEndsWith('.svg', $svgPath);
-        $this->assertSame(self::SVG, Storage::disk('public')->get($svgPath));
-        $this->assertSame($webpBytes, Storage::disk('public')->get($webpPath));
+        $this->assertStringEndsWith('.png', $pngPath);
+        $this->assertStringEndsWith('.webp', $webpPath);
+        $this->assertSame($bytes, [Storage::disk('public')->get($pngPath), Storage::disk('public')->get($webpPath)]);
     }
 
-    public function test_real_content_detection_accepts_svg_gif_and_webp(): void
+    public function test_real_content_detection_accepts_gif_and_webp(): void
     {
         $product = $this->productWithImages(1);
 
@@ -145,7 +158,6 @@ class ImageSystemTest extends TestCase
         };
 
         $files = [
-            $real('logo.svg', fn ($p) => file_put_contents($p, self::SVG)),
             $real('anim.gif', fn ($p) => imagegif(imagecreatetruecolor(4, 4), $p)),
             $real('photo.webp', fn ($p) => imagewebp(imagecreatetruecolor(4, 4), $p)),
         ];
@@ -156,7 +168,7 @@ class ImageSystemTest extends TestCase
 
         $extensions = $product->images()->where('is_primary', false)->orderBy('id')->pluck('path')
             ->map(fn ($path) => pathinfo($path, PATHINFO_EXTENSION))->all();
-        $this->assertSame(['svg', 'gif', 'webp'], $extensions);
+        $this->assertSame(['gif', 'webp'], $extensions);
     }
 
     public function test_invalid_files_are_rejected(): void
@@ -309,7 +321,7 @@ class ImageSystemTest extends TestCase
         $primaryId = $product->images()->where('is_primary', true)->value('id');
 
         // Image #7 succeeds.
-        $this->send('POST', "/api/v1/admin/products/{$product->id}/images", ['image' => $this->svg()])
+        $this->send('POST', "/api/v1/admin/products/{$product->id}/images", ['image' => $this->png()])
             ->assertCreated()
             ->assertJsonCount(7, 'data.images');
 
@@ -366,13 +378,13 @@ class ImageSystemTest extends TestCase
         $primary = $product->images()->where('is_primary', true)->first();
         $oldPath = $primary->path;
 
-        $response = $this->send('POST', "/api/v1/admin/products/{$product->id}/images/change-primary", ['image' => $this->svg()])
+        $response = $this->send('POST', "/api/v1/admin/products/{$product->id}/images/change-primary", ['image' => $this->png()])
             ->assertOk();
 
         $primary->refresh();
         $this->assertTrue($primary->is_primary);
         $this->assertStringStartsWith('product_images/', $primary->path);
-        $this->assertStringEndsWith('.svg', $primary->path);
+        $this->assertStringEndsWith('.png', $primary->path);
         Storage::disk('public')->assertMissing($oldPath);
         Storage::disk('public')->assertExists($primary->path);
         $this->assertSame(1, $product->images()->where('is_primary', true)->count());
@@ -426,7 +438,7 @@ class ImageSystemTest extends TestCase
         $this->send('POST', '/api/v1/admin/categories', ['name' => 'Parent'])
             ->assertUnprocessable()->assertJsonValidationErrors(['image']);
 
-        $parentId = $this->send('POST', '/api/v1/admin/categories', ['name' => 'Parent', 'image' => $this->svg()])
+        $parentId = $this->send('POST', '/api/v1/admin/categories', ['name' => 'Parent', 'image' => $this->png()])
             ->assertCreated()
             ->json('data.id');
 
@@ -484,7 +496,7 @@ class ImageSystemTest extends TestCase
 
         $response = $this->send('POST', '/api/v1/admin/suppliers', [
             'name' => 'S', 'manager' => 'M', 'description' => 'D', 'phone' => '1', 'whatsapp' => '2',
-            'logo' => $this->svg('logo.svg'), 'cover' => UploadedFile::fake()->image('cover.webp'),
+            'logo' => $this->png('logo.png'), 'cover' => UploadedFile::fake()->image('cover.webp'),
         ])->assertCreated();
 
         $supplier = Supplier::query()->findOrFail($response->json('data.id'));
@@ -530,7 +542,7 @@ class ImageSystemTest extends TestCase
         $this->send('PATCH', '/api/v1/admin/platform/about', ['name' => 'Ashraf'])
             ->assertUnprocessable()->assertJsonValidationErrors(['image']);
 
-        $this->send('PATCH', '/api/v1/admin/platform/about', ['name' => 'Ashraf', 'image' => $this->svg()])
+        $this->send('PATCH', '/api/v1/admin/platform/about', ['name' => 'Ashraf', 'image' => $this->png()])
             ->assertOk();
 
         $image = About::query()->value('image');
@@ -647,16 +659,16 @@ class ImageSystemTest extends TestCase
         $supplier = Supplier::factory()->create(['logo' => 'suppliers/logos/old.jpg', 'cover' => 'suppliers/covers/old.jpg']);
 
         $this->multipartPatch("/api/v1/admin/suppliers/{$supplier->id}", ['name' => 'Showroom'], [
-            'logo' => $this->realUpload('logo.svg', fn ($p) => file_put_contents($p, self::SVG)),
+            'logo' => $this->realUpload('logo.png', fn ($p) => imagepng(imagecreatetruecolor(4, 4), $p)),
             'cover' => $this->realUpload('cover.webp', fn ($p) => imagewebp(imagecreatetruecolor(4, 4), $p)),
         ])->assertOk()->assertJsonPath('data.name', 'Showroom');
 
         $supplier->refresh();
         $this->assertStringStartsWith('suppliers/logos/', $supplier->logo);
-        $this->assertStringEndsWith('.svg', $supplier->logo);
+        $this->assertStringEndsWith('.png', $supplier->logo);
         $this->assertStringStartsWith('suppliers/covers/', $supplier->cover);
         $this->assertStringEndsWith('.webp', $supplier->cover);
-        $this->assertSame(self::SVG, Storage::disk('public')->get($supplier->logo));
+        Storage::disk('public')->assertExists([$supplier->logo, $supplier->cover]);
         Storage::disk('public')->assertMissing(['suppliers/logos/old.jpg', 'suppliers/covers/old.jpg']);
     }
 
@@ -699,6 +711,167 @@ class ImageSystemTest extends TestCase
 
         $disk->assertMissing($orphans);
         $disk->assertExists($referenced);
+    }
+
+    // ------------------------------------------------------------------ SVG (not accepted)
+
+    private const SVG_BODY = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>';
+
+    /**
+     * Every standard image input rejects an SVG with the standard 422 and changes nothing
+     * (no row, no stored file).
+     */
+    public function test_svg_is_rejected_on_every_image_endpoint(): void
+    {
+        $product = $this->productWithImages(1);
+        $category = Category::factory()->create(['image' => 'categories/existing.jpg']);
+        $supplier = Supplier::factory()->create(['logo' => 'suppliers/logos/l.jpg', 'cover' => 'suppliers/covers/c.jpg']);
+        // Built first: productPayload() creates its Supplier and Category through factories.
+        $productStore = $this->productPayload([['file' => $this->svg(), 'is_primary' => 1]]);
+        $filesBefore = Storage::disk('public')->allFiles();
+        $counts = fn () => [Product::count(), ProductImage::count(), Category::count(), Supplier::count()];
+        $countsBefore = $counts();
+
+        $requests = [
+            'product store' => ['POST', '/api/v1/admin/products', fn () => $productStore, 'images.0.file'],
+            'product add image' => ['POST', "/api/v1/admin/products/{$product->id}/images", fn () => ['image' => $this->svg()], 'image'],
+            'product change primary' => ['POST', "/api/v1/admin/products/{$product->id}/images/change-primary", fn () => ['image' => $this->svg()], 'image'],
+            'category store' => ['POST', '/api/v1/admin/categories', fn () => ['name' => 'Parent', 'image' => $this->svg()], 'image'],
+            'category update' => ['POST', "/api/v1/admin/categories/{$category->id}", fn () => ['_method' => 'PATCH', 'image' => $this->svg()], 'image'],
+            'supplier store logo' => ['POST', '/api/v1/admin/suppliers', fn () => ['name' => 'S', 'manager' => 'M', 'description' => 'D', 'phone' => '1', 'whatsapp' => '2', 'logo' => $this->svg(), 'cover' => $this->png('c.png')], 'logo'],
+            'supplier store cover' => ['POST', '/api/v1/admin/suppliers', fn () => ['name' => 'S', 'manager' => 'M', 'description' => 'D', 'phone' => '1', 'whatsapp' => '2', 'logo' => $this->png('l.png'), 'cover' => $this->svg()], 'cover'],
+            'supplier update logo' => ['POST', "/api/v1/admin/suppliers/{$supplier->id}", fn () => ['_method' => 'PATCH', 'logo' => $this->svg()], 'logo'],
+            'supplier update cover' => ['POST', "/api/v1/admin/suppliers/{$supplier->id}", fn () => ['_method' => 'PATCH', 'cover' => $this->svg()], 'cover'],
+            'about' => ['POST', '/api/v1/admin/platform/about', fn () => ['_method' => 'PATCH', 'name' => 'Ashraf', 'image' => $this->svg()], 'image'],
+            'hero' => ['POST', '/api/v1/admin/platform/hero', fn () => ['_method' => 'PATCH', 'title' => 'T', 'description' => 'D', 'image' => $this->svg()], 'image'],
+        ];
+
+        foreach ($requests as $label => [$method, $uri, $data, $field]) {
+            $response = $this->send($method, $uri, $data());
+            $this->assertSame(422, $response->status(), "{$label}: SVG was not rejected");
+            $response->assertJsonPath('success', false)->assertJsonValidationErrors([$field]);
+            $messages = (array) ($response->json('errors')[$field] ?? []);
+            $this->assertNotEmpty(array_filter($messages, fn ($m) => str_contains($m, 'ملفًا من نوع: jpeg, jpg, png, gif, webp.')), $label.': '.json_encode($messages, JSON_UNESCAPED_UNICODE));
+        }
+
+        $this->assertSame($countsBefore, $counts());
+        $this->assertSame($filesBefore, Storage::disk('public')->allFiles());
+        $this->assertSame('categories/existing.jpg', $category->fresh()->image);
+        $this->assertSame(['suppliers/logos/l.jpg', 'suppliers/covers/c.jpg'], [$supplier->fresh()->logo, $supplier->fresh()->cover]);
+    }
+
+    /**
+     * SVG content is rejected whatever the file name or the MIME type the client claims; the
+     * real content decides (as in production).
+     */
+    public function test_svg_with_a_misleading_name_or_mime_type_is_rejected(): void
+    {
+        $product = $this->productWithImages(1);
+        $real = function (string $name, string $content, ?string $clientMime = null): UploadedFile {
+            $path = tempnam(sys_get_temp_dir(), 'svg');
+            file_put_contents($path, $content);
+
+            return new UploadedFile($path, $name, $clientMime, null, true);
+        };
+
+        $cases = [
+            'svg named .png' => $real('logo.png', self::SVG_BODY),
+            'svg named .jpg' => $real('logo.jpg', self::SVG_BODY),
+            'svg named .jpeg' => $real('logo.jpeg', self::SVG_BODY),
+            'svg named .gif' => $real('logo.gif', self::SVG_BODY),
+            'svg named .webp' => $real('logo.webp', self::SVG_BODY),
+            'svg claiming image/png' => $real('logo.png', self::SVG_BODY, 'image/png'),
+            'svg claiming image/jpeg' => $real('logo.jpg', self::SVG_BODY, 'image/jpeg'),
+            'xml declaration' => $real('a.png', '<?xml version="1.0" encoding="UTF-8"?>'."\n".self::SVG_BODY),
+            'leading whitespace' => $real('a.png', "\n\n   ".self::SVG_BODY),
+            'comment before root' => $real('a.png', "<!-- Generator: Sketch -->\n".self::SVG_BODY),
+            'utf-8 bom' => $real('a.png', "\xEF\xBB\xBF".self::SVG_BODY),
+            'svg doctype' => $real('a.png', '<?xml version="1.0"?>'."\n".'<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">'."\n".self::SVG_BODY),
+            'script-carrying svg' => $real('a.jpg', '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(2)</script></svg>'),
+            'gzip-compressed svgz' => $real('a.svgz', gzencode(self::SVG_BODY)),
+            'svgz named .png' => $real('a.png', gzencode(self::SVG_BODY)),
+            'svg with .svg name' => $real('a.svg', self::SVG_BODY),
+            'svg uppercase .SVG' => $real('A.SVG', self::SVG_BODY),
+        ];
+
+        foreach ($cases as $label => $file) {
+            $response = $this->send('POST', "/api/v1/admin/products/{$product->id}/images", ['image' => $file]);
+            $this->assertSame(422, $response->status(), "{$label} was not rejected");
+            $response->assertJsonValidationErrors(['image']);
+        }
+
+        $this->assertSame(1, $product->images()->count());
+        $this->assertSame([], array_values(array_filter(Storage::disk('public')->allFiles(), fn ($p) => str_ends_with(strtolower($p), '.svg'))));
+    }
+
+    /**
+     * A file NAMED .svg is judged by its content: non-images are rejected; a genuine raster
+     * image is accepted and stored with the extension of its real type (never .svg).
+     */
+    public function test_files_named_svg_are_judged_by_their_content(): void
+    {
+        $product = $this->productWithImages(1);
+        $real = function (string $name, callable $write): UploadedFile {
+            $path = tempnam(sys_get_temp_dir(), 'img');
+            $write($path);
+
+            return new UploadedFile($path, $name, 'image/svg+xml', null, true);
+        };
+
+        foreach ([
+            'text' => $real('a.svg', fn ($p) => file_put_contents($p, 'just some text')),
+            'html' => $real('a.svg', fn ($p) => file_put_contents($p, '<html><script>alert(1)</script></html>')),
+            'php' => $real('a.svg', fn ($p) => file_put_contents($p, '<?php echo 1;')),
+            'xml (non-svg root)' => $real('a.svg', fn ($p) => file_put_contents($p, '<?xml version="1.0"?><note>x</note>')),
+        ] as $label => $file) {
+            $this->assertSame(422, $this->send('POST', "/api/v1/admin/products/{$product->id}/images", ['image' => $file])->status(), $label);
+        }
+
+        $png = $real('photo.svg', fn ($p) => imagepng(imagecreatetruecolor(4, 4), $p));
+        $bytes = file_get_contents($png->getPathname());
+        $this->send('POST', "/api/v1/admin/products/{$product->id}/images", ['image' => $png])->assertCreated();
+
+        $stored = $product->images()->where('is_primary', false)->sole()->path;
+        $this->assertStringEndsWith('.png', $stored);
+        $this->assertSame($bytes, Storage::disk('public')->get($stored));
+    }
+
+    /**
+     * Records that still reference an SVG stored before the change keep working: they are
+     * served unchanged, untouched by edits that omit the image, replaceable by a raster
+     * image (old file removed after commit) and removable by force delete.
+     */
+    public function test_existing_svg_references_keep_working_and_can_be_replaced(): void
+    {
+        $disk = Storage::disk('public');
+        $disk->put('categories/legacy.svg', self::SVG_BODY);
+        $category = Category::factory()->create(['image' => 'categories/legacy.svg']);
+
+        $this->send('PATCH', "/api/v1/admin/categories/{$category->id}", ['name' => 'Renamed'])->assertOk()
+            ->assertJsonPath('data.image_url', url('storage/categories/legacy.svg'));
+        $this->assertSame('categories/legacy.svg', $category->fresh()->image);
+        $disk->assertExists('categories/legacy.svg');
+
+        $this->send('POST', "/api/v1/admin/categories/{$category->id}", ['_method' => 'PATCH', 'image' => $this->png()])->assertOk();
+        $this->assertStringEndsWith('.png', $category->fresh()->image);
+        $disk->assertMissing('categories/legacy.svg');
+
+        $disk->put('suppliers/logos/legacy.svg', self::SVG_BODY);
+        $supplier = Supplier::factory()->create(['logo' => 'suppliers/logos/legacy.svg', 'cover' => 'suppliers/covers/c.jpg']);
+        $disk->put('suppliers/covers/c.jpg', 'c');
+        $this->send('DELETE', "/api/v1/admin/suppliers/{$supplier->id}/force", ['confirm' => true])->assertOk();
+        $disk->assertMissing(['suppliers/logos/legacy.svg', 'suppliers/covers/c.jpg']);
+    }
+
+    /** Kept: protects SVG files stored before SVG uploads were removed. */
+    public function test_svg_security_headers_are_configured_in_public_htaccess(): void
+    {
+        $htaccess = file_get_contents(public_path('.htaccess'));
+
+        $this->assertStringContainsString('<FilesMatch "\.svg$">', $htaccess);
+        $this->assertStringContainsString("Header always set Content-Security-Policy \"default-src 'none'; style-src 'unsafe-inline'\"", $htaccess);
+        $this->assertStringContainsString('Header always set X-Content-Type-Options "nosniff"', $htaccess);
+        $this->assertStringContainsString('AddType image/svg+xml .svg', $htaccess);
     }
 
     // ------------------------------------------------------------------ 413
