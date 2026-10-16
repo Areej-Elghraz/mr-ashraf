@@ -16,7 +16,7 @@ use Tests\TestCase;
 /**
  * Public platform statistics count only what the public APIs can show:
  * products_count = publicly eligible Products, categories_count = publicly eligible
- * Categories (Parents and Children), suppliers_count = public Suppliers (with or
+ * non-empty Categories (Parents and Children, like the public Category listings), suppliers_count = public Suppliers (with or
  * without Products). Hidden / deleted states are produced through the lifecycle services.
  */
 class PublicStatisticsEligibilityTest extends TestCase
@@ -56,6 +56,16 @@ class PublicStatisticsEligibilityTest extends TestCase
     private function product(Category $category, Supplier $supplier): Product
     {
         return Product::factory()->create(['category_id' => $category->id, 'supplier_id' => $supplier->id]);
+    }
+
+    /**
+     * A Category with one publicly eligible Product (a Parent is also non-empty through it).
+     */
+    private function filled(Category $category): Category
+    {
+        $this->product($category, Supplier::factory()->create());
+
+        return $category;
     }
 
     /**
@@ -174,16 +184,18 @@ class PublicStatisticsEligibilityTest extends TestCase
 
     // ------------------------------------------------------------------ Categories
 
-    public function test_visible_parent_and_child_categories_are_counted(): void
+    public function test_visible_non_empty_parent_and_child_categories_are_counted(): void
     {
-        $parent = $this->parent();
-        $this->child($parent);
-        $this->child($parent);
-        $this->parent();
+        $parent = $this->parent();               // non-empty through its Children
+        $this->filled($this->child($parent));
+        $this->filled($this->child($parent));
+        $this->child($parent);                    // empty Child: not counted
+        $this->filled($this->parent());           // direct Products
+        $this->parent();                          // empty Parent: not counted
 
         $response = $this->statistics();
 
-        // Parents AND Children, with or without Products.
+        // Non-empty Parents AND Children only.
         $this->assertSame(4, $response->json('data.categories_count'));
         $this->assertMatchesPublicListings($response);
     }
@@ -191,9 +203,9 @@ class PublicStatisticsEligibilityTest extends TestCase
     public function test_hidden_categories_are_excluded(): void
     {
         $parent = $this->parent();
-        $hiddenChild = $this->child($parent);
-        $this->child($parent);
-        $hiddenParent = $this->parent();
+        $hiddenChild = $this->filled($this->child($parent));
+        $this->filled($this->child($parent));
+        $hiddenParent = $this->filled($this->parent());
 
         $this->categories->hideCategory($hiddenChild);
         $this->categories->hideCategory($hiddenParent);
@@ -207,9 +219,9 @@ class PublicStatisticsEligibilityTest extends TestCase
     public function test_deleted_categories_are_excluded(): void
     {
         $parent = $this->parent();
-        $deletedChild = $this->child($parent);
-        $this->child($parent);
-        $deletedParent = $this->parent();
+        $deletedChild = $this->filled($this->child($parent));
+        $this->filled($this->child($parent));
+        $deletedParent = $this->filled($this->parent());
 
         $this->categories->softDeleteCategory($deletedChild);
         $this->categories->softDeleteCategory($deletedParent);
@@ -220,11 +232,11 @@ class PublicStatisticsEligibilityTest extends TestCase
     public function test_child_categories_follow_their_parent_public_eligibility(): void
     {
         $hiddenParent = $this->parent();
-        $this->child($hiddenParent);
+        $this->filled($this->child($hiddenParent));
         $deletedParent = $this->parent();
-        $this->child($deletedParent);
+        $this->filled($this->child($deletedParent));
         $visibleParent = $this->parent();
-        $this->child($visibleParent);
+        $this->filled($this->child($visibleParent));
 
         $this->categories->hideCategory($hiddenParent);
         $this->categories->softDeleteCategory($deletedParent);

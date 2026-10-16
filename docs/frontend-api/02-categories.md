@@ -59,7 +59,7 @@
 
 | السياق | `children_count` / `products_count` بيعد |
 |---|---|
-| Public | التصنيفات الظاهرة + المنتجات **publicly eligible** بس |
+| Public | الأبناء الظاهرين **اللي فيهم منتجات** + المنتجات **publicly eligible** بس |
 | Admin | كل غير المحذوف — **بما فيه المخفي** |
 | Trashed | provenance-aware (العناصر اللي اتحذفت مع الأب بتتعد) |
 
@@ -93,11 +93,18 @@
 | Admin | `id` تصاعدي |
 | Trashed | الأحدث حذفاً: `deleted_at` تنازلي ثم `id` تنازلي |
 
+### التصنيفات الفاضية مش بتظهر للزوار (Public)
+- **Child** بيظهر بس لو فيه منتج واحد على الأقل مؤهل للعرض العام متربط بيه مباشرة.
+- **Parent** بيظهر لو فيه منتج مؤهل عليه مباشرة **أو** على أي ابن من أبنائه.
+- ده بيطبق على: `GET /public/categories`، `GET /public/categories/{id}/children`، `GET /public/suppliers/{id}/categories`، و `children` جوه أي تصنيف public، والبحث، و `children_count` في الـ public.
+- الشكل والترتيب والـ pagination زي ما هم؛ اللي بيتغير إن التصنيف الفاضي مش بيرجع، و `meta.total_count` بيعد اللي راجع بس.
+- مش بيطبق على: الـ Admin (بيشوف كل حاجة)، و `category` / `category.parent` جوه المنتج، وفلتر المنتجات `category_ids[]`، وصفحة التصنيف الواحد `GET /public/categories/{category}` (لو حد فتح تصنيف فاضي مؤهل بالـ id بيرجع 200 و `products_count: 0`).
+
 ---
 
 ## 1) GET `/api/v1/public/categories`
 
-**A.** قايمة التصنيفات للزوار (المؤهلة للعرض فقط).
+**A.** قايمة التصنيفات للزوار (المؤهلة للعرض، **وفيها منتجات** — شوف "التصنيفات الفاضية" فوق).
 
 **C.**
 ```
@@ -181,7 +188,7 @@ GET /api/v1/public/categories?parent_id=1&limit=8
 
 ## 3) GET `/api/v1/public/categories/{category}/children`
 
-**A.** أبناء Parent معين (الظاهرين). Query زي الـ index.
+**A.** أبناء Parent معين (الظاهرين **اللي فيهم منتجات**). Query زي الـ index. Parent مؤهل كل أبنائه فاضيين ⇒ 200 و `data: []`.
 
 **D. 200** — collection، `message: "تم جلب التصنيفات الفرعية بنجاح."`، meta cursor عادي.
 

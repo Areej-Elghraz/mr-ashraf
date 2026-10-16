@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Category;
+use App\Models\Product;
 use App\Models\Supplier;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -13,8 +14,10 @@ class PublicApiTest extends TestCase
 
     public function test_public_categories_only_shows_visible()
     {
-        Category::factory()->create(['is_visible' => true, 'name' => 'Visible Cat']);
-        Category::factory()->create(['is_visible' => false, 'name' => 'Hidden Cat']);
+        $visible = Category::factory()->create(['is_visible' => true, 'name' => 'Visible Cat']);
+        $hidden = Category::factory()->create(['is_visible' => false, 'name' => 'Hidden Cat']);
+        Product::factory()->create(['category_id' => $visible->id]);
+        Product::factory()->create(['category_id' => $hidden->id]);
 
         $response = $this->getJson('/api/v1/public/categories');
 

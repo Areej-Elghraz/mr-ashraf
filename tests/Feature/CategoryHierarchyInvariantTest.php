@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Category;
 use App\Models\DeletionBlock;
+use App\Models\Product;
 use App\Models\User;
 use App\Models\VisibilityBlock;
 use App\Services\CategoryService;
@@ -158,6 +159,7 @@ class CategoryHierarchyInvariantTest extends TestCase
     {
         $parent = Category::factory()->create(['image' => 'categories/p.jpg']);
         $child = Category::factory()->create(['parent_id' => $parent->id]);
+        Product::factory()->create(['category_id' => $child->id]);
 
         $this->getJson("/api/v1/public/categories/{$parent->id}/children")
             ->assertOk()->assertJsonPath('data.0.id', $child->id);

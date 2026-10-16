@@ -133,7 +133,9 @@ class LiteralSearchTest extends TestCase
         $this->assertSame([$parent, $child], $search('_', 'admin', $this->adminHeaders()));
         $this->assertSame([], $search('!', 'admin', $this->adminHeaders()));
 
-        // Public uses the same search: categories without public products are still eligible rows.
+        // Public uses the same search over non-empty Categories only.
+        $this->assertSame([], $search('%'));
+        Product::factory()->create(['category_id' => $percent]);
         $this->assertSame([$percent], $search('%'));
     }
 }

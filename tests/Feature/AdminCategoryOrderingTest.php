@@ -83,8 +83,9 @@ class AdminCategoryOrderingTest extends TestCase
 
         $ids = collect($this->getJson('/api/v1/public/categories?paginate=0&limit=16')->assertOk()->json('data'))->pluck('id')->all();
 
-        // effective public product count DESC, then id DESC
-        $this->assertSame([$a->id, $c->id, $b->id], $ids);
+        // effective public product count DESC, then id DESC; the empty $b is not public.
+        $this->assertSame([$a->id, $c->id], $ids);
+        unset($b);
     }
 
     public function test_trashed_ordering_is_unchanged(): void

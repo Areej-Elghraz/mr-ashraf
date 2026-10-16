@@ -570,6 +570,9 @@ class ProductPhaseVerificationTest extends TestCase
 
         $parentB = Category::factory()->create(['name' => 'Another Parent B', 'is_visible' => true, 'parent_id' => null]);
         $childB1 = Category::factory()->create(['name' => 'MixedTerm Child B1', 'is_visible' => true, 'parent_id' => $parentB->id]);
+        foreach ([$sofas, $tables, $childA, $childB, $normalChildA, $childB1] as $child) {
+            Product::factory()->create(['category_id' => $child->id]);
+        }
 
         // Test A: Parent Name Match
         $responseA = $this->getJson('/api/v1/public/categories?search=Living+Room&parent_only=1&includes[]=children');

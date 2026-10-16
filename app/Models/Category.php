@@ -59,6 +59,35 @@ class Category extends Model
     }
 
     /**
+     * Public non-empty Category (Public collections, trees and their counts): at least one
+     * publicly eligible Product is assigned directly to it, or (for a Parent) to one of its
+     * direct Children. A Child has no Children, so for a Child this is its direct Products.
+     *
+     * Same Product set as the public products_count + children_products_count, so a returned
+     * Category always has an effective public products_count > 0. Columns are qualified with
+     * the query's actual table alias (also correct inside self-referencing relation subqueries).
+     */
+    public function scopeWithPublicProducts($query)
+    {
+        $table = self::queryTableAlias($query);
+
+        return $query->whereExists(
+            Product::query()
+                ->publiclyEligible()
+                ->selectRaw('1')
+                ->where(function ($products) use ($table) {
+                    $products->whereColumn('products.category_id', "{$table}.id")
+                        ->orWhereIn('products.category_id', function ($children) use ($table) {
+                            $children->select('non_empty_child_categories.id')
+                                ->from('categories as non_empty_child_categories')
+                                ->whereColumn('non_empty_child_categories.parent_id', "{$table}.id");
+                        });
+                })
+                ->toBase()
+        );
+    }
+
+    /**
      * Validation rule for `parent_id` (hierarchy is exactly Parent -> Child): the referenced
      * Category must exist, not be soft-deleted, and be top-level itself. Hidden-but-active
      * Parents are valid (visibility is not hierarchy eligibility).
@@ -397,7 +426,7 @@ class Category extends Model
     private static function constrainRelatedToContext($query, string $context): void
     {
         if ($context === QueryContext::PUBLIC) {
-            $query->publiclyEligible();
+            $query->publiclyEligible()->withPublicProducts();
         } elseif ($context === QueryContext::TRASHED) {
             $query->withTrashed();
         }
@@ -443,6 +472,12 @@ class Category extends Model
         }
 
         $query->prepareResourceContext($context, $includes, LimitPolicy::previewLimits($request, ['children', 'products']));
+
+        // Public collections never return an empty Category (no publicly eligible Product on it
+        // or, for a Parent, on its direct Children).
+        if ($isPublic) {
+            $query->withPublicProducts();
+        }
 
         if ($request->has('search') && $request->search) {
             $search = $request->search;
@@ -574,7 +609,7 @@ class Category extends Model
                                 ->whereColumn('deletion_blocks.source_id', 'categories.parent_id');
                         });
                     } elseif ($context === 'public') {
-                        $q->publiclyEligible();
+                        $q->publiclyEligible()->withPublicProducts();
                     }
 
                     $q->prepareResourceContext($context);
@@ -634,8 +669,9 @@ class Category extends Model
                     $q->publiclyEligible();
                 },
 
+                // Non-empty eligible direct Children: the same set the public `children` returns.
                 'children' => function ($q) {
-                    $q->publiclyEligible();
+                    $q->publiclyEligible()->withPublicProducts();
                 },
             ]);
 

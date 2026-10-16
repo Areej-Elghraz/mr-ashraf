@@ -80,7 +80,8 @@ class PlatformContentTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonPath('data.years_of_experience', 5)
             ->assertJsonPath('data.products_count', Product::count())
-            ->assertJsonPath('data.categories_count', Category::count())
+            // The 3 Products' Categories; the 4 empty Categories are not counted.
+            ->assertJsonPath('data.categories_count', 3)
             ->assertJsonPath('data.suppliers_count', Supplier::count());
     }
 

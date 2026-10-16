@@ -388,6 +388,8 @@ class CategoryTest extends TestCase
         $parent = Category::factory()->create(['name' => 'Tech', 'is_visible' => true]);
         $child1 = Category::factory()->create(['name' => 'Laptops', 'parent_id' => $parent->id, 'is_visible' => true]);
         $child2 = Category::factory()->create(['name' => 'Desktops', 'parent_id' => $parent->id, 'is_visible' => true]);
+        Product::factory()->create(['category_id' => $child1->id]);
+        Product::factory()->create(['category_id' => $child2->id]);
 
         // Combined: parent_id filter + search
         $response = $this->getJson("/api/v1/public/categories?parent_id={$parent->id}&search=Laptop");

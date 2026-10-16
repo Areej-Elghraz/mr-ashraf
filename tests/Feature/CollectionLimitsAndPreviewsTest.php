@@ -223,10 +223,15 @@ class CollectionLimitsAndPreviewsTest extends TestCase
         foreach ($parents as $parent) {
             $children = Category::factory()->count(6)->create(['parent_id' => $parent->id]);
             // Give one Child the most eligible Products so it leads the Public preview.
-            Product::factory()->count(3)->create(['category_id' => $children[1]->id]);
+            // Every Child is non-empty (empty Categories are never public).
+            foreach ($children as $child) {
+                Product::factory()->create(['category_id' => $child->id]);
+            }
+            Product::factory()->count(2)->create(['category_id' => $children[1]->id]);
             $topChildren[$parent->id] = $children[1]->id;
 
             $hidden = Category::factory()->create(['parent_id' => $parent->id]);
+            Product::factory()->create(['category_id' => $hidden->id]);
             app(CategoryService::class)->hideCategory($hidden);
             $hiddenChildren[$parent->id] = $hidden->id;
         }

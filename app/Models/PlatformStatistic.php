@@ -33,7 +33,8 @@ class PlatformStatistic extends Model
             'years_of_experience' => $yearsOfExperience,
             // Same eligibility as the public listings (soft-deleted rows are excluded by default).
             'products_count' => Product::query()->publiclyEligible()->count(),
-            'categories_count' => Category::query()->publiclyEligible()->count(),
+            // Non-empty Categories only, like the public Category listings.
+            'categories_count' => Category::query()->publiclyEligible()->withPublicProducts()->count(),
             'suppliers_count' => Supplier::query()->public()->count(),
         ];
     }

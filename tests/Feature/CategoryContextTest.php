@@ -56,6 +56,9 @@ class CategoryContextTest extends TestCase
         $childOfHidden = Category::factory()->create(['is_visible' => true, 'parent_id' => $hiddenParent->id]);
         $deletedParent = Category::factory()->create(['is_visible' => true, 'deleted_at' => now()]);
         $childOfDeleted = Category::factory()->create(['is_visible' => true, 'parent_id' => $deletedParent->id]);
+        foreach ([$visibleChild, $childOfHidden, $childOfDeleted] as $category) {
+            Product::factory()->create(['category_id' => $category->id]);
+        }
 
         $ids = $this->publicCategoryIds();
 
@@ -102,6 +105,8 @@ class CategoryContextTest extends TestCase
         $parent = Category::factory()->create(['name' => 'Living Room', 'is_visible' => true]);
         $hiddenChild = Category::factory()->create(['name' => 'Secret Sofa', 'is_visible' => false, 'parent_id' => $parent->id]);
         $eligibleChild = Category::factory()->create(['name' => 'Armchairs', 'is_visible' => true, 'parent_id' => $parent->id]);
+        Product::factory()->create(['category_id' => $hiddenChild->id]);
+        Product::factory()->create(['category_id' => $eligibleChild->id]);
 
         $this->assertSame([], $this->publicCategoryIds('?search=Secret'));
 
@@ -195,6 +200,7 @@ class CategoryContextTest extends TestCase
 
         $inherited = $service->createCategory(['name' => 'Inherited', 'parent_id' => $parent->id]);
         $selfHidden = $service->createCategory(['name' => 'Self Hidden', 'parent_id' => $parent->id, 'is_visible' => false]);
+        Product::factory()->create(['category_id' => $inherited->id]);
 
         $this->assertFalse($inherited->fresh()->is_visible);
         $this->assertSame(["category:{$parent->id}"], $this->visibilitySources($inherited));
