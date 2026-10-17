@@ -167,6 +167,7 @@ Requests and filters may accept FK IDs. Responses must NOT expose raw relationsh
 - "New": computed automatically, 3 days (72 hours) from `created_at`. Admin does not control it. No `new_until` field.
 - Featured: Admin sets start/end date-times; can be cancelled early. Currently Featured = schedule contains the evaluation time AND not cancelled.
 - Default collection ordering: currently Featured → latest `created_at` → `id` tie-break.
+  - Exception: a PUBLIC `new=1` listing orders by `created_at` DESC → `id` DESC with no Featured priority (Featured fields/badges unchanged). Admin/Trashed `new=1` keep the default order.
 - Search is a BACKEND responsibility (frontend sends raw input; no frontend tokenization). Matches:
   Product name, Supplier name, Supplier manager, assigned Category name, and Parent Category name when assigned to a Child.
   Do NOT search Product description unless the requirement changes.

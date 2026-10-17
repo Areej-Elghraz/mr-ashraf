@@ -131,6 +131,8 @@ GET /api/v1/public/products?search=دولاب%20زان
 ### الترتيب
 المميّز حالياً الأول ← الأحدث (`created_at`) ← `id`. (نفس الترتيب في Admin.)
 
+**استثناء `new=1` في الـ Public** (`/public/products` و `/public/suppliers/{id}/products`): الترتيب بيبقى الأحدث إنشاءً (`created_at` تنازلي) ← `id` تنازلي بس، **من غير** أولوية للمميّز. المنتج المميّز بيفضل `is_featured: true` عادي، بس مش بيطلع الأول. `new=1&featured=1` نفس الترتيب. الـ Admin مع `new=1` لسه المميّز الأول. `meta.featured_reference_time` بيرجع زي ما هو (ابعته مع الـ cursor زي العادة).
+
 ### `featured_reference_time` (مهم للـ cursor)
 - الصفحة الأولى (من غير `cursor`) ⇒ السيرفر بيولّد وقت ويرجّعه في `meta.featured_reference_time` (unix seconds int).
 - كل صفحة بعدها ⇒ ابعت `cursor` **و** نفس `featured_reference_time`. لو نسيته ⇒ 422:

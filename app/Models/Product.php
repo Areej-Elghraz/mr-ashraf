@@ -351,8 +351,15 @@ class Product extends Model
         return $query;
     }
 
-    public function scopeApplyIndexSort($query, $request, $referenceTime = null)
+    /**
+     * Default order: currently Featured -> created_at DESC -> id DESC. A public `new=1` listing
+     * drops the Featured priority (created_at DESC -> id DESC); Featured fields are unaffected.
+     */
+    public function scopeApplyIndexSort($query, $request, $referenceTime = null, string $context = 'admin')
     {
+        $featuredFirst = ! ($context === 'public' && $request->has('new')
+            && filter_var($request->new, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) === true);
+
         $referenceTime = $referenceTime ?? self::resolveFeaturedReferenceTime($request);
         $timeObj = Carbon::createFromTimestamp($referenceTime);
 
@@ -369,8 +376,11 @@ class Product extends Model
                 }, 'products')
         );
 
-        return $query->orderByDesc('current_featured_sort')
-            ->orderByDesc('created_at')
+        if ($featuredFirst) {
+            $query->orderByDesc('current_featured_sort');
+        }
+
+        return $query->orderByDesc('created_at')
             ->orderByDesc('id');
     }
 

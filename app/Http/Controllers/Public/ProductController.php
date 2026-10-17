@@ -22,7 +22,7 @@ class ProductController extends Controller
         $query = Product::query()->publiclyEligible()->applyIndexFilters($request, 'public', $referenceTime);
         $totalCount = (clone $query)->distinct()->count('products.id');
 
-        $query->applyIndexSort($request, $referenceTime);
+        $query->applyIndexSort($request, $referenceTime, 'public');
         $products = $query->paginateOrLimit($request);
         $data = ProductResource::formatCollectionData($products, $products instanceof CursorPaginator ? $referenceTime : null);
         $data['meta']['total_count'] = $totalCount;
