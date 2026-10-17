@@ -119,7 +119,8 @@ class ProductCreateVisibilityTest extends TestCase
         // Public counts exclude it; Admin counts and lists include it.
         $publicSupplier = collect($this->getJson('/api/v1/public/suppliers')->json('data'))->firstWhere('id', $supplier->id);
         $this->assertSame(0, $publicSupplier['products_count']);
-        $this->getJson("/api/v1/public/categories/{$category->id}")->assertJsonPath('data.products_count', 0);
+        // Its only Product is hidden, so the Category is publicly empty: not available.
+        $this->getJson("/api/v1/public/categories/{$category->id}")->assertNotFound();
 
         $admin = collect($this->withHeaders($this->headers)->getJson('/api/v1/admin/products')->json('data'))->firstWhere('id', $product->id);
         $this->assertFalse($admin['is_visible']);

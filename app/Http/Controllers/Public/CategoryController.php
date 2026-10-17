@@ -21,16 +21,18 @@ class CategoryController extends Controller
     }
 
     /**
-     * Direct Children of a publicly eligible Parent: the Category Index constrained to that Parent.
+     * Direct Children of a publicly eligible, non-empty Parent: the Category Index constrained
+     * to that Parent. An eligible Parent whose Children are all empty returns an empty collection.
      */
     public function children(CategoryIndexRequest $request, Category $category): JsonResponse
     {
         $isEligibleParent = Category::publiclyEligible()
+            ->withPublicProducts()
             ->whereNull('categories.parent_id')
             ->whereKey($category->id)
             ->exists();
 
-        // Hidden/ineligible Parent, or a Child (Children have no Children): not-public contract.
+        // Hidden/ineligible/empty Parent, or a Child (Children have no Children): not-public contract.
         if (! $isEligibleParent) {
             return $this->errorResponse(
                 'القسم غير متاح.',
@@ -76,10 +78,11 @@ class CategoryController extends Controller
         }
 
         $category = Category::publiclyEligible()
+            ->withPublicProducts()
             ->prepareResourceContext('public', $includes, LimitPolicy::previewLimits($request, ['children', 'products']))
             ->find($category->id);
 
-        // Hidden Category, or Child under an ineligible Parent: established not-public contract.
+        // Hidden or empty Category, or Child under an ineligible Parent: established not-public contract.
         if (! $category) {
             return $this->errorResponse(
                 'القسم غير متاح.',

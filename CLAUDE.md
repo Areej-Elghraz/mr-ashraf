@@ -132,7 +132,8 @@ Requests and filters may accept FK IDs. Responses must NOT expose raw relationsh
   - Child: returned only with ≥1 publicly eligible Product assigned directly to it.
   - Parent: returned only with ≥1 publicly eligible Product on itself OR on one of its direct Children.
   - Applies to the public Category index, `/categories/{id}/children`, Supplier categories, the public `children` include, category search matches, the public Parent `children_count` and the public statistics `categories_count`.
-  - It does NOT apply to single relationships (a Product's `category` / `parent`), to single-Category show (direct access to an eligible empty Category stays 200), to Product eligibility or Product category filtering, or to Admin/Trashed contexts.
+  - Public single-Category show and `/categories/{id}/children` return 404 (`القسم غير متاح.`) when the requested Category itself is empty; an eligible non-empty Parent whose Children are all empty returns 200 with `data: []` from `/children`.
+  - It does NOT apply to single relationships (a Product's `category` / `parent`), to Product eligibility or Product category filtering, or to Admin/Trashed contexts.
 - CategoryResource aggregates (per context — see section 10.1):
   - Parent: `children_count` = direct applicable Children; `products_count` = applicable direct Parent Products + applicable Products of direct applicable Children.
   - Child: `children_count` = 0; `products_count` = applicable Products directly assigned to that Child.

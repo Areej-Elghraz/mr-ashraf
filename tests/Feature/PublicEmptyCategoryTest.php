@@ -15,8 +15,8 @@ use Tests\TestCase;
 /**
  * Public Category collections and trees never return an empty Category: a Child needs a
  * publicly eligible Product assigned to it, a Parent one on itself or on a direct Child.
- * Single relationships (a Product's category / parent), single-Category show, Product
- * filtering and the Admin context are unaffected.
+ * Requesting an empty Category directly (show, /children) is 404. Single relationships
+ * (a Product's category / parent), Product filtering and the Admin context are unaffected.
  */
 class PublicEmptyCategoryTest extends TestCase
 {
@@ -150,18 +150,69 @@ class PublicEmptyCategoryTest extends TestCase
             ->assertOk()->assertJsonPath('data', [])->assertJsonPath('meta.total_count', 0);
     }
 
-    public function test_single_show_is_unchanged_for_empty_categories_but_its_children_tree_is_filtered(): void
+    private function assertCategoryUnavailable(string $uri): void
+    {
+        $this->getJson($uri)->assertNotFound()
+            ->assertExactJson(['success' => false, 'message' => 'القسم غير متاح.', 'errors' => []]);
+    }
+
+    public function test_single_show_returns_404_for_empty_categories_and_filters_its_children_tree(): void
     {
         $t = $this->tree();
 
-        // Direct access to an eligible empty Category keeps the established 200.
-        $this->getJson("/api/v1/public/categories/{$t['emptyChild']->id}")->assertOk()
-            ->assertJsonPath('data.id', $t['emptyChild']->id)->assertJsonPath('data.products_count', 0);
-        $this->getJson("/api/v1/public/categories/{$t['lonely']->id}")->assertOk();
-
+        // Non-empty: Child with Products, Parent with direct Products, Parent only through a Child.
+        $this->getJson("/api/v1/public/categories/{$t['childA']->id}")->assertOk()
+            ->assertJsonPath('data.id', $t['childA']->id)->assertJsonPath('data.products_count', 5);
+        $this->getJson("/api/v1/public/categories/{$t['direct']->id}")->assertOk()
+            ->assertJsonPath('data.products_count', 3)->assertJsonPath('data.children_count', 0);
         $show = $this->getJson("/api/v1/public/categories/{$t['viaChild']->id}?includes[]=children")->assertOk();
         $this->assertSame([$t['childA']->id], collect($show->json('data.children'))->pluck('id')->all());
-        $show->assertJsonPath('data.children_count', 1);
+        $show->assertJsonPath('data.children_count', 1)->assertJsonPath('data.products_count', 5);
+
+        // Empty: Child, Parent whose Children are all empty, Parent with no Children.
+        foreach (['childB', 'directEmptyChild', 'emptyChild', 'empty', 'lonely'] as $key) {
+            $this->assertCategoryUnavailable("/api/v1/public/categories/{$t[$key]->id}");
+        }
+    }
+
+    public function test_single_show_keeps_existing_404_for_missing_deleted_and_hidden_categories(): void
+    {
+        $t = $this->tree();
+
+        $this->getJson('/api/v1/public/categories/999999')->assertNotFound()->assertJsonPath('success', false);
+
+        $t['direct']->delete();
+        $this->getJson("/api/v1/public/categories/{$t['direct']->id}")->assertNotFound()->assertJsonPath('success', false);
+
+        $t['childA']->update(['is_visible' => false]);
+        $this->assertCategoryUnavailable("/api/v1/public/categories/{$t['childA']->id}");
+    }
+
+    public function test_children_endpoint_returns_404_for_an_empty_parent(): void
+    {
+        $t = $this->tree();
+
+        $this->assertCategoryUnavailable("/api/v1/public/categories/{$t['empty']->id}/children");
+        $this->assertCategoryUnavailable("/api/v1/public/categories/{$t['lonely']->id}/children");
+        // A Child is never a valid Parent, empty or not.
+        $this->assertCategoryUnavailable("/api/v1/public/categories/{$t['childA']->id}/children");
+
+        // Eligible Parent with direct Products but only empty Children: 200, empty collection.
+        $this->getJson("/api/v1/public/categories/{$t['direct']->id}/children")->assertOk()
+            ->assertJsonPath('data', [])->assertJsonPath('meta.total_count', 0)->assertJsonPath('meta.count', 0);
+    }
+
+    public function test_admin_get_one_still_returns_empty_categories(): void
+    {
+        $t = $this->tree();
+        $headers = $this->adminHeaders();
+
+        foreach (['emptyChild', 'empty', 'lonely'] as $key) {
+            $this->withHeaders($headers)->getJson("/api/v1/admin/categories/{$t[$key]->id}")->assertOk()
+                ->assertJsonPath('data.id', $t[$key]->id)->assertJsonPath('data.products_count', 0);
+        }
+        $this->withHeaders($headers)->getJson("/api/v1/admin/categories/{$t['empty']->id}/children")->assertOk()
+            ->assertJsonPath('data.0.id', $t['emptyChild']->id);
     }
 
     public function test_search_never_matches_through_or_returns_an_empty_category(): void

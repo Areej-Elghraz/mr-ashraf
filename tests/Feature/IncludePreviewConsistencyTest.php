@@ -524,6 +524,8 @@ class IncludePreviewConsistencyTest extends TestCase
     public function test_category_products_include_validation(): void
     {
         $category = Category::factory()->create(['image' => 'categories/c.jpg']);
+        // Non-empty, so the public Show is available.
+        Product::factory()->create(['category_id' => $category->id]);
         $trashed = Category::factory()->create(['image' => 'categories/t.jpg']);
         app(CategoryService::class)->softDeleteCategory($trashed);
 

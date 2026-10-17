@@ -97,8 +97,9 @@
 - **Child** بيظهر بس لو فيه منتج واحد على الأقل مؤهل للعرض العام متربط بيه مباشرة.
 - **Parent** بيظهر لو فيه منتج مؤهل عليه مباشرة **أو** على أي ابن من أبنائه.
 - ده بيطبق على: `GET /public/categories`، `GET /public/categories/{id}/children`، `GET /public/suppliers/{id}/categories`، و `children` جوه أي تصنيف public، والبحث، و `children_count` في الـ public.
+- وكمان على صفحة التصنيف الواحد `GET /public/categories/{category}` و `GET /public/categories/{category}/children`: لو التصنيف المطلوب نفسه فاضي بيرجع **404** `القسم غير متاح.` (نفس رد التصنيف المخفي).
 - الشكل والترتيب والـ pagination زي ما هم؛ اللي بيتغير إن التصنيف الفاضي مش بيرجع، و `meta.total_count` بيعد اللي راجع بس.
-- مش بيطبق على: الـ Admin (بيشوف كل حاجة)، و `category` / `category.parent` جوه المنتج، وفلتر المنتجات `category_ids[]`، وصفحة التصنيف الواحد `GET /public/categories/{category}` (لو حد فتح تصنيف فاضي مؤهل بالـ id بيرجع 200 و `products_count: 0`).
+- مش بيطبق على: الـ Admin (بيشوف كل حاجة)، و `category` / `category.parent` جوه المنتج (المنتج المؤهل بيرجع بقسمه وأبوه دايماً)، وفلتر المنتجات `category_ids[]`.
 
 ---
 
@@ -179,8 +180,10 @@ GET /api/v1/public/categories?parent_id=1&limit=8
 | Status | متى | message |
 |---|---|---|
 | 404 | id مش موجود أصلاً | `غير موجود.` |
-| 404 | موجود بس مخفي/محذوف/أبوه مخفي | `القسم غير متاح.` |
+| 404 | موجود بس مخفي/أبوه مخفي، أو **فاضي** (Child من غير منتجات مؤهلة، أو Parent من غير منتجات مؤهلة عليه ولا على أبنائه) | `القسم غير متاح.` |
 | 422 | include غلط | `includes.0` |
+
+شكل الـ 404: `{ "success": false, "message": "القسم غير متاح.", "errors": [] }`.
 
 **F.** `products` هنا preview بس (max 16) — لصفحة التصنيف الكاملة استخدم `GET /api/v1/public/products?category_ids[]={id}`.
 
@@ -192,7 +195,7 @@ GET /api/v1/public/categories?parent_id=1&limit=8
 
 **D. 200** — collection، `message: "تم جلب التصنيفات الفرعية بنجاح."`، meta cursor عادي.
 
-**E.** 404 `القسم غير متاح.` لو `{category}` نفسه Child أو مش متاح؛ 404 `غير موجود.` لو id مش موجود.
+**E.** 404 `القسم غير متاح.` لو `{category}` نفسه Child أو مش متاح أو فاضي (مفيش منتجات مؤهلة عليه ولا على أبنائه)؛ 404 `غير موجود.` لو id مش موجود.
 
 ---
 

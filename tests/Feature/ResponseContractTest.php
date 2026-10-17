@@ -303,6 +303,8 @@ class ResponseContractTest extends TestCase
         // Eligible parents with no matching items: 200 with [].
         $supplier = Supplier::factory()->create();
         $category = Category::factory()->create();
+        // Non-empty Parent (direct Product) without Children.
+        Product::factory()->create(['category_id' => $category->id]);
         $lonely = Product::factory()->create();
 
         foreach ([
