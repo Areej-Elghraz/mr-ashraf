@@ -50,8 +50,8 @@ Hero **واحد بس** (singleton) — عنوان + وصف + صورة. مفيش 
 
 | Field | Type | Rules |
 |---|---|---|
-| `title` | string | max **30** حرف |
-| `description` | string | max **70** حرف |
+| `title` | string | max **30** حرف (`HERO_TITLE_MAX_LENGTH`) |
+| `description` | string | max **70** حرف (`HERO_DESCRIPTION_MAX_LENGTH`) |
 | `image` | file | jpeg/jpg/png/gif/webp، ≤ 2048KB |
 
 **قاعدة الإلزام:**

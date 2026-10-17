@@ -200,7 +200,7 @@
 | `cover` | required, صورة ≤ 2048KB (jpeg/jpg/png/gif/webp) |
 | `phone` | required, string, max 50 |
 | `whatsapp` | required, string, max 50 |
-| `description` | **required**, string غير فاضي (`null` / `""` / مسافات بس ⇒ 422 `حقل الوصف مطلوب.`) |
+| `description` | **required**, string غير فاضي (`null` / `""` / مسافات بس ⇒ 422 `حقل الوصف مطلوب.`)، max **180** حرف (`SUPPLIER_DESCRIPTION_MAX_LENGTH`) ⇒ 422 `يجب ألا يكون طول الوصف أكبر من 180 حرفًا.` (مفيش قص تلقائي) |
 | `is_visible` | nullable boolean (default ظاهر) |
 | `is_verified` | nullable boolean (default غير موثّق) |
 
@@ -260,7 +260,7 @@ Query: `includes[]` (`categories`,`products`) + limits. **200** `تم جلب ا�
 |---|---|---|
 | `name`, `manager`, `phone`, `whatsapp` | مفيش تغيير | ❌ 422 (`حقل رقم الهاتف مطلوب.`) — مينفعش يتمسحوا |
 | `logo`, `cover` | الصورة تفضل | null = مفيش تغيير (مينفعش تمسح اللوجو) |
-| `description` | مفيش تغيير (الوصف القديم يفضل) | ❌ 422 (`حقل الوصف مطلوب.`) — `null` / `""` / مسافات بس مرفوضين، مينفعش يتمسح |
+| `description` | مفيش تغيير (الوصف القديم يفضل، حتى لو أطول من 180) | ❌ 422 (`حقل الوصف مطلوب.`) — `null` / `""` / مسافات بس مرفوضين، مينفعش يتمسح؛ وأي قيمة مبعوتة لازم ≤ 180 حرف |
 | `is_visible` | مفيش تغيير | `false` = hide؛ `true` = يشيل سبب الإخفاء اللي مصدره المورد (راجع الملاحظة تحت) |
 | `is_verified` | مفيش تغيير | boolean |
 

@@ -23,8 +23,8 @@ class UpdateHeroRequest extends FormRequest
         $presence = Hero::current()?->isConfigured() ? 'sometimes' : 'required';
 
         return [
-            'title' => [$presence, 'string', 'max:30'],
-            'description' => [$presence, 'string', 'max:70'],
+            'title' => [$presence, 'string', 'max:'.config('mr_ashraf.content_limits.hero_title')],
+            'description' => [$presence, 'string', 'max:'.config('mr_ashraf.content_limits.hero_description')],
             'image' => [$presence, ImagePolicy::rule()],
         ];
     }

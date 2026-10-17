@@ -61,6 +61,18 @@ return [
     ],
 
     /*
+    | Maximum length (characters) of Admin-editable content, enforced by the Create AND
+    | Update Form Requests. Each value is clamped to [1, column capacity] so a bad env value
+    | can neither disable the rule nor let input overflow the column: Hero title/description
+    | are VARCHAR(255); Supplier description is TEXT (65,535 bytes => 16,383 4-byte chars).
+    */
+    'content_limits' => [
+        'supplier_description' => max(1, min(16383, (int) env('SUPPLIER_DESCRIPTION_MAX_LENGTH', 180))),
+        'hero_title' => max(1, min(255, (int) env('HERO_TITLE_MAX_LENGTH', 30))),
+        'hero_description' => max(1, min(255, (int) env('HERO_DESCRIPTION_MAX_LENGTH', 70))),
+    ],
+
+    /*
     | The single V1 Admin created by DatabaseSeeder. No defaults on purpose: seeding fails
     | when any value is missing/invalid instead of creating an Admin with weak credentials.
     */

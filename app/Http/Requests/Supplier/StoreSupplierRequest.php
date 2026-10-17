@@ -17,7 +17,7 @@ class StoreSupplierRequest extends FormRequest
         return [
             'manager' => 'required|string|max:255',
             'name' => 'required|string|max:255',
-            'description' => 'required|string',
+            'description' => 'required|string|max:'.config('mr_ashraf.content_limits.supplier_description'),
             'logo' => ['required', ImagePolicy::rule()],
             'cover' => ['required', ImagePolicy::rule()],
             'is_visible' => 'nullable|boolean',
