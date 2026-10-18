@@ -128,7 +128,8 @@ class CategoryController extends Controller
     {
         $category = $this->categoryService->createCategory(
             $request->validated(),
-            $request->file('image')
+            $request->file('image'),
+            $request->file('catalog_cover')
         );
 
         $category = Category::findForResource(
@@ -201,7 +202,8 @@ class CategoryController extends Controller
         $category = $this->categoryService->updateCategory(
             $category,
             $request->validated(),
-            $request->file('image')
+            $request->file('image'),
+            $request->file('catalog_cover')
         );
 
         // Final persisted state (after any re-parenting / conversion).

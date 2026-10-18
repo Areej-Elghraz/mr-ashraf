@@ -262,7 +262,7 @@ class SpecificationAndCategoryNameLimitTest extends TestCase
         // Category names: 20 code points pass, 21 fail (Store and Update).
         $twenty = Str::repeat($vocalized, 2).'لالا';   // 8 + 8 + 4
         $this->assertSame(20, mb_strlen($twenty));
-        $this->storeCategory(['name' => $twenty, 'image' => UploadedFile::fake()->image('c.jpg')])->assertCreated();
+        $this->storeCategory(['name' => $twenty, 'image' => UploadedFile::fake()->image('c.jpg'), 'catalog_cover' => UploadedFile::fake()->image('catalog.jpg')])->assertCreated();
         $this->storeCategory(['name' => $twenty.'ّ', 'image' => UploadedFile::fake()->image('c.jpg')])
             ->assertUnprocessable()->assertJsonValidationErrors(['name']);
         $this->updateCategory($this->category, ['name' => Str::repeat($family, 4).'🇪'])
@@ -320,7 +320,7 @@ class SpecificationAndCategoryNameLimitTest extends TestCase
     {
         $image = fn () => UploadedFile::fake()->image('c.jpg');
 
-        $parentId = $this->storeCategory(['name' => Str::repeat('ق', 20), 'image' => $image()])
+        $parentId = $this->storeCategory(['name' => Str::repeat('ق', 20), 'image' => $image(), 'catalog_cover' => UploadedFile::fake()->image('catalog.jpg')])
             ->assertCreated()->json('data.id');
         $this->storeCategory(['name' => Str::repeat('ق', 21), 'image' => $image()])
             ->assertUnprocessable()->assertJsonValidationErrors(['name']);
@@ -375,7 +375,7 @@ class SpecificationAndCategoryNameLimitTest extends TestCase
     {
         config(['mr_ashraf.content_limits.category_name' => 4]);
 
-        $this->storeCategory(['name' => 'خمسة', 'image' => UploadedFile::fake()->image('c.jpg')])->assertCreated();
+        $this->storeCategory(['name' => 'خمسة', 'image' => UploadedFile::fake()->image('c.jpg'), 'catalog_cover' => UploadedFile::fake()->image('catalog.jpg')])->assertCreated();
         $this->storeCategory(['name' => 'خمسةا', 'image' => UploadedFile::fake()->image('c.jpg')])
             ->assertUnprocessable()->assertJsonValidationErrors(['name']);
         $this->storeCategory(['image' => UploadedFile::fake()->image('c.jpg')])

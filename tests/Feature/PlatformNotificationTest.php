@@ -134,6 +134,7 @@ class PlatformNotificationTest extends TestCase
             'whatsapp' => '0111',
             'logo' => UploadedFile::fake()->image('logo.jpg'),
             'cover' => UploadedFile::fake()->image('cover.jpg'),
+            'catalog_cover' => UploadedFile::fake()->image('catalog.jpg'),
         ], $overrides);
     }
 

@@ -214,6 +214,7 @@ return [
         'images.*.is_primary' => 'الصورة الرئيسية',
         'logo' => 'الشعار',
         'cover' => 'صورة الغلاف',
+        'catalog_cover' => 'غلاف الكتالوج',
         'manager' => 'المسؤول',
         'description' => 'الوصف',
         'title' => 'العنوان',

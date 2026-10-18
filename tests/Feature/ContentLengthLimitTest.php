@@ -41,6 +41,7 @@ class ContentLengthLimitTest extends TestCase
             'whatsapp' => '01000000001',
             'logo' => UploadedFile::fake()->image('logo.jpg'),
             'cover' => UploadedFile::fake()->image('cover.jpg'),
+            'catalog_cover' => UploadedFile::fake()->image('catalog.jpg'),
         ]);
     }
 

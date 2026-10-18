@@ -53,6 +53,7 @@
 | Field | ملاحظات |
 |---|---|
 | `logo` / `cover` | URL كامل (أو `null` نظرياً — الاتنين required في الإنشاء) |
+| `catalog_cover` | **Admin و Trashed بس** (مش موجود في الـ public). غلاف الكتالوج، منفصل عن `cover`: URL كامل أو `null` (مورد قديم من قبل الغلاف بيرجع `null` لحد ما الأدمن يرفعه) |
 | `description` | string — **required** في الإنشاء ومينفعش يتمسح (موردين قدام قبل التعديل ممكن يرجعوا `null` لحد ما الأدمن يكتب لهم وصف) |
 | `is_verified` | علامة "موثّق" ✔ — **مش** شرط للظهور العام |
 | `joined_at` | = وقت الإنشاء |
@@ -202,6 +203,7 @@
 | `manager` | required, string, max 255 |
 | `logo` | required, صورة ≤ 2048KB (jpeg/jpg/png/gif/webp) |
 | `cover` | required, صورة ≤ 2048KB (jpeg/jpg/png/gif/webp) |
+| `catalog_cover` | required, صورة ≤ 2048KB (jpeg/jpg/png/gif/webp، SVG مرفوض) — غلاف الكتالوج |
 | `phone` | required, string, max 50 |
 | `whatsapp` | required, string, max 50 |
 | `description` | **required**, string غير فاضي (`null` / `""` / مسافات بس ⇒ 422 `حقل الوصف مطلوب.`)، max **180** حرف (`SUPPLIER_DESCRIPTION_MAX_LENGTH`) ⇒ 422 `يجب ألا يكون طول الوصف أكبر من 180 حرفًا.` (مفيش قص تلقائي) |
@@ -246,6 +248,7 @@
     "description": ["حقل الوصف مطلوب."],
     "logo": ["حقل الشعار مطلوب."],
     "cover": ["حقل صورة الغلاف مطلوب."],
+    "catalog_cover": ["حقل غلاف الكتالوج مطلوب."],
     "phone": ["حقل رقم الهاتف مطلوب."],
     "whatsapp": ["حقل واتساب مطلوب."]
   }
@@ -258,12 +261,13 @@ Query: `includes[]` (`categories`,`products`) + limits. **200** `تم جلب ا�
 
 ## 8) PUT / PATCH `/api/v1/admin/suppliers/{supplier}`
 
-**B.** `PUT` و `PATCH` الاتنين شغالين وبنفس القواعد بالظبط (partial update في الحالتين — `PUT` **مش** محتاج كل الحقول). JSON، أو **`POST` + `_method=PUT`/`_method=PATCH`** multipart لو فيه `logo`/`cover`.
+**B.** `PUT` و `PATCH` الاتنين شغالين وبنفس القواعد بالظبط (partial update في الحالتين — `PUT` **مش** محتاج كل الحقول). JSON، أو **`POST` + `_method=PUT`/`_method=PATCH`** multipart لو فيه `logo`/`cover`/`catalog_cover`.
 
 | Field | omitted | قيمة فاضية/null |
 |---|---|---|
 | `name`, `manager`, `phone`, `whatsapp` | مفيش تغيير | ❌ 422 (`حقل رقم الهاتف مطلوب.`) — مينفعش يتمسحوا |
 | `logo`, `cover` | الصورة تفضل | null = مفيش تغيير (مينفعش تمسح اللوجو) |
+| `catalog_cover` | الغلاف يفضل — مورد قديم من غير غلاف ينفع يتعدّل عادي | null = مفيش تغيير (مفيش مسح، التغيير بالرفع بس) |
 | `description` | مفيش تغيير (الوصف القديم يفضل، حتى لو أطول من 180) | ❌ 422 (`حقل الوصف مطلوب.`) — `null` / `""` / مسافات بس مرفوضين، مينفعش يتمسح؛ وأي قيمة مبعوتة لازم ≤ 180 حرف |
 | `is_visible` | مفيش تغيير | `false` = hide؛ `true` = يشيل سبب الإخفاء اللي مصدره المورد (راجع الملاحظة تحت) |
 | `is_verified` | مفيش تغيير | boolean |

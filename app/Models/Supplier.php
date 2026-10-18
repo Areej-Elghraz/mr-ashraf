@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-#[Fillable(['manager', 'name', 'logo', 'cover', 'description', 'is_visible', 'is_verified'])]
+#[Fillable(['manager', 'name', 'logo', 'cover', 'catalog_cover', 'description', 'is_visible', 'is_verified'])]
 class Supplier extends Model
 {
     use HasFactory, PaginatesCollections, SoftDeletes;

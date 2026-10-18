@@ -34,6 +34,7 @@ class SupplierTest extends TestCase
                 'whatsapp' => '0987654321',
                 'logo' => $logo,
                 'cover' => $cover,
+                'catalog_cover' => UploadedFile::fake()->image('catalog.jpg'),
             ]);
 
         $response->assertStatus(201)

@@ -109,6 +109,21 @@ production URL after `php artisan storage:link`, using an SVG file already store
 
 Serving `/storage` from a separate cookieless domain is an additional hardening option.
 
+## Catalog covers
+
+Migration `2026_10_18_000000_add_catalog_cover_to_suppliers_and_categories` adds two nullable
+columns, `suppliers.catalog_cover` and `categories.catalog_cover` (no backfill, no index). Run it
+with the code (`php artisan migrate`).
+
+- From this release, Supplier Create and Parent Category Create **require** `catalog_cover`
+  (multipart file, same image policy). Ship the dashboard upload field together with the backend,
+  otherwise those creates return 422.
+- Updates stay backward-compatible: existing Suppliers / Parent Categories (null cover) can be
+  updated without one until the Admin uploads it. Nothing is generated or assigned automatically.
+- Files: `suppliers/catalog_covers`, `categories/catalog_covers` on the `public` disk; they are
+  registered in `files:clean-orphans`. A Supplier Create sends 4 images (max 8 MB), within
+  `post_max_size = 20M`.
+
 ## Orphan file cleanup
 
 `php artisan files:clean-orphans` removes files in the image directories that no row

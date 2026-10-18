@@ -116,6 +116,7 @@ Requests and filters may accept FK IDs. Responses must NOT expose raw relationsh
 - Exactly two levels: Parent → Child. No deeper nesting.
 - Products store ONLY `category_id` (never add `subcategory_id`). A product may reference a Parent or a Child.
 - Parent image: required. Child image: optional/nullable; if absent the API returns null as established by the Resource — no placeholder.
+- Parent `catalog_cover` (catalog-only cover, separate from `image`): required on Create; optional on Update (omitted/null keeps it; no removal, only replacement; a legacy Parent without one stays editable); Child → Parent requires a stored or uploaded one. A Child never receives one (prohibited on Create and when the final type is Child); Parent → Child keeps the stored file, unused and exposed as null, and reused if it becomes a Parent again. Exposed only in Admin/Trashed responses (`catalog_cover_url`); directory `categories/catalog_covers`.
 - `name` max 20 characters for Parent AND Child on Create and Update (`config('mr_ashraf.content_limits.category_name')`, env `CATEGORY_NAME_MAX_LENGTH`); never truncated. Legacy compatibility: on Update a name identical to the stored one passes even when longer (`App\Rules\MaxLengthUnlessUnchanged`); any new or changed name must fit. See section 15.1.
 - If Child → Parent conversion is supported, the resulting Parent must satisfy the required-image invariant. Parent → Child may keep its existing image unless explicitly removed under allowed validation.
 - Category Index must NOT implicitly force Parent categories:
@@ -143,7 +144,8 @@ Requests and filters may accept FK IDs. Responses must NOT expose raw relationsh
 ## 7. Supplier domain
 
 - `name` = showroom/business name; `manager` = responsible person.
-- Has: description, logo, cover, `is_verified`, `is_visible`, exactly one phone, exactly one WhatsApp.
+- Has: description, logo, cover, `catalog_cover`, `is_verified`, `is_visible`, exactly one phone, exactly one WhatsApp.
+- `catalog_cover` (catalog-only cover, separate from `cover`): required on Create; optional on Update (omitted/null keeps it; no removal, only replacement; a legacy Supplier without one stays editable). Exposed only in Admin/Trashed responses (`catalog_cover`); directory `suppliers/catalog_covers`. Catalog readiness (later phases) enforces its presence.
 - `description` max 180 characters on Create and Update (`config('mr_ashraf.content_limits.supplier_description')`, env `SUPPLIER_DESCRIPTION_MAX_LENGTH`); never truncated.
 - Does NOT have: account/login, email, address, social links, trust score.
 - Create requires phone and WhatsApp. PATCH may omit them (existing values preserved); if supplied they update; an update must never leave a required contact missing/empty.

@@ -307,6 +307,7 @@ class ProductUpdateVisibilityTest extends TestCase
         $stored = $this->withHeaders($this->headers)->post('/api/v1/admin/categories', [
             'name' => 'Hidden On Create',
             'image' => UploadedFile::fake()->image('c.jpg'),
+            'catalog_cover' => UploadedFile::fake()->image('catalog.jpg'),
             'is_visible' => '0',
         ])->assertCreated();
         $created = Category::findOrFail($stored->json('data.id'));
@@ -337,6 +338,7 @@ class ProductUpdateVisibilityTest extends TestCase
             'whatsapp' => '0111',
             'logo' => UploadedFile::fake()->image('l.jpg'),
             'cover' => UploadedFile::fake()->image('c.jpg'),
+            'catalog_cover' => UploadedFile::fake()->image('catalog.jpg'),
             'is_visible' => '0',
         ])->assertCreated();
         $created = Supplier::findOrFail($stored->json('data.id'));

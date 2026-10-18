@@ -27,7 +27,25 @@ class StoreCategoryRequest extends FormRequest
                 'nullable',
                 ImagePolicy::rule(),
             ],
+            // Parent: catalog cover required. Child: never uploaded.
+            'catalog_cover' => [
+                Rule::requiredIf(empty($this->input('parent_id'))),
+                Rule::prohibitedIf(! empty($this->input('parent_id'))),
+                'nullable',
+                ImagePolicy::rule(),
+            ],
             'is_visible' => 'nullable|boolean',
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'catalog_cover.required' => 'غلاف الكتالوج مطلوب للقسم الرئيسي.',
+            'catalog_cover.prohibited' => 'غلاف الكتالوج متاح للأقسام الرئيسية فقط.',
         ];
     }
 }

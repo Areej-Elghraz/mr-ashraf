@@ -202,16 +202,18 @@ class SupplierService
     /**
      * Create a new supplier.
      */
-    public function createSupplier(array $data, ?UploadedFile $logo = null, ?UploadedFile $cover = null): Supplier
+    public function createSupplier(array $data, ?UploadedFile $logo = null, ?UploadedFile $cover = null, ?UploadedFile $catalogCover = null): Supplier
     {
         $logoPath = null;
         $coverPath = null;
+        $catalogCoverPath = null;
 
         try {
             $logoPath = $logo ? ImageStorage::store($logo, ImageStorage::SUPPLIER_LOGOS) : null;
             $coverPath = $cover ? ImageStorage::store($cover, ImageStorage::SUPPLIER_COVERS) : null;
+            $catalogCoverPath = $catalogCover ? ImageStorage::store($catalogCover, ImageStorage::SUPPLIER_CATALOG_COVERS) : null;
         } catch (Throwable $e) {
-            ImageStorage::delete($logoPath, 'supplier create file write failure');
+            ImageStorage::delete([$logoPath, $coverPath], 'supplier create file write failure');
 
             throw $e;
         }
@@ -233,6 +235,7 @@ class SupplierService
 
             $data['logo'] = $logoPath;
             $data['cover'] = $coverPath;
+            $data['catalog_cover'] = $catalogCoverPath;
             $supplier = Supplier::create($data);
 
             if (! $isVisible) {
@@ -255,7 +258,7 @@ class SupplierService
             return $supplier;
         } catch (Throwable $e) {
             DB::rollBack();
-            ImageStorage::delete([$logoPath, $coverPath], 'supplier create rollback');
+            ImageStorage::delete([$logoPath, $coverPath, $catalogCoverPath], 'supplier create rollback');
 
             throw $e;
         }
@@ -264,15 +267,18 @@ class SupplierService
     /**
      * Update an existing supplier.
      */
-    public function updateSupplier(Supplier $supplier, array $data, ?UploadedFile $newLogo = null, ?UploadedFile $newCover = null): Supplier
+    public function updateSupplier(Supplier $supplier, array $data, ?UploadedFile $newLogo = null, ?UploadedFile $newCover = null, ?UploadedFile $newCatalogCover = null): Supplier
     {
         $newLogoPath = null;
         $newCoverPath = null;
+        $newCatalogCoverPath = null;
         $oldLogoPath = $supplier->logo;
         $oldCoverPath = $supplier->cover;
+        $oldCatalogCoverPath = $supplier->catalog_cover;
 
         $shouldReplaceLogo = false;
         $shouldReplaceCover = false;
+        $shouldReplaceCatalogCover = false;
 
         try {
             if ($newLogo) {
@@ -286,18 +292,27 @@ class SupplierService
                 $data['cover'] = $newCoverPath;
                 $shouldReplaceCover = true;
             }
+
+            if ($newCatalogCover) {
+                $newCatalogCoverPath = ImageStorage::store($newCatalogCover, ImageStorage::SUPPLIER_CATALOG_COVERS);
+                $data['catalog_cover'] = $newCatalogCoverPath;
+                $shouldReplaceCatalogCover = true;
+            }
         } catch (Throwable $e) {
-            ImageStorage::delete($newLogoPath, 'supplier update file write failure');
+            ImageStorage::delete([$newLogoPath, $newCoverPath], 'supplier update file write failure');
 
             throw $e;
         }
 
-        // An omitted logo/cover preserves the current file (never null it out).
+        // An omitted logo/cover/catalog_cover preserves the current file (never null it out).
         if (! $newLogo) {
             unset($data['logo']);
         }
         if (! $newCover) {
             unset($data['cover']);
+        }
+        if (! $newCatalogCover) {
+            unset($data['catalog_cover']);
         }
 
         // Multipart "0"/"1" are parsed like false/true; omitted/null => no visibility change.
@@ -357,7 +372,7 @@ class SupplierService
             DB::commit();
         } catch (Throwable $e) {
             DB::rollBack();
-            ImageStorage::delete([$newLogoPath, $newCoverPath], 'supplier update rollback');
+            ImageStorage::delete([$newLogoPath, $newCoverPath, $newCatalogCoverPath], 'supplier update rollback');
 
             throw $e;
         }
@@ -368,6 +383,9 @@ class SupplierService
         }
         if ($shouldReplaceCover && $oldCoverPath && $oldCoverPath !== $newCoverPath) {
             ImageStorage::delete($oldCoverPath, 'supplier cover replacement');
+        }
+        if ($shouldReplaceCatalogCover && $oldCatalogCoverPath && $oldCatalogCoverPath !== $newCatalogCoverPath) {
+            ImageStorage::delete($oldCatalogCoverPath, 'supplier catalog cover replacement');
         }
 
         return $supplier;
@@ -470,7 +488,7 @@ class SupplierService
 
             $files = $this->productService->forceDeleteProductRecords($productIds);
 
-            foreach ([$locked->logo, $locked->cover] as $path) {
+            foreach ([$locked->logo, $locked->cover, $locked->catalog_cover] as $path) {
                 if ($path) {
                     $files[] = $path;
                 }

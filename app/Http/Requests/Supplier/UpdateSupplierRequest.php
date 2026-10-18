@@ -18,9 +18,11 @@ class UpdateSupplierRequest extends FormRequest
             'manager' => 'sometimes|required|string|max:255',
             'name' => 'sometimes|required|string|max:255',
             'description' => 'sometimes|required|string|max:'.config('mr_ashraf.content_limits.supplier_description'),
-            // Omitted => current logo/cover preserved; supplied => replaced safely.
+            // Omitted => current logo/cover/catalog_cover preserved; supplied => replaced safely.
+            // A legacy Supplier without a catalog_cover can still be updated.
             'logo' => ['nullable', ImagePolicy::rule()],
             'cover' => ['nullable', ImagePolicy::rule()],
+            'catalog_cover' => ['nullable', ImagePolicy::rule()],
             'is_visible' => 'nullable|boolean',
             'is_verified' => 'nullable|boolean',
             'phone' => 'sometimes|required|string|max:50',

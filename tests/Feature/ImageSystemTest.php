@@ -438,7 +438,7 @@ class ImageSystemTest extends TestCase
         $this->send('POST', '/api/v1/admin/categories', ['name' => 'Parent'])
             ->assertUnprocessable()->assertJsonValidationErrors(['image']);
 
-        $parentId = $this->send('POST', '/api/v1/admin/categories', ['name' => 'Parent', 'image' => $this->png()])
+        $parentId = $this->send('POST', '/api/v1/admin/categories', ['name' => 'Parent', 'image' => $this->png(), 'catalog_cover' => $this->png('catalog.png')])
             ->assertCreated()
             ->json('data.id');
 
@@ -456,7 +456,7 @@ class ImageSystemTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors(['image']);
         $this->assertSame($parent->id, $child->fresh()->parent_id);
 
-        $this->send('PATCH', "/api/v1/admin/categories/{$child->id}", ['parent_id' => '', 'image' => UploadedFile::fake()->image('c.png')])
+        $this->send('PATCH', "/api/v1/admin/categories/{$child->id}", ['parent_id' => '', 'image' => UploadedFile::fake()->image('c.png'), 'catalog_cover' => UploadedFile::fake()->image('cc.png')])
             ->assertOk();
 
         $child->refresh();
@@ -464,7 +464,7 @@ class ImageSystemTest extends TestCase
         $this->assertStringStartsWith('categories/', $child->image);
 
         // Child that already has an image converts without a new one.
-        $withImage = Category::factory()->create(['parent_id' => $parent->id, 'image' => 'categories/c2.jpg']);
+        $withImage = Category::factory()->create(['parent_id' => $parent->id, 'image' => 'categories/c2.jpg', 'catalog_cover' => 'categories/catalog_covers/c2.jpg']);
         $this->send('PATCH', "/api/v1/admin/categories/{$withImage->id}", ['parent_id' => ''])->assertOk();
         $this->assertSame('categories/c2.jpg', $withImage->fresh()->image);
     }
@@ -497,6 +497,7 @@ class ImageSystemTest extends TestCase
         $response = $this->send('POST', '/api/v1/admin/suppliers', [
             'name' => 'S', 'manager' => 'M', 'description' => 'D', 'phone' => '1', 'whatsapp' => '2',
             'logo' => $this->png('logo.png'), 'cover' => UploadedFile::fake()->image('cover.webp'),
+            'catalog_cover' => UploadedFile::fake()->image('catalog.webp'),
         ])->assertCreated();
 
         $supplier = Supplier::query()->findOrFail($response->json('data.id'));

@@ -78,6 +78,7 @@ class MutationResourcePreparationTest extends TestCase
             ->post('/api/v1/admin/categories', [
                 'name' => 'New Parent',
                 'image' => UploadedFile::fake()->image('parent.jpg'),
+                'catalog_cover' => UploadedFile::fake()->image('catalog.jpg'),
             ], ['Accept' => 'application/json'])
             ->assertCreated();
 
@@ -130,7 +131,7 @@ class MutationResourcePreparationTest extends TestCase
     public function test_category_child_to_parent_conversion_returns_final_parent_counts(): void
     {
         [, $childOne] = $this->createCategoryFixture();
-        $childOne->update(['image' => 'categories/child.jpg']);
+        $childOne->update(['image' => 'categories/child.jpg', 'catalog_cover' => 'categories/catalog_covers/child.jpg']);
         Product::factory()->count(2)->create(['category_id' => $childOne->id]);
 
         $response = $this->withHeaders($this->headers)
@@ -223,6 +224,7 @@ class MutationResourcePreparationTest extends TestCase
                 'whatsapp' => '0111',
                 'logo' => UploadedFile::fake()->image('logo.jpg'),
                 'cover' => UploadedFile::fake()->image('cover.jpg'),
+                'catalog_cover' => UploadedFile::fake()->image('catalog.jpg'),
             ], ['Accept' => 'application/json'])
             ->assertCreated()
             ->assertJsonPath('data.phone', '0100')

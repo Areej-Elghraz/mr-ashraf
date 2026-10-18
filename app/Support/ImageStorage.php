@@ -30,6 +30,10 @@ final class ImageStorage
 
     public const SUPPLIER_COVERS = 'suppliers/covers';
 
+    public const SUPPLIER_CATALOG_COVERS = 'suppliers/catalog_covers';
+
+    public const CATEGORY_CATALOG_COVERS = 'categories/catalog_covers';
+
     public const ABOUT = 'about';
 
     public const HEROES = 'heroes';
@@ -37,6 +41,7 @@ final class ImageStorage
     /**
      * Every directory the application writes images to (used by files:clean-orphans).
      * `products` is a legacy directory from an earlier primary-replacement implementation.
+     * CATEGORY_CATALOG_COVERS is not listed: the recursive `categories` scan covers it.
      *
      * @return array<int, string>
      */
@@ -47,6 +52,7 @@ final class ImageStorage
             self::CATEGORIES,
             self::SUPPLIER_LOGOS,
             self::SUPPLIER_COVERS,
+            self::SUPPLIER_CATALOG_COVERS,
             self::ABOUT,
             self::HEROES,
             'products',

@@ -86,7 +86,8 @@ class SupplierController extends Controller
         $supplier = $this->supplierService->createSupplier(
             $request->validated(),
             $request->file('logo'),
-            $request->file('cover')
+            $request->file('cover'),
+            $request->file('catalog_cover')
         );
 
         return $this->successResponse(
@@ -144,7 +145,8 @@ class SupplierController extends Controller
             $supplier,
             $request->validated(),
             $request->file('logo'),
-            $request->file('cover')
+            $request->file('cover'),
+            $request->file('catalog_cover')
         );
 
         return $this->successResponse(

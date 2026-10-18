@@ -32,6 +32,7 @@ class CategoryTest extends TestCase
             ->postJson('/api/v1/admin/categories', [
                 'name' => 'Electronics',
                 'image' => $image,
+                'catalog_cover' => UploadedFile::fake()->image('catalog.jpg'),
             ]);
 
         $response->assertStatus(201);
@@ -241,6 +242,7 @@ class CategoryTest extends TestCase
             ->postJson('/api/v1/admin/categories', [
                 'name' => 'Electronics',
                 'image' => $image,
+                'catalog_cover' => UploadedFile::fake()->image('catalog.jpg'),
             ]);
 
         $category = Category::first();

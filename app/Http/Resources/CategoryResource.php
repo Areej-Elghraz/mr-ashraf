@@ -20,6 +20,8 @@ class CategoryResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'image_url' => $this->image ? url('storage/'.$this->image) : null,
+            // Admin/Trashed only. A cover kept from an earlier Parent state is not exposed for a Child.
+            'catalog_cover_url' => $this->when($request->is('api/v1/admin/*'), fn () => $isParent && $this->catalog_cover ? url('storage/'.$this->catalog_cover) : null),
             'is_visible' => (bool) $this->is_visible,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,

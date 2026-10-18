@@ -46,6 +46,7 @@ class CategoryHierarchyInvariantTest extends TestCase
         $this->withHeaders($this->headers)->post('/api/v1/admin/categories', [
             'name' => 'Top Level',
             'image' => UploadedFile::fake()->image('p.jpg'),
+            'catalog_cover' => UploadedFile::fake()->image('catalog.jpg'),
         ])->assertCreated()->assertJsonMissingPath('data.parent');
 
         $parent = Category::where('name', 'Top Level')->firstOrFail();

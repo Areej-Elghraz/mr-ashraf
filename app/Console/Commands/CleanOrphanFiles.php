@@ -43,6 +43,8 @@ class CleanOrphanFiles extends Command
             ->merge(Category::withTrashed()->whereNotNull('image')->pluck('image'))
             ->merge(Supplier::withTrashed()->whereNotNull('logo')->pluck('logo'))
             ->merge(Supplier::withTrashed()->whereNotNull('cover')->pluck('cover'))
+            ->merge(Supplier::withTrashed()->whereNotNull('catalog_cover')->pluck('catalog_cover'))
+            ->merge(Category::withTrashed()->whereNotNull('catalog_cover')->pluck('catalog_cover'))
             ->merge(ProductImage::query()->pluck('path'))
             ->merge(About::query()->whereNotNull('image')->pluck('image'))
             ->merge(Hero::query()->whereNotNull('image')->pluck('image'))
