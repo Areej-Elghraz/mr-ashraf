@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Product;
 
+use App\Models\Product;
 use App\Rules\MaxUtf8Bytes;
 use App\Rules\TimezoneAwareDateTime;
 use App\Support\ImagePolicy;
@@ -37,13 +38,8 @@ class StoreProductRequest extends FormRequest
             'delivery_from_days' => 'nullable|integer|min:0|max:2147483647|required_if:delivery_available,true',
             'delivery_to_days' => 'nullable|integer|min:0|max:2147483647|gte:delivery_from_days|required_if:delivery_available,true',
 
-            // Specifications
-            'base_material' => 'nullable|string|max:255',
-            'color' => 'nullable|string|max:500',
-            'size' => 'nullable|string|max:500',
-            'style_pattern' => 'nullable|string|max:255',
-            'pieces_count' => 'nullable|string|max:500',
-            'manufacturing_origin_country' => 'nullable|string|max:255',
+            // Specifications (values; the limit is config('mr_ashraf.content_limits.product_specification_value'))
+            ...$this->specificationRules(),
 
             // Spec Visibilities (defaults to true)
             'base_material_visible' => 'nullable|boolean',
@@ -70,6 +66,16 @@ class StoreProductRequest extends FormRequest
             'delivery_areas' => 'nullable|array',
             'delivery_areas.*' => 'exists:governorates,id',
         ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function specificationRules(): array
+    {
+        $max = config('mr_ashraf.content_limits.product_specification_value');
+
+        return array_fill_keys(Product::SPECIFICATION_FIELDS, 'nullable|string|max:'.$max);
     }
 
     public function messages(): array

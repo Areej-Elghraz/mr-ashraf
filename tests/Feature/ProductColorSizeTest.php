@@ -14,7 +14,8 @@ use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /**
- * Color and Size are both one free-form text (max 500) with the same API conventions:
+ * Color and Size are both one free-form text (max 40 characters, the configured Product
+ * specification value limit; the column stays VARCHAR(500)) with the same API conventions:
  * Admin {value, visible}; Public the plain value, present only when set and visible.
  * width/height no longer exist anywhere in the contract.
  */
@@ -106,10 +107,10 @@ class ProductColorSizeTest extends TestCase
         }
     }
 
-    public function test_500_characters_are_accepted_and_501_are_rejected_for_color_and_size(): void
+    public function test_40_characters_are_accepted_and_41_are_rejected_for_color_and_size(): void
     {
-        $exact = str_repeat('ب', 500);
-        $over = str_repeat('ب', 501);
+        $exact = str_repeat('ب', 40);
+        $over = str_repeat('ب', 41);
 
         $id = $this->store(['color' => $exact, 'size' => $exact])->assertCreated()->json('data.id');
         $product = Product::findOrFail($id);
@@ -131,11 +132,11 @@ class ProductColorSizeTest extends TestCase
 
     public function test_validation_messages_are_arabic(): void
     {
-        $errors = $this->store(['color' => str_repeat('x', 501), 'size' => str_repeat('x', 501)])->assertUnprocessable()->json('errors');
+        $errors = $this->store(['color' => str_repeat('x', 41), 'size' => str_repeat('x', 41)])->assertUnprocessable()->json('errors');
 
         $this->assertStringContainsString('اللون', $errors['color'][0]);
         $this->assertStringContainsString('المقاس', $errors['size'][0]);
-        $this->assertStringContainsString('500', $errors['size'][0]);
+        $this->assertStringContainsString('40', $errors['size'][0]);
     }
 
     public function test_update_sets_clears_and_preserves_size_like_color(): void
@@ -211,9 +212,9 @@ class ProductColorSizeTest extends TestCase
 
     public function test_pieces_count_validation(): void
     {
-        $this->store(['pieces_count' => str_repeat('ق', 500)])->assertCreated();
+        $this->store(['pieces_count' => str_repeat('ق', 40)])->assertCreated();
 
-        $errors = $this->store(['pieces_count' => str_repeat('ق', 501)])
+        $errors = $this->store(['pieces_count' => str_repeat('ق', 41)])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['pieces_count'])
             ->json('errors.pieces_count');

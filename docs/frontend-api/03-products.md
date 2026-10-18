@@ -91,7 +91,7 @@
 | `delivery.all_governorates` | boolean، **موجود دايماً** جوه `delivery` في كل المسارات (Public/Admin/Trashed، show، collections، nested، والمنتجات جوه المورد أو التصنيف)، **من غير** أي include. `true` بس لو `available=true` **و** المنتج مربوط بكل المحافظات الموجودة في السيستم دلوقتي. `false` لو التوصيل مش متاح، أو لو مفيش محافظات في السيستم خالص، أو لو ناقصه ولو محافظة واحدة. لو اتضافت محافظة جديدة، المنتجات اللي كانت `true` بتبقى `false` لوحدها. **مش بديل** لـ `delivery.areas`: القايمة الكاملة لسه بترجع في `areas` بنفس قواعد الـ include اللي فوق. مثال للعرض: لو `true` اكتب "كل المحافظات"، وإلا اعرض `areas` |
 | `specifications` (Public) | **دايماً JSON object**: فيه بس الحقول اللي `visible=true` وقيمتها مش null. لو مفيش ولا حقل ظاهر ⇒ `{}` — في كل المسارات (show، cursor lists، `paginate=0`، similar، supplier-other، supplier products، nested includes) |
 | `specifications` (Admin) | الستة حقول دايماً بشكل `{value, visible}` |
-| `color` / `size` / `pieces_count` | **نص حر** (max 500)، مش array. مثال `"بيج / بني"` — اعرضه زي ما هو |
+| `color` / `size` / `pieces_count` | **نص حر** (max 40 حرف زي باقي المواصفات)، مش array. مثال `"بيج / بني"` — اعرضه زي ما هو |
 | `is_new` | محسوب: آخر 72 ساعة من الإنشاء (ويتجدد لو المنتج اتعدل وهو لسه new) |
 | `is_featured` | محسوب: الوقت جوه `featured_from..featured_until` ومش ملغي |
 | `images` / `mainImage` / `galleryImages` / `supplier` / `category` | **مش موجودين** إلا بـ `includes[]` (استثناء: Admin store/update بيرجعوا `images`,`supplier`,`category` دايماً) |
@@ -262,12 +262,14 @@ GET /api/v1/public/products/1?includes[]=supplier&includes[]=category&includes[]
 | `delivery_from_days` | int | ≥ 0، **required لو `delivery_available=1`** |
 | `delivery_to_days` | int | ≥ `delivery_from_days`، required لو delivery |
 | `delivery_areas[]` | int[] | ids من `GET /api/v1/admin/governorates` |
-| `base_material` | string | nullable, max 255 |
-| `color` | string | nullable, max 500 (نص حر) |
-| `size` | string | nullable, max 500 (نص حر) |
-| `style_pattern` | string | nullable, max 255 |
-| `pieces_count` | string | nullable, max 500 (نص حر، مش رقم) |
-| `manufacturing_origin_country` | string | nullable, max 255 |
+| `base_material` | string | nullable, max 40 |
+| `color` | string | nullable, max 40 (نص حر) |
+| `size` | string | nullable, max 40 (نص حر) |
+| `style_pattern` | string | nullable, max 40 |
+| `pieces_count` | string | nullable, max 40 (نص حر، مش رقم) |
+| `manufacturing_origin_country` | string | nullable, max 40 |
+
+الـ 40 حرف هو `PRODUCT_SPECIFICATION_VALUE_MAX_LENGTH` وبيتطبق على **قيمة** كل مواصفة من الست (مش على اسم المنتج ولا الوصف). مفيش قص تلقائي. الحد الحالي من `GET /api/v1/admin/validation-limits`.
 | `<spec>_visible` | boolean | nullable (default ظاهر) — لكل حقل من الستة: `base_material_visible`, `color_visible`, `size_visible`, `style_pattern_visible`, `pieces_count_visible`, `manufacturing_origin_country_visible` |
 | `is_visible` | boolean | nullable — default ظاهر |
 | `featured_from` | datetime | nullable، لازم مع `featured_until`. **ISO 8601 بمنطقة زمنية صريحة** (`Z` أو offset)، غير كده 422 |
@@ -372,7 +374,7 @@ fd.append('featured_until', '2026-10-15T20:59:59Z');
 | `delivery_from_days` | `حقل أقل مدة للتوصيل بالأيام مطلوب عندما يكون توفر التوصيل هو true.` |
 | `delivery_to_days` | `حقل أقصى مدة للتوصيل بالأيام مطلوب عندما يكون توفر التوصيل هو true.` |
 | `delivery_to_days` | `يجب أن يكون أقصى مدة للتوصيل بالأيام أكبر من أو يساوي 5.` (الرقم = `delivery_from_days` المبعوت) |
-| `color` | `يجب ألا يكون طول اللون أكبر من 500 حرفًا.` |
+| `color` (وأي مواصفة) | `يجب ألا يكون طول اللون أكبر من 40 حرفًا.` |
 
 **F.** الـ UI: 1..7 صور، radio لاختيار الرئيسية، اقفل الزرار لو مفيش primary.
 
@@ -407,7 +409,7 @@ fd.append('featured_until', '2026-10-15T20:59:59Z');
 |---|---|---|
 | `name`, `price`, `supplier_id`, `category_id` | مفيش تغيير | ❌ غير مسموح (422) |
 | `description` | مفيش تغيير | **يمسح الوصف** |
-| spec fields (`color`, …) | مفيش تغيير | **يمسح القيمة** |
+| spec fields (`color`, …) | مفيش تغيير | **يمسح القيمة**. قيمة جديدة أو متعدلة لازم ≤ 40 حرف؛ قيمة قديمة أطول من 40 لو اتبعتت **زي ما هي بالظبط** بتعدّي (full payload مش بيقع) |
 | `<spec>_visible` | مفيش تغيير | — |
 | `delivery_available` | مفيش تغيير | — . `false` ⇒ بيمسح المدة والمناطق |
 | `delivery_areas[]` | مفيش تغيير | `[]` ⇒ يمسح المناطق |
@@ -431,7 +433,7 @@ fd.append('featured_until', '2026-10-15T20:59:59Z');
 | `delivery_from_days` | `حقل أقل مدة للتوصيل بالأيام مطلوب عندما يكون توفر التوصيل هو true.` |
 | `delivery_to_days` | `حقل أقصى مدة للتوصيل بالأيام مطلوب عندما يكون توفر التوصيل هو true.` |
 | `delivery_to_days` | `يجب أن يكون أقصى مدة للتوصيل بالأيام أكبر من أو يساوي 5.` (الرقم = `delivery_from_days`) |
-| `color` | `يجب ألا يكون طول اللون أكبر من 500 حرفًا.` |
+| `color` (وأي مواصفة) | `يجب ألا يكون طول اللون أكبر من 40 حرفًا.` |
 | `featured` | `يجب تحديد تاريخ بداية ونهاية فترة التمييز معاً.` |
 | `featured_until` | `يجب أن يكون تاريخ نهاية التمييز بعد أو مساوياً لتاريخ البداية.` |
 | `featured_from` / `featured_until` (من غير منطقة زمنية أو تاريخ بس) | `يجب أن يكون تاريخ بداية التمييز تاريخًا ووقتًا بصيغة ISO 8601 مع المنطقة الزمنية، مثل 2026-10-16T07:00:00Z أو 2026-10-16T10:00:00+03:00.` |

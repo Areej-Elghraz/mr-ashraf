@@ -42,6 +42,18 @@ class Product extends Model
 {
     use HasFactory, PaginatesCollections, SoftDeletes;
 
+    /**
+     * The fixed specification value columns (each has a `{field}_visible` flag).
+     */
+    public const SPECIFICATION_FIELDS = [
+        'base_material',
+        'color',
+        'size',
+        'style_pattern',
+        'pieces_count',
+        'manufacturing_origin_country',
+    ];
+
     protected function casts(): array
     {
         return [

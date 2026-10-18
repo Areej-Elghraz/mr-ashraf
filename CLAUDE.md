@@ -116,6 +116,7 @@ Requests and filters may accept FK IDs. Responses must NOT expose raw relationsh
 - Exactly two levels: Parent → Child. No deeper nesting.
 - Products store ONLY `category_id` (never add `subcategory_id`). A product may reference a Parent or a Child.
 - Parent image: required. Child image: optional/nullable; if absent the API returns null as established by the Resource — no placeholder.
+- `name` max 20 characters for Parent AND Child on Create and Update (`config('mr_ashraf.content_limits.category_name')`, env `CATEGORY_NAME_MAX_LENGTH`); never truncated. Legacy compatibility: on Update a name identical to the stored one passes even when longer (`App\Rules\MaxLengthUnlessUnchanged`); any new or changed name must fit. See section 15.1.
 - If Child → Parent conversion is supported, the resulting Parent must satisfy the required-image invariant. Parent → Child may keep its existing image unless explicitly removed under allowed validation.
 - Category Index must NOT implicitly force Parent categories:
   - `parent_only=1` → Parent categories only.
@@ -165,6 +166,7 @@ Requests and filters may accept FK IDs. Responses must NOT expose raw relationsh
 - Images: minimum 1, maximum 7, exactly one primary. No image reordering (established behavior is delete/re-add).
 - Colors: ONE database string field holding free-form multi-value text (e.g. `"beige / brown"`). Do NOT convert it to JSON, array storage, a colors table, or a color relation unless explicitly requested.
 - Specifications are fixed fields/columns — do not convert to dynamic JSON specs unless explicitly requested.
+- Each of the six specification VALUES (`Product::SPECIFICATION_FIELDS`: `base_material`, `color`, `size`, `style_pattern`, `pieces_count`, `manufacturing_origin_country`) is max 40 characters on Create and Update (`config('mr_ashraf.content_limits.product_specification_value')`, env `PRODUCT_SPECIFICATION_VALUE_MAX_LENGTH`). Not applied to the Product name, description or specification labels; column types/lengths unchanged; never truncated. On Update an unchanged legacy value longer than the limit passes (`MaxLengthUnlessUnchanged`); omitted ⇒ untouched, `null` ⇒ cleared. See section 15.1.
 - "New": computed automatically, 3 days (72 hours) from `created_at`. Admin does not control it. No `new_until` field.
 - Featured: Admin sets start/end date-times; can be cancelled early. Currently Featured = schedule contains the evaluation time AND not cancelled.
 - Default collection ordering: currently Featured → latest `created_at` → `id` tie-break.
@@ -308,7 +310,8 @@ These are the intended sources of truth. Inspect them before changing related be
 | Response envelope & collection formatting | `App\Traits\ApiResponseTrait` (`successResponse`, `errorResponse`, `formatCollectionResponse`), `ProductResource::formatCollectionData` |
 | API error mapping | `bootstrap/app.php` (`withExceptions`) |
 | Morph map, resource wrapping | `App\Providers\AppServiceProvider` |
-| Project config (OTP expiry/cooldown, "new" duration) | `config/mr_ashraf.php` |
+| Project config (OTP expiry/cooldown, "new" duration, content limits) | `config/mr_ashraf.php` |
+| Update-time length limit that keeps unchanged legacy values editable | `App\Rules\MaxLengthUnlessUnchanged` |
 
 ## 15. Established conventions (inspect before relying on details)
 
@@ -317,6 +320,15 @@ These are the intended sources of truth. Inspect them before changing related be
 - Common collection query params: `includes[]`, `paginate`, `limit`, cursor pagination (`cursorPaginate`).
 - User-facing API messages are written in Arabic (`APP_LOCALE=ar`); match surrounding messages.
 - Files are stored on the `public` disk and exposed through `storage/` URLs.
+
+### 15.1 Content length limits
+
+- Admin-editable length limits live in `config('mr_ashraf.content_limits')` (env-driven, each clamped to `[1, column capacity]`): `supplier_description` (180), `hero_title` (30), `hero_description` (70), `product_specification_value` (40, each of the six specification values), `category_name` (20, Parent and Child). Form Requests read them through config — never hardcode the numbers.
+- Limits count Unicode code points (`max:` and `MaxLengthUnlessUnchanged` both use `mb_strlen`), not bytes and not visible characters (grapheme clusters): each Arabic combining mark counts separately (`مُحَمَّد` = 8) and many emoji are several code points (`👍🏽` = 2, `👨‍👩‍👧` = 5). The frontend equivalent is `[...value].length`, not `value.length` / HTML `maxlength` (UTF-16 units) or `Intl.Segmenter` (graphemes). Stored values are never truncated, deleted or rewritten to fit.
+- Accepted low-priority observations (deliberately unchanged): the legacy exception is an exact match after the global `TrimStrings` middleware, so a stored value with surrounding whitespace or a different Unicode normalization counts as changed; a malformed/empty env limit is clamped to 1 like the other `content_limits`; the stored value is read at validation time (no lock), acceptable with the single V1 Admin session.
+- Legacy compatibility (specification values and Category name): Store enforces the limit. Update uses `App\Rules\MaxLengthUnlessUnchanged` — a value identical to that record's stored value passes even when over the limit (so a full update payload or an unrelated edit never fails on it); every new or changed value must fit, including a value copied from another field or record.
+- `GET /api/v1/admin/validation-limits` (Admin `access` token) returns these limits plus the image limits from the same config, for the dashboard.
+- `php artisan content:audit-limits` is a read-only report of stored specification values and Category names (trashed included) that exceed the configured limits.
 
 ## 16. Testing
 

@@ -68,12 +68,13 @@ Auth: `none` = بدون token، `access` = access token، `refresh` = refresh to
 | 29 | GET | `/api/v1/public/products/{product}/similar-products` | 03 §3 |
 | 30 | GET | `/api/v1/public/products/{product}/supplier-other-products` | 03 §4 |
 
-### Admin (59) — كلها access
+### Admin (60) — كلها access
 | # | Method | Path | Doc |
 |---|---|---|---|
 | 31 | GET | `/api/v1/admin/dashboard/statistics` | 05 §20 |
 | 32 | GET | `/api/v1/admin/governorates` | 05 §21 |
 | 33 | GET | `/api/v1/admin/trashed-counts` | 05 §22 |
+| 33a | GET | `/api/v1/admin/validation-limits` | 05 §23 |
 | 34 | GET | `/api/v1/admin/platform/about` | 05 §7 |
 | 35 | PATCH | `/api/v1/admin/platform/about` | 05 §8 |
 | 36 | GET | `/api/v1/admin/platform/hero` | 06 §2 |

@@ -17,7 +17,8 @@ class StoreCategoryRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => 'required|string|max:255',
+            // Parent and Child alike; config('mr_ashraf.content_limits.category_name').
+            'name' => 'required|string|max:'.config('mr_ashraf.content_limits.category_name'),
             // Only an active top-level Category can be a Parent (hidden-but-active is valid).
             'parent_id' => ['nullable', Category::validParentRule()],
             // Parent: image required. Child: optional (null, no placeholder).

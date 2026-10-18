@@ -61,7 +61,7 @@ class ContentLengthLimitTest extends TestCase
     public function test_defaults_preserve_the_approved_limits(): void
     {
         $this->assertSame(
-            ['supplier_description' => 180, 'hero_title' => 30, 'hero_description' => 70],
+            ['supplier_description' => 180, 'hero_title' => 30, 'hero_description' => 70, 'product_specification_value' => 40, 'category_name' => 20],
             config('mr_ashraf.content_limits')
         );
     }

@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Product;
 
+use App\Models\Product;
+use App\Rules\MaxLengthUnlessUnchanged;
 use App\Rules\MaxUtf8Bytes;
 use App\Rules\TimezoneAwareDateTime;
 use Illuminate\Foundation\Http\FormRequest;
@@ -35,13 +37,8 @@ class UpdateProductRequest extends FormRequest
             'delivery_from_days' => 'nullable|integer|min:0|max:2147483647|required_if:delivery_available,true',
             'delivery_to_days' => 'nullable|integer|min:0|max:2147483647|gte:delivery_from_days|required_if:delivery_available,true',
 
-            // Specifications
-            'base_material' => 'nullable|string|max:255',
-            'color' => 'nullable|string|max:500',
-            'size' => 'nullable|string|max:500',
-            'style_pattern' => 'nullable|string|max:255',
-            'pieces_count' => 'nullable|string|max:500',
-            'manufacturing_origin_country' => 'nullable|string|max:255',
+            // Specifications (values; the limit is config('mr_ashraf.content_limits.product_specification_value'))
+            ...$this->specificationRules(),
 
             // Spec Visibilities
             'base_material_visible' => 'nullable|boolean',
@@ -61,5 +58,27 @@ class UpdateProductRequest extends FormRequest
             'delivery_areas' => 'nullable|array',
             'delivery_areas.*' => 'exists:governorates,id',
         ];
+    }
+
+    /**
+     * A stored legacy value longer than the limit passes when sent unchanged (e.g. a full
+     * update payload); new or changed values must respect the limit. Omitted => untouched,
+     * null => cleared (as before).
+     *
+     * @return array<string, array<int, mixed>>
+     */
+    private function specificationRules(): array
+    {
+        $max = config('mr_ashraf.content_limits.product_specification_value');
+        // withTrashed: an unchanged legacy value sent to a soft-deleted Product must pass
+        // validation so the controller still answers 404 (it never edits trashed Products).
+        $product = Product::withTrashed()->find($this->route('product'));
+        $rules = [];
+
+        foreach (Product::SPECIFICATION_FIELDS as $field) {
+            $rules[$field] = ['nullable', 'string', new MaxLengthUnlessUnchanged($max, $product?->getRawOriginal($field))];
+        }
+
+        return $rules;
     }
 }

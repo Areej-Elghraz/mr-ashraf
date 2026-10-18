@@ -244,7 +244,7 @@ GET /api/v1/public/categories?parent_id=1&limit=8
 
 | Field | Type | Rules |
 |---|---|---|
-| `name` | string | required, max 255 |
+| `name` | string | required, max **20** حرف (`CATEGORY_NAME_MAX_LENGTH`، Parent و Child) ⇒ 422 `يجب ألا يكون طول الاسم أكبر من 20 حرفًا.` (مفيش قص تلقائي). الحد الحالي من `GET /api/v1/admin/validation-limits` |
 | `parent_id` | integer | nullable — لازم يكون **Parent** صالح (مش Child، مش محذوف). لو مش مبعوت ⇒ التصنيف Parent |
 | `image` | file | **required لو Parent**، اختياري لو Child. jpeg/jpg/png/gif/webp، max 2048 KB |
 | `is_visible` | boolean | nullable — لو مش مبعوت ⇒ ظاهر. في multipart ابعت `1`/`0` |
@@ -300,7 +300,7 @@ Query: `includes[]` + limits. **200** `message: "تم جلب التصنيف بن
 
 | Field | Rules | omitted vs null |
 |---|---|---|
-| `name` | sometimes, string, max 255 | omitted ⇒ مفيش تغيير |
+| `name` | sometimes, string, max **20** حرف (Parent و Child) | omitted ⇒ مفيش تغيير. اسم قديم أطول من 20 حرف لو اتبعت **زي ما هو بالظبط** بيعدّي (عشان الـ full payload)؛ أي اسم جديد أو متعدل لازم ≤ 20 |
 | `parent_id` | nullable, Parent صالح | **omitted ⇒ مفيش تغيير**؛ **`null` صريح ⇒ يتحول Parent**؛ رقم ⇒ يبقى Child تحت الأب ده |
 | `image` | required **فقط** لو النتيجة النهائية Parent ومفيش صورة حالياً | omitted ⇒ الصورة تفضل |
 | `is_visible` | nullable boolean | omitted/null ⇒ مفيش تغيير؛ `false` = يضيف سبب إخفاء مصدره التصنيف ده (زي `hide`)؛ `true` = يشيل سبب الإخفاء اللي مصدره التصنيف ده بس — ⚠️ **مش زي `POST …/show`** (شوف تحت) |

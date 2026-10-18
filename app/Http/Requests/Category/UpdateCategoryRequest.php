@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Category;
 
 use App\Models\Category;
+use App\Rules\MaxLengthUnlessUnchanged;
 use App\Support\ImagePolicy;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -19,7 +20,12 @@ class UpdateCategoryRequest extends FormRequest
         $category = $this->route('category');
 
         return [
-            'name' => 'sometimes|string|max:255',
+            // An unchanged legacy name longer than the limit still passes; new names must fit.
+            'name' => [
+                'sometimes',
+                'string',
+                new MaxLengthUnlessUnchanged(config('mr_ashraf.content_limits.category_name'), $category?->getRawOriginal('name')),
+            ],
             // Only an active top-level Category can be a Parent (hidden-but-active is valid).
             'parent_id' => ['nullable', Category::validParentRule()],
             // Omitted image preserves the current one. A Category that ENDS as a Parent

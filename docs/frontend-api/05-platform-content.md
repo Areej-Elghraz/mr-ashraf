@@ -245,3 +245,30 @@ JSON:
 { "products": 0, "suppliers": 0, "categories": 0 }
 ```
 للـ badges على تابات سلة المحذوفات.
+
+## 23) GET `/api/v1/admin/validation-limits`
+
+**200** `تم جلب حدود الإدخال بنجاح.` — نفس الحدود اللي الـ backend بيتحقق بيها (من الـ config، مش أرقام ثابتة). استخدمها للـ `maxlength` وعدّاد الحروف في الفورمز بدل ما تكتب الأرقام في الفرونت.
+```json
+{
+  "product":  { "specification_value_max_length": 40,
+                "specification_fields": ["base_material", "color", "size", "style_pattern", "pieces_count", "manufacturing_origin_country"],
+                "images_max_count": 7 },
+  "category": { "name_max_length": 20 },
+  "supplier": { "description_max_length": 180 },
+  "hero":     { "title_max_length": 30, "description_max_length": 70 },
+  "images":   { "max_size_kb": 2048, "mimes": ["jpeg", "jpg", "png", "gif", "webp"] }
+}
+```
+- الحدود بتتعد بـ **Unicode code points** (زي `max:` في Laravel، اللي بيستخدم `mb_strlen`)، مش bytes ومش الحروف اللي بتظهر على الشاشة. يعني:
+  - الحرف العربي من غير تشكيل = 1، بس كل علامة تشكيل بتتعد لوحدها: `مُحَمَّد` = **8** مش 4.
+  - `لا` = 2 (لام + ألف).
+  - emoji كتير بتتعد أكتر من 1: `👍🏽` = 2، `🇪🇬` = 2، `👨‍👩‍👧` = 5.
+- **العدّ في الفرونت عشان يطابق الـ backend:** `[...value].length` (أو `Array.from(value).length`) بيعدّ code points. اتجرب على كل الأمثلة اللي فوق وطلع نفس أرقام الـ backend.
+  - ⚠️ متستخدمش `value.length` لوحده: بيعدّ UTF-16 units، فالـ emoji بيتحسب أكتر من الـ backend (`👍🏽`.length = 4).
+  - ⚠️ و `maxlength` في HTML بيعدّ UTF-16 units برضه، فهيمنع قيم الـ backend بيقبلها. استخدم عدّاد بـ `[...value].length` بدله أو جنبه.
+  - ⚠️ `Intl.Segmenter` (الحروف الظاهرة) **مش** نفس عدّ الـ backend.
+  - ابعت النص زي ما المستخدم كتبه، من غير `normalize()`. الـ NFC والـ NFD بيغيّروا عدد الـ code points (`é` ممكن تبقى 1 أو 2).
+- `specification_value_max_length` على **قيمة** كل مواصفة من الست، و `category.name_max_length` على اسم الـ Parent والـ Child.
+- قيم قديمة أطول من الحد ممكن تكون موجودة: في التعديل لو اتبعتت زي ما هي بالظبط بتعدّي، وأي قيمة جديدة أو متعدلة لازم تلتزم بالحد (422 بالعربي على الحقل). متقصّش القيم القديمة في الفرونت.
+- 401 من غير token، 403 لو الـ token مش `access`.

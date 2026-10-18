@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\DashboardStatisticController;
 use App\Http\Controllers\Admin\GovernorateController;
 use App\Http\Controllers\Admin\ProductImageController;
 use App\Http\Controllers\Admin\TrashedCountsController;
+use App\Http\Controllers\Admin\ValidationLimitController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\Public\AboutController;
 use App\Http\Controllers\Public\CategoryController;
@@ -92,6 +93,8 @@ Route::prefix('v1')->group(function () {
         Route::get('governorates', [GovernorateController::class, 'index']);
 
         Route::get('trashed-counts', [TrashedCountsController::class, 'index']);
+
+        Route::get('validation-limits', [ValidationLimitController::class, 'index']);
 
         Route::prefix('platform')->group(function () {
             Route::get('about', [App\Http\Controllers\Admin\AboutController::class, 'show']);
