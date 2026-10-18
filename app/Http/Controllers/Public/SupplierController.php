@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\Public;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Supplier\PublicSupplierIndexRequest;
 use App\Http\Requests\Supplier\SupplierGetRequest;
-use App\Http\Requests\Supplier\SupplierIndexRequest;
 use App\Http\Resources\SupplierResource;
 use App\Models\Supplier;
 use App\Services\SupplierService;
@@ -17,9 +17,14 @@ class SupplierController extends Controller
 {
     use ApiResponseTrait;
 
-    public function index(SupplierIndexRequest $request): JsonResponse
+    public function index(PublicSupplierIndexRequest $request): JsonResponse
     {
         $query = Supplier::public()->applyIndexFilters($request, 'public');
+
+        if ($request->wantsVerifiedOnly()) {
+            $query->verified();
+        }
+
         $totalCount = (clone $query)->distinct()->count('suppliers.id');
         $query->applyIndexSort(true);
 

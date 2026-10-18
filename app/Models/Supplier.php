@@ -174,10 +174,29 @@ class Supplier extends Model
         return $query;
     }
 
+    public function scopeVerified($query)
+    {
+        return $query->where('suppliers.is_verified', true);
+    }
+
+    /**
+     * Public ordering: publicly eligible products_count DESC, created_at DESC, id DESC
+     * (verification does not affect the order). The query must already carry the prepared
+     * products_count (prepareResourceContext); it is wrapped so the count becomes a plain
+     * column, keeping cursor pagination on real columns (as Category::scopeApplyIndexSort).
+     */
     public function scopeApplyIndexSort($query, $isPublic = true)
     {
         if ($isPublic) {
-            return $query->orderByDesc('is_verified')
+            $baseQuery = $query->getQuery();
+
+            $query->setQuery(
+                $baseQuery->newQuery()
+                    ->fromSub($baseQuery, 'suppliers')
+                    ->select('suppliers.*')
+            );
+
+            return $query->orderByDesc('products_count')
                 ->orderByDesc('created_at')
                 ->orderByDesc('id');
         }

@@ -149,7 +149,9 @@ Requests and filters may accept FK IDs. Responses must NOT expose raw relationsh
 - Create requires phone and WhatsApp. PATCH may omit them (existing values preserved); if supplied they update; an update must never leave a required contact missing/empty.
 - Membership duration = completed, non-negative full years since created/joined time.
 - Verification is NOT part of public eligibility.
-- Ordering — Public: `is_verified DESC, created_at DESC, id DESC`. Admin: `created_at DESC, id DESC`.
+- Ordering — Public: `products_count DESC` (publicly eligible Products, the same prepared count the Resource returns), then `created_at DESC`, then `id DESC`; verification does not affect the order (`Supplier::scopeApplyIndexSort` wraps the query with `fromSub` so cursor pagination runs on real columns). Admin: `created_at DESC, id DESC`.
+- Public index filter `verified` (`App\Http\Requests\Supplier\PublicSupplierIndexRequest`, public only — the shared `SupplierIndexRequest` is unchanged): `1` ⇒ verified Suppliers only (applied before `total_count` and pagination); `0` or omitted ⇒ no filter; invalid ⇒ 422. No unverified-only filter in V1.
+- A decodable public Supplier cursor lacking `products_count` / `created_at` / `id` (e.g. from the former verified-first order) is rejected with 422 on `cursor` so the client restarts from the first page; undecodable cursors keep the paginator default (first page). Live data may shift between page requests (accepted for V1).
 - Supplier categories are DERIVED THROUGH PRODUCTS (no Supplier–Category pivot):
   - Product on a Parent → that Parent; Product on a Child → the Child's Parent.
   - Return DISTINCT Parent Categories.

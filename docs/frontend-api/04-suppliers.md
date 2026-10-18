@@ -62,7 +62,7 @@
 | `parent_categories_count` | عدد التصنيفات **الرئيسية** المميّزة المستنتجة من منتجاته |
 | `categories` | التصنيفات الرئيسية المستنتجة من المنتجات (منتج على Child ⇒ أبوه). الـ counts جواها **عامة** مش خاصة بالمورد. كل عنصر فيه `"parent": null` |
 
-**الترتيب:** Public: الموثّق الأول ← الأحدث ← `id`. Admin: الأحدث ← `id`.
+**الترتيب:** Public: `products_count` (المنتجات المؤهلة — نفس الرقم اللي في الـ response) الأكبر ← `created_at` الأحدث ← `id` الأكبر. التوثيق **مش** بيأثر على الترتيب؛ والمورد اللي ملوش منتجات مؤهلة بيظهر في الآخر. Admin: الأحدث ← `id`.
 
 ## Query params (index / trashed)
 
@@ -75,6 +75,7 @@
 | `limit` | 1..16 (default 4) | |
 | `paginate` | boolean | default cursor |
 | `cursor` | | |
+| `verified` | boolean (`1`/`0`) — **Public index بس** | `1` ⇒ الموثّقين بس (بنفس الترتيب، و`total_count` بيحسب الفلتر). `0` أو من غيره ⇒ من غير فلتر. أي قيمة تانية ⇒ 422. مفيش فلتر لغير الموثّقين. الأدمن مالوش الـ param ده |
 
 ---
 
@@ -93,8 +94,11 @@
 }
 ```
 - الموردين المخفيين/المحذوفين مش بيظهروا. مفيش `featured_reference_time` هنا.
+- `GET /api/v1/public/suppliers?verified=1&limit=12` ⇒ الموثّقين بس، بنفس الترتيب.
+- الـ cursor: ابعت `next_cursor`/`prev_cursor` زي ما هو مع نفس الـ params. الترتيب بيتحسب على البيانات الحالية وقت كل طلب.
+- cursor اتعمل بالترتيب القديم (الموثّق الأول) أو مش فيه `products_count` و`created_at` و`id` ⇒ **422** على `cursor` (`مؤشر الصفحة لم يعد صالحًا بعد تغيير ترتيب الموردين، ابدأ من الصفحة الأولى.`) — ابدأ من غير `cursor`.
 
-**E.** 422 (limit، include، `category_ids.0` مش موجود).
+**E.** 422 (limit، include، `category_ids.0` مش موجود، `verified` غلط، `cursor` قديم).
 
 ## 2) GET `/api/v1/public/suppliers/{supplier}`
 
