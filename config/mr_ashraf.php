@@ -97,6 +97,28 @@ return [
         'enabled' => (bool) env('CATALOG_ENABLED', false),
         'min_products' => 8,
         'featured_max_images' => 5,
+        // Cover year (generation year) is taken in this timezone from the evaluation time.
+        'timezone' => 'Africa/Cairo',
+
+        // Catalog-only image derivatives (App\Support\Catalog\Images). Originals are never modified;
+        // a source that cannot be processed within these limits is never embedded as-is.
+        'images' => [
+            'jpeg_quality' => 82,
+            'retry_quality' => 72,
+            'scale' => 2,
+            'max_input_bytes' => 10 * 1024 * 1024,
+            'max_pixels' => 16_000_000,
+            'max_side' => 8000,
+            'max_output_bytes' => 1536 * 1024,
+            // null => PHP memory_limit; decoding is refused when the estimate does not fit.
+            'memory_limit_bytes' => null,
+            'cache_directory' => 'catalog-cache/images',
+            'cache_max_bytes' => 512 * 1024 * 1024,
+            'cache_ttl_days' => 30,
+            'cache_grace_minutes' => 120,
+            'tmp_max_age_minutes' => 60,
+        ],
+        'max_html_bytes' => 20 * 1024 * 1024,
     ],
 
     /*

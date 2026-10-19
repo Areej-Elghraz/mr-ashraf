@@ -161,7 +161,7 @@ Placeholders below show the Arabic sample text currently in the files.
   verified badge stays beside it), verified badge `@if is_verified` (blue `#3B82F6`),
   `.about__meta` = `عضو منذ {membership} · تحت إدارة {manager}`, `supplier.description` (shown in
   full, no clamp).
-  - `{membership}` = completed years since `joined_at ?? created_at`; **under one year ⇒
+  - `{membership}` = completed years since `created_at` (there is no `joined_at` column); **under one year ⇒
     `أقل من سنة`** (e.g. `عضو منذ أقل من سنة`).
 - **Contact card:** `supplier.phone`, `supplier.whatsapp` — full values (wrap, no ellipsis).
   **No email** — the supplier model has no email field.
@@ -224,7 +224,7 @@ long one may not fit its page.
 ## 7. Product fields available (from the app's data model)
 
 - **Supplier:** `name`, `logo`, `catalog_cover`, `is_verified`, `manager`, membership
-  (`joined_at ?? created_at`), `description`, `phone`, `whatsapp`. *(No email / address / social.)*
+  (from `created_at`), `description`, `phone`, `whatsapp`. *(No email / address / social.)*
 - **Product:** `name`, `price`, `images[]` (ordered `is_primary DESC, id ASC`), the spec values
   `base_material`, `size`, `color`, `style_pattern` with their `*_visible` flags.
 - **Category (parent):** `name`, `image` (TOC thumbnail), `catalog_cover` (divider background).
