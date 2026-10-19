@@ -14,6 +14,8 @@ class ImagePreparationException extends RuntimeException
 
     public const STALE = 'stale';                       // changed since the snapshot or during the read
 
+    public const INVALID_PATH = 'invalid_path';         // breaks CatalogImagePath (traversal, outside the disk…)
+
     public const UNSUPPORTED = 'unsupported';           // not JPEG/PNG/WebP/GIF (e.g. SVG)
 
     public const UNSUPPORTED_COLORSPACE = 'unsupported_colorspace'; // CMYK, or an ICC profile over IccProfile::MAX_BYTES

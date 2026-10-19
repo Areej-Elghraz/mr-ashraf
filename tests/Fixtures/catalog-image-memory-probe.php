@@ -9,7 +9,7 @@ use Illuminate\Contracts\Console\Kernel;
 /*
  * Isolated-process probe for CatalogImagePreparerMemoryTest (run with an explicit memory_limit):
  *   php -d memory_limit=128M catalog-image-memory-probe.php <dir> <width> <height> <orientation>
- * Writes a JPEG fixture with the given EXIF orientation into <dir>/public (before the framework
+ * Writes a JPEG fixture with the given EXIF orientation into <dir>/public/product_images (before the framework
  * is booted, so the fixture's own memory is released), then prepares it as a catalog Cover.
  * Prints one JSON line: {"status": "prepared"|"refused", ...}. A memory_limit fatal prints no JSON.
  */
@@ -27,8 +27,8 @@ $image = null;
 
 $tiff = "MM\x00\x2A\x00\x00\x00\x08\x00\x01\x01\x12\x00\x03\x00\x00\x00\x01".pack('n', (int) $orientation)."\x00\x00\x00\x00\x00\x00";
 $app1 = "\xFF\xE1".pack('n', strlen($tiff) + 8)."Exif\x00\x00".$tiff;
-@mkdir("{$dir}/public", 0777, true);
-file_put_contents("{$dir}/public/photo.jpg", "\xFF\xD8".$app1.substr($jpeg, 2));
+@mkdir("{$dir}/public/product_images", 0777, true);
+file_put_contents("{$dir}/public/product_images/photo.jpg", "\xFF\xD8".$app1.substr($jpeg, 2));
 $jpeg = null;
 
 require __DIR__.'/../../vendor/autoload.php';
@@ -41,7 +41,7 @@ config([
 ]);
 
 clearstatcache();
-$ref = new ImageRef('photo.jpg', true, filesize("{$dir}/public/photo.jpg"), filemtime("{$dir}/public/photo.jpg"));
+$ref = new ImageRef('product_images/photo.jpg', true, filesize("{$dir}/public/product_images/photo.jpg"), filemtime("{$dir}/public/product_images/photo.jpg"));
 memory_reset_peak_usage();
 $baseline = memory_get_usage(true);
 

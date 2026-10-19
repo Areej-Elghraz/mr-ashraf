@@ -47,6 +47,32 @@ class CatalogAssets
     }
 
     /**
+     * Absolute paths of the files the rendering cannot work without: both stylesheets, every font
+     * catalog.css references, the platform logo and every Blade view the builder renders. They
+     * may be missing on disk — CatalogAssetFingerprint checks them and fails closed.
+     *
+     * @return list<string>
+     */
+    public function requiredFiles(): array
+    {
+        $css = (string) @file_get_contents($this->root().'/css/catalog.css');
+        preg_match_all("#url\\('\\.\\./assets/fonts/([A-Za-z0-9._-]+)'\\)#", $css, $fonts);
+
+        $views = array_map(fn (string $view) => resource_path('views/catalog/'.$view.'.blade.php'), [
+            'partials/document-start', 'partials/header', 'partials/footer', 'partials/spec-icon',
+            'pages/cover', 'pages/toc', 'pages/category_cover', 'pages/products', 'pages/featured', 'pages/closing',
+        ]);
+
+        return array_values(array_unique([
+            $this->root().'/css/catalog.css',
+            $this->root().'/css/print.css',
+            ...array_map(fn (string $font) => $this->root().'/assets/fonts/'.$font, $fonts[1]),
+            $this->root().'/assets/images/logo.png',
+            ...$views,
+        ]));
+    }
+
+    /**
      * Absolute paths of every file that changes the output (design, views, catalog code).
      *
      * @return list<string>

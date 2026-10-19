@@ -8,6 +8,11 @@ use Carbon\CarbonImmutable;
  * Immutable, model-free view of one Supplier's catalog data at evaluation time T
  * (CatalogSnapshotLoader). Sections are ordered by eligible product count DESC, then Parent
  * Category id ASC. Holds image identities, never image bytes.
+ *
+ * `validUntil` (CatalogSnapshotLoader): the earliest time after evaluatedAt at which the rendered
+ * catalog changes without any database write (Featured start / end, membership anniversary, Cairo
+ * calendar year). Not part of the content key, and never proof of freshness on its own: database
+ * writes and file changes can make the snapshot stale earlier. Null for hand-built snapshots.
  */
 final readonly class CatalogSnapshot
 {
@@ -18,6 +23,7 @@ final readonly class CatalogSnapshot
         public CarbonImmutable $evaluatedAt,
         public SupplierData $supplier,
         public array $sections,
+        public ?CarbonImmutable $validUntil = null,
     ) {}
 
     public function productsCount(): int

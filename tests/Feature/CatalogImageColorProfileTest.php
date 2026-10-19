@@ -181,8 +181,8 @@ class CatalogImageColorProfileTest extends TestCase
         $profile = $this->profile();
         $this->assertTrue(IccProfile::isUsableRgb($profile));
 
-        $with = $this->prepare('p/p3.jpg', $this->jpegWithProfile($profile));
-        $without = $this->prepare('p/plain.jpg', "\xFF\xD8".substr($this->jpeg(), 2));
+        $with = $this->prepare('product_images/p3.jpg', $this->jpegWithProfile($profile));
+        $without = $this->prepare('product_images/plain.jpg', "\xFF\xD8".substr($this->jpeg(), 2));
 
         $this->assertSame($profile, $this->embedded($with->bytes));
         $this->assertNull($this->embedded($without->bytes));
@@ -199,7 +199,7 @@ class CatalogImageColorProfileTest extends TestCase
     public function test_a_multi_segment_jpeg_profile_round_trips(): void
     {
         $profile = $this->profile(padding: 100_000); // > one 65519-byte APP2 segment
-        $image = $this->prepare('p/big-icc.jpg', $this->jpegWithProfile($profile));
+        $image = $this->prepare('product_images/big-icc.jpg', $this->jpegWithProfile($profile));
 
         $this->assertSame($profile, $this->embedded($image->bytes));
         $this->assertSame(2, substr_count($image->bytes, "ICC_PROFILE\0"));
@@ -209,15 +209,15 @@ class CatalogImageColorProfileTest extends TestCase
     {
         $profile = $this->profile();
 
-        $logo = $this->prepare('p/logo.png', $this->pngWithProfile($profile), ImageRole::SupplierLogo);
+        $logo = $this->prepare('product_images/logo.png', $this->pngWithProfile($profile), ImageRole::SupplierLogo);
         $this->assertSame('image/png', $logo->mime);
         $this->assertSame($profile, $this->embedded($logo->bytes));
         $this->assertSame(127, (imagecolorat(imagecreatefromstring($logo->bytes), 1, 1) >> 24) & 0x7F, 'transparency kept');
 
-        $photo = $this->prepare('p/photo.png', $this->pngWithProfile($profile, alpha: false), ImageRole::TocThumb);
+        $photo = $this->prepare('product_images/photo.png', $this->pngWithProfile($profile, alpha: false), ImageRole::TocThumb);
         $this->assertSame($profile, $this->embedded($photo->bytes), 'PNG source, JPEG derivative');
 
-        $webp = $this->prepare('p/photo.webp', $this->webpWithProfile($profile));
+        $webp = $this->prepare('product_images/photo.webp', $this->webpWithProfile($profile));
         $this->assertSame([269, 200], [$webp->width, $webp->height]);
         $this->assertSame($profile, $this->embedded($webp->bytes));
     }
@@ -244,7 +244,7 @@ class CatalogImageColorProfileTest extends TestCase
 
         foreach ($cases as $label => $bytes) {
             $ext = str_starts_with($label, 'png') || $label === 'gray png' ? 'png' : (str_starts_with($label, 'webp') ? 'webp' : 'jpg');
-            $image = $this->prepare('p/'.md5($label).'.'.$ext, $bytes);
+            $image = $this->prepare('product_images/'.md5($label).'.'.$ext, $bytes);
             $this->assertNull($this->embedded($image->bytes), $label);
         }
     }
@@ -253,7 +253,7 @@ class CatalogImageColorProfileTest extends TestCase
     {
         $huge = $this->profile(padding: IccProfile::MAX_BYTES);
 
-        foreach (['p/huge.jpg' => $this->jpegWithProfile($huge), 'p/huge.png' => $this->pngWithProfile($huge), 'p/huge.webp' => $this->webpWithProfile($huge)] as $path => $bytes) {
+        foreach (['product_images/huge.jpg' => $this->jpegWithProfile($huge), 'product_images/huge.png' => $this->pngWithProfile($huge), 'product_images/huge.webp' => $this->webpWithProfile($huge)] as $path => $bytes) {
             try {
                 $this->prepare($path, $bytes);
                 $this->fail("{$path}: expected unsupported_colorspace");
@@ -264,7 +264,7 @@ class CatalogImageColorProfileTest extends TestCase
 
         // A zlib bomb in iCCP stops inflating just past the limit.
         try {
-            $this->prepare('p/bomb.png', $this->pngWithProfile('', compressed: gzcompress(str_repeat("\0", 8 * 1024 * 1024), 9)));
+            $this->prepare('product_images/bomb.png', $this->pngWithProfile('', compressed: gzcompress(str_repeat("\0", 8 * 1024 * 1024), 9)));
             $this->fail('expected unsupported_colorspace');
         } catch (ImagePreparationException $e) {
             $this->assertSame(ImagePreparationException::UNSUPPORTED_COLORSPACE, $e->reason);

@@ -65,7 +65,7 @@ class CatalogHtmlBuilderTest extends TestCase
             'phone' => '01012345678', 'whatsapp' => '+201012345678', 'years' => 5,
         ];
 
-        return new SupplierData(9, $values['name'], $values['manager'], $values['description'], $values['verified'], $values['phone'], $values['whatsapp'], $values['years'], $this->image('suppliers/logo.jpg', 300, 120), $this->image('suppliers/cover.jpg', 1200, 1600));
+        return new SupplierData(9, $values['name'], $values['manager'], $values['description'], $values['verified'], $values['phone'], $values['whatsapp'], $values['years'], $this->image('suppliers/logos/logo.jpg', 300, 120), $this->image('suppliers/catalog_covers/cover.jpg', 1200, 1600));
     }
 
     /** @param  list<ProductData>  $products */

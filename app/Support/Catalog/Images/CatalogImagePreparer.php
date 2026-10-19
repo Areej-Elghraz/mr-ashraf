@@ -2,17 +2,19 @@
 
 namespace App\Support\Catalog\Images;
 
+use App\Support\Catalog\CatalogImagePath;
 use App\Support\Catalog\ImageRef;
-use App\Support\ImageStorage;
+use App\Support\Catalog\UnsafeImagePathException;
 use GdImage;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * Builds the catalog derivative of one stored image for one ImageRole (GD; originals are only
  * read, never modified).
  *
- * Identity and consistency: the source is stat()ed fresh; size/mtime must equal the snapshot's
- * ImageRef (else STALE — the caller reloads). On a cache miss the file is read into memory between
+ * Identity and consistency: the path is resolved through CatalogImagePath (real path inside the
+ * public disk, else INVALID_PATH) and that real path is used for every access; the source is
+ * stat()ed fresh and must match the snapshot's ImageRef — size and mtime, plus ctime and inode
+ * when the reference carries them (else STALE — the caller reloads). On a cache miss the file is read into memory between
  * two stat() calls (a change in between => STALE) and decoded from those exact bytes. The cache key
  * includes size, mtime, ctime, inode, the role and every processing setting, so a same-path
  * replacement or a settings change never reuses an old derivative. No full-file hashing. A cache
@@ -51,13 +53,17 @@ class CatalogImagePreparer
     public function prepare(ImageRef $ref, ImageRole $role): PreparedImage
     {
         $config = config('mr_ashraf.catalog.images');
-        $path = Storage::disk(ImageStorage::DISK)->path($ref->path);
+        try {
+            $path = $ref->pathIsValid ? CatalogImagePath::resolve($ref->path) : throw new UnsafeImagePathException($ref->path);
+        } catch (UnsafeImagePathException) {
+            throw new ImagePreparationException(ImagePreparationException::INVALID_PATH, $ref->path);
+        }
 
-        $identity = SourceIdentity::of($path);
+        $identity = $path === null ? null : SourceIdentity::of($path);
         if ($identity === null) {
             throw new ImagePreparationException(ImagePreparationException::MISSING, $ref->path);
         }
-        if ($identity->size !== $ref->size || $identity->mtime !== $ref->lastModified) {
+        if (! $ref->matches($identity)) {
             throw new ImagePreparationException(ImagePreparationException::STALE, $ref->path, 'changed since the snapshot');
         }
         if ($identity->size > (int) $config['max_input_bytes']) {

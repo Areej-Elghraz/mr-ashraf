@@ -520,6 +520,19 @@ class CatalogSnapshotTest extends TestCase
         $walk($snapshot);
     }
 
+    public function test_image_identities_come_from_one_stat_with_ctime_and_inode(): void
+    {
+        $supplier = $this->supplier();
+        $parent = $this->parent();
+        $this->products($supplier, $parent, 8);
+
+        foreach ($this->load($supplier)->images() as $context => $image) {
+            $stat = stat(realpath(Storage::disk('public')->path($image->path)));
+            $this->assertTrue($image->exists && $image->pathIsValid, $context);
+            $this->assertSame([$stat['size'], $stat['mtime'], $stat['ctime'], $stat['ino']], [$image->size, $image->lastModified, $image->ctime, $image->inode], $context);
+        }
+    }
+
     public function test_repeated_loads_at_the_same_t_are_identical(): void
     {
         $supplier = $this->supplier();

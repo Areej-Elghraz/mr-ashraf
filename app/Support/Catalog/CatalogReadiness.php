@@ -16,7 +16,9 @@ use Carbon\CarbonInterface;
  * 6. every mandatory image exists on the public disk: Supplier logo and catalog cover, each
  *    Parent's image (TOC) and catalog cover, and each Product's image 1 (grid card / Featured
  *    hero) — every Product has at least one image. Optional Featured gallery images whose file is
- *    missing are skipped by the loader and only reported in `warnings`.
+ *    missing are skipped by the loader and only reported in `warnings`;
+ * 7. every mandatory image path is valid (CatalogImagePath: no traversal, URL or path outside the
+ *    upload directories) — reported separately as `invalidPaths`, never resolved on disk.
  */
 class CatalogReadiness
 {
@@ -57,8 +59,11 @@ class CatalogReadiness
         }
 
         $missingFiles = [];
+        $invalidPaths = [];
         foreach ($snapshot->images() as $context => $image) {
-            if (! $image->exists) {
+            if (! $image->pathIsValid) {
+                $invalidPaths[] = ['context' => $context, 'path' => $image->path];
+            } elseif (! $image->exists) {
                 $missingFiles[] = ['context' => $context, 'path' => $image->path];
             }
         }
@@ -78,6 +83,9 @@ class CatalogReadiness
         }
         if ($missingFiles !== []) {
             $reasons[] = CatalogReadinessResult::MISSING_IMAGE_FILES;
+        }
+        if ($invalidPaths !== []) {
+            $reasons[] = CatalogReadinessResult::INVALID_IMAGE_PATHS;
         }
 
         // Skipped optional gallery images never block the catalog.
@@ -99,6 +107,7 @@ class CatalogReadiness
             missingFiles: $missingFiles,
             snapshot: $snapshot,
             warnings: $warnings,
+            invalidPaths: $invalidPaths,
         );
     }
 }

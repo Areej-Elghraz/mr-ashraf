@@ -65,6 +65,8 @@ class CatalogPreviewHtmlCommandTest extends TestCase
         });
 
         $this->artisan('catalog:preview-html', ['supplier' => $supplier->id, '--out' => $this->out, '--force' => true])
+            ->expectsOutputToContain('Content key: ')
+            ->expectsOutputToContain('Valid until: ')
             ->assertSuccessful();
 
         $this->assertSame([], $writes);

@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Support\Catalog\CatalogPlanner;
 use App\Support\Catalog\CatalogReadiness;
+use App\Support\Catalog\Content\CatalogContentFingerprint;
 use App\Support\Catalog\Html\CatalogHtmlBuilder;
 use App\Support\Catalog\Images\ImagePreparationException;
 use Carbon\CarbonImmutable;
@@ -22,7 +23,7 @@ class CatalogPreviewHtml extends Command
 
     protected $description = 'Write a local HTML preview of a supplier catalog (no PDF, no Cloudflare, read-only database access).';
 
-    public function handle(CatalogReadiness $readiness, CatalogPlanner $planner, CatalogHtmlBuilder $builder): int
+    public function handle(CatalogReadiness $readiness, CatalogPlanner $planner, CatalogHtmlBuilder $builder, CatalogContentFingerprint $fingerprint): int
     {
         if ($this->option('force') && app()->environment('production')) {
             $this->error('--force is not available in production.');
@@ -60,12 +61,17 @@ class CatalogPreviewHtml extends Command
             foreach ($result->missingFiles as $file) {
                 $this->line("  missing file: {$file['context']}");
             }
+            foreach ($result->invalidPaths as $file) {
+                $this->line("  invalid image path: {$file['context']}");
+            }
 
             return self::FAILURE;
         }
 
         try {
-            $html = $builder->build($planner->plan($result->snapshot));
+            $plan = $planner->plan($result->snapshot);
+            $key = $fingerprint->key($result->snapshot, $plan);
+            $html = $builder->build($plan);
         } catch (ImagePreparationException $e) {
             $this->error("Image {$e->reason}: {$e->path}");
 
@@ -87,6 +93,9 @@ class CatalogPreviewHtml extends Command
             $this->warn("  warning: {$warning['context']} ({$warning['path']})");
         }
         $this->info(sprintf('Wrote %s: %d pages, %d images, %.2f MB HTML, peak memory %.1f MB.', $out, $html->pageCount, $html->imageCount, $html->bytes() / 1048576, memory_get_peak_usage(true) / 1048576));
+        $this->line("Content key: {$key->hash} (schema {$key->schema}, supplier {$key->supplierId})");
+        $this->line('Valid until: '.($key->validUntil?->setTimezone((string) config('mr_ashraf.catalog.timezone'))->toIso8601String() ?? '-')
+            .' (upper bound only: database or file changes can make it stale earlier)');
 
         return self::SUCCESS;
     }

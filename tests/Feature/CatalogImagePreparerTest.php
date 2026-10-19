@@ -85,7 +85,7 @@ class CatalogImagePreparerTest extends TestCase
     {
         // Large enough to reach 2x every slot except the cover; small enough to decode within the
         // real memory_limit even late in the full suite.
-        $this->image('p/big.jpg', 1300, 975);
+        $this->image('product_images/big.jpg', 1300, 975);
         $expected = [
             ImageRole::GridCard->value => [646, 480],
             ImageRole::FeaturedHero->value => [812, 920],
@@ -97,7 +97,7 @@ class CatalogImagePreparerTest extends TestCase
         ];
 
         foreach ($expected as $role => [$w, $h]) {
-            $image = $this->preparer()->prepare($this->ref('p/big.jpg'), ImageRole::from($role));
+            $image = $this->preparer()->prepare($this->ref('product_images/big.jpg'), ImageRole::from($role));
             $this->assertSame('image/jpeg', $image->mime, $role);
             $this->assertSame([$w, $h], [$image->width, $image->height], $role);
             $this->assertSame([$w, $h], array_slice(getimagesizefromstring($image->bytes), 0, 2), $role);
@@ -108,40 +108,40 @@ class CatalogImagePreparerTest extends TestCase
 
     public function test_images_are_never_upscaled(): void
     {
-        $this->image('p/small.jpg', 120, 120);
+        $this->image('product_images/small.jpg', 120, 120);
 
-        $image = $this->preparer()->prepare($this->ref('p/small.jpg'), ImageRole::GridCard);
+        $image = $this->preparer()->prepare($this->ref('product_images/small.jpg'), ImageRole::GridCard);
 
         $this->assertSame([120, 89], [$image->width, $image->height]);
     }
 
     public function test_logo_keeps_transparency_and_photos_are_flattened_on_white(): void
     {
-        $this->image('p/logo.png', 400, 100, 'png', true);
+        $this->image('product_images/logo.png', 400, 100, 'png', true);
 
-        $logo = $this->preparer()->prepare($this->ref('p/logo.png'), ImageRole::SupplierLogo);
+        $logo = $this->preparer()->prepare($this->ref('product_images/logo.png'), ImageRole::SupplierLogo);
         $this->assertSame('image/png', $logo->mime);
         $this->assertSame([80, 20], [$logo->width, $logo->height]);
         $im = $this->decode($logo->bytes);
         $this->assertSame(127, (imagecolorat($im, 1, 1) >> 24) & 0x7F, 'corner stays transparent');
         $this->assertSame(0, (imagecolorat($im, 40, 10) >> 24) & 0x7F, 'centre stays opaque');
 
-        $photo = $this->preparer()->prepare($this->ref('p/logo.png'), ImageRole::TocThumb);
+        $photo = $this->preparer()->prepare($this->ref('product_images/logo.png'), ImageRole::TocThumb);
         $this->assertSame('image/jpeg', $photo->mime);
         $corner = imagecolorat($this->decode($photo->bytes), 1, 1);
         $this->assertGreaterThan(240, ($corner >> 16) & 255, 'transparent becomes white, not black');
 
-        $this->image('p/logo.jpg', 400, 100);
-        $this->assertSame('image/jpeg', $this->preparer()->prepare($this->ref('p/logo.jpg'), ImageRole::SupplierLogo)->mime);
+        $this->image('product_images/logo.jpg', 400, 100);
+        $this->assertSame('image/jpeg', $this->preparer()->prepare($this->ref('product_images/logo.jpg'), ImageRole::SupplierLogo)->mime);
     }
 
     public function test_webp_and_gif_sources_are_supported(): void
     {
-        $this->image('p/a.webp', 800, 600, 'webp');
-        $this->image('p/a.gif', 800, 600, 'gif');
+        $this->image('product_images/a.webp', 800, 600, 'webp');
+        $this->image('product_images/a.gif', 800, 600, 'gif');
 
-        $this->assertSame([646, 480], [$this->preparer()->prepare($this->ref('p/a.webp'), ImageRole::GridCard)->width, 480]);
-        $this->assertSame(646, $this->preparer()->prepare($this->ref('p/a.gif'), ImageRole::GridCard)->width);
+        $this->assertSame([646, 480], [$this->preparer()->prepare($this->ref('product_images/a.webp'), ImageRole::GridCard)->width, 480]);
+        $this->assertSame(646, $this->preparer()->prepare($this->ref('product_images/a.gif'), ImageRole::GridCard)->width);
     }
 
     public function test_exif_orientation_is_applied(): void
@@ -157,9 +157,9 @@ class CatalogImagePreparerTest extends TestCase
         foreach ([6 => ['red', 'blue'], 8 => ['blue', 'red']] as $orientation => [$top, $bottom]) {
             $tiff = "MM\x00\x2A\x00\x00\x00\x08"."\x00\x01"."\x01\x12\x00\x03\x00\x00\x00\x01\x00".chr($orientation)."\x00\x00"."\x00\x00\x00\x00";
             $app1 = "\xFF\xE1".pack('n', strlen($tiff) + 8)."Exif\x00\x00".$tiff;
-            Storage::disk('public')->put("p/o{$orientation}.jpg", "\xFF\xD8".$app1.substr($jpeg, 2));
+            Storage::disk('public')->put("product_images/o{$orientation}.jpg", "\xFF\xD8".$app1.substr($jpeg, 2));
 
-            $image = $this->preparer()->prepare($this->ref("p/o{$orientation}.jpg"), ImageRole::SupplierLogo);
+            $image = $this->preparer()->prepare($this->ref("product_images/o{$orientation}.jpg"), ImageRole::SupplierLogo);
             $this->assertSame([20, 40], [$image->width, $image->height], "orientation {$orientation}");
             $out = $this->decode($image->bytes);
             $color = fn ($y) => (imagecolorat($out, 10, $y) >> 16 & 255) > 128 ? 'red' : 'blue';
@@ -203,8 +203,8 @@ class CatalogImagePreparerTest extends TestCase
         ];
 
         foreach ($mapping as $orientation => $map) {
-            Storage::disk('public')->put("p/o{$orientation}.jpg", $this->withOrientation($jpeg, $orientation));
-            $image = $this->preparer()->prepare($this->ref("p/o{$orientation}.jpg"), ImageRole::GridCard);
+            Storage::disk('public')->put("product_images/o{$orientation}.jpg", $this->withOrientation($jpeg, $orientation));
+            $image = $this->preparer()->prepare($this->ref("product_images/o{$orientation}.jpg"), ImageRole::GridCard);
 
             [$dw, $dh] = $orientation >= 5 ? [$h, $w] : [$w, $h];
             $display = imagecreatetruecolor($dw, $dh);
@@ -236,8 +236,8 @@ class CatalogImagePreparerTest extends TestCase
 
     public function test_a_corrupt_or_unexpected_cache_entry_is_rebuilt_from_the_original(): void
     {
-        $this->image('p/a.jpg', 800, 600);
-        $good = $this->preparer()->prepare($this->ref('p/a.jpg'), ImageRole::GridCard);
+        $this->image('product_images/a.jpg', 800, 600);
+        $good = $this->preparer()->prepare($this->ref('product_images/a.jpg'), ImageRole::GridCard);
         $entry = glob(Storage::disk('local')->path('catalog-cache/images').'/*/*.jpg')[0];
         $usage = fn () => (int) file_get_contents(Storage::disk('local')->path('catalog-cache/images/.usage'));
         $this->assertSame(strlen($good->bytes), $usage());
@@ -261,7 +261,7 @@ class CatalogImagePreparerTest extends TestCase
         foreach ($bad as $label => $bytes) {
             file_put_contents($entry, $bytes);
 
-            $image = $this->preparer()->prepare($this->ref('p/a.jpg'), ImageRole::GridCard);
+            $image = $this->preparer()->prepare($this->ref('product_images/a.jpg'), ImageRole::GridCard);
 
             $this->assertFalse($image->fromCache, $label);
             $this->assertSame([646, 480], [$image->width, $image->height], $label);
@@ -272,67 +272,67 @@ class CatalogImagePreparerTest extends TestCase
         clearstatcache();
         $this->assertSame(file_get_contents($entry), $image->bytes);
         $this->assertSame(filesize($entry), $usage());
-        $this->assertTrue($this->preparer()->prepare($this->ref('p/a.jpg'), ImageRole::GridCard)->fromCache);
+        $this->assertTrue($this->preparer()->prepare($this->ref('product_images/a.jpg'), ImageRole::GridCard)->fromCache);
     }
 
     public function test_input_limits_are_checked_before_decoding(): void
     {
-        $this->image('p/big.jpg', 2000, 1500);
+        $this->image('product_images/big.jpg', 2000, 1500);
 
         config(['mr_ashraf.catalog.images.max_input_bytes' => 100]);
-        $this->assertReason(ImagePreparationException::TOO_LARGE, fn () => $this->preparer()->prepare($this->ref('p/big.jpg'), ImageRole::GridCard));
+        $this->assertReason(ImagePreparationException::TOO_LARGE, fn () => $this->preparer()->prepare($this->ref('product_images/big.jpg'), ImageRole::GridCard));
 
         config(['mr_ashraf.catalog.images.max_input_bytes' => 10 * 1024 * 1024, 'mr_ashraf.catalog.images.max_pixels' => 2_000_000]);
-        $this->assertReason(ImagePreparationException::TOO_MANY_PIXELS, fn () => $this->preparer()->prepare($this->ref('p/big.jpg'), ImageRole::GridCard));
+        $this->assertReason(ImagePreparationException::TOO_MANY_PIXELS, fn () => $this->preparer()->prepare($this->ref('product_images/big.jpg'), ImageRole::GridCard));
 
         config(['mr_ashraf.catalog.images.max_pixels' => 16_000_000, 'mr_ashraf.catalog.images.max_side' => 1999]);
-        $this->assertReason(ImagePreparationException::TOO_MANY_PIXELS, fn () => $this->preparer()->prepare($this->ref('p/big.jpg'), ImageRole::GridCard));
+        $this->assertReason(ImagePreparationException::TOO_MANY_PIXELS, fn () => $this->preparer()->prepare($this->ref('product_images/big.jpg'), ImageRole::GridCard));
 
         config(['mr_ashraf.catalog.images.max_side' => 8000, 'mr_ashraf.catalog.images.memory_limit_bytes' => 32 * 1024 * 1024]);
-        $this->assertReason(ImagePreparationException::INSUFFICIENT_MEMORY, fn () => $this->preparer()->prepare($this->ref('p/big.jpg'), ImageRole::GridCard));
+        $this->assertReason(ImagePreparationException::INSUFFICIENT_MEMORY, fn () => $this->preparer()->prepare($this->ref('product_images/big.jpg'), ImageRole::GridCard));
     }
 
     public function test_output_size_is_capped_with_one_lower_quality_retry(): void
     {
-        $this->image('p/a.jpg', 1600, 1200);
-        $q82 = strlen($this->preparer()->prepare($this->ref('p/a.jpg'), ImageRole::GridCard)->bytes);
+        $this->image('product_images/a.jpg', 1600, 1200);
+        $q82 = strlen($this->preparer()->prepare($this->ref('product_images/a.jpg'), ImageRole::GridCard)->bytes);
 
         Storage::fake('local'); // empty cache
         config(['mr_ashraf.catalog.images.max_output_bytes' => $q82 - 1]);
-        $retried = $this->preparer()->prepare($this->ref('p/a.jpg'), ImageRole::GridCard);
+        $retried = $this->preparer()->prepare($this->ref('product_images/a.jpg'), ImageRole::GridCard);
         $this->assertLessThan($q82, strlen($retried->bytes));
 
         Storage::fake('local');
         config(['mr_ashraf.catalog.images.max_output_bytes' => 100]);
-        $this->assertReason(ImagePreparationException::OUTPUT_TOO_LARGE, fn () => $this->preparer()->prepare($this->ref('p/a.jpg'), ImageRole::GridCard));
+        $this->assertReason(ImagePreparationException::OUTPUT_TOO_LARGE, fn () => $this->preparer()->prepare($this->ref('product_images/a.jpg'), ImageRole::GridCard));
     }
 
     public function test_unsupported_cmyk_svg_corrupt_and_missing_sources(): void
     {
         // A JPEG header whose frame declares 4 components (CMYK): rejected before decoding.
         $sof = "\xFF\xC0".pack('n', 20)."\x08".pack('n', 10).pack('n', 10)."\x04"."\x01\x11\x00\x02\x11\x00\x03\x11\x00\x04\x11\x00";
-        Storage::disk('public')->put('p/cmyk.jpg', "\xFF\xD8".$sof."\xFF\xD9");
-        $this->assertReason(ImagePreparationException::UNSUPPORTED_COLORSPACE, fn () => $this->preparer()->prepare($this->ref('p/cmyk.jpg'), ImageRole::GridCard));
+        Storage::disk('public')->put('product_images/cmyk.jpg', "\xFF\xD8".$sof."\xFF\xD9");
+        $this->assertReason(ImagePreparationException::UNSUPPORTED_COLORSPACE, fn () => $this->preparer()->prepare($this->ref('product_images/cmyk.jpg'), ImageRole::GridCard));
 
-        Storage::disk('public')->put('p/a.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>');
-        $this->assertReason(ImagePreparationException::UNSUPPORTED, fn () => $this->preparer()->prepare($this->ref('p/a.svg'), ImageRole::GridCard));
+        Storage::disk('public')->put('product_images/a.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>');
+        $this->assertReason(ImagePreparationException::UNSUPPORTED, fn () => $this->preparer()->prepare($this->ref('product_images/a.svg'), ImageRole::GridCard));
 
         // Valid 3-component header, no image data.
         $rgb = "\xFF\xC0".pack('n', 17)."\x08".pack('n', 10).pack('n', 10)."\x03"."\x01\x11\x00\x02\x11\x00\x03\x11\x00";
-        Storage::disk('public')->put('p/broken.jpg', "\xFF\xD8".$rgb.random_bytes(64)."\xFF\xD9");
-        $this->assertReason(ImagePreparationException::UNREADABLE, fn () => $this->preparer()->prepare($this->ref('p/broken.jpg'), ImageRole::GridCard));
+        Storage::disk('public')->put('product_images/broken.jpg', "\xFF\xD8".$rgb.random_bytes(64)."\xFF\xD9");
+        $this->assertReason(ImagePreparationException::UNREADABLE, fn () => $this->preparer()->prepare($this->ref('product_images/broken.jpg'), ImageRole::GridCard));
 
-        Storage::disk('public')->put('p/noise.jpg', random_bytes(500));
-        $this->assertReason(ImagePreparationException::UNREADABLE, fn () => $this->preparer()->prepare($this->ref('p/noise.jpg'), ImageRole::GridCard));
+        Storage::disk('public')->put('product_images/noise.jpg', random_bytes(500));
+        $this->assertReason(ImagePreparationException::UNREADABLE, fn () => $this->preparer()->prepare($this->ref('product_images/noise.jpg'), ImageRole::GridCard));
 
-        $this->assertReason(ImagePreparationException::MISSING, fn () => $this->preparer()->prepare(new ImageRef('p/none.jpg', false, null, null), ImageRole::GridCard));
+        $this->assertReason(ImagePreparationException::MISSING, fn () => $this->preparer()->prepare(new ImageRef('product_images/none.jpg', false, null, null), ImageRole::GridCard));
         $this->assertSame([], glob(Storage::disk('local')->path('catalog-cache/images').'/*/*'), 'failures leave nothing in the cache');
     }
 
     public function test_a_source_changed_since_the_snapshot_or_during_the_read_is_stale(): void
     {
-        $this->image('p/a.jpg', 800, 600);
-        $ref = $this->ref('p/a.jpg');
+        $this->image('product_images/a.jpg', 800, 600);
+        $ref = $this->ref('product_images/a.jpg');
 
         $this->assertReason(ImagePreparationException::STALE, fn () => $this->preparer()->prepare(new ImageRef($ref->path, true, $ref->size + 1, $ref->lastModified), ImageRole::GridCard));
         $this->assertReason(ImagePreparationException::STALE, fn () => $this->preparer()->prepare(new ImageRef($ref->path, true, $ref->size, $ref->lastModified - 1), ImageRole::GridCard));
@@ -357,15 +357,49 @@ class CatalogImagePreparerTest extends TestCase
                     return parent::readSource($path, $before, $relative);
                 }
             };
-            $this->image('p/a.jpg', 800, 600);
-            $this->assertReason(ImagePreparationException::STALE, fn () => $racing->prepare($this->ref('p/a.jpg'), ImageRole::GridCard));
+            $this->image('product_images/a.jpg', 800, 600);
+            $this->assertReason(ImagePreparationException::STALE, fn () => $racing->prepare($this->ref('product_images/a.jpg'), ImageRole::GridCard));
         }
         $this->assertSame([], glob(Storage::disk('local')->path('catalog-cache/images').'/*/*'));
     }
 
+    public function test_a_same_size_replacement_after_the_snapshot_is_stale_with_a_full_identity(): void
+    {
+        $this->image('product_images/a.jpg', 800, 600);
+        $path = $this->abs('product_images/a.jpg');
+        $snapshotRef = ImageRef::of('product_images/a.jpg', SourceIdentity::of($path)); // as the S5 loader captures it
+
+        // Another file of the same size renamed over it, mtime restored: only ctime / inode differ.
+        [$size, $mtime] = [filesize($path), filemtime($path)];
+        sleep(1);
+        file_put_contents($path.'.new', str_pad(strrev((string) file_get_contents($path)), $size, "\0"));
+        rename($path.'.new', $path);
+        touch($path, $mtime);
+        clearstatcache(true, $path);
+        $this->assertSame([$size, $mtime], [filesize($path), filemtime($path)]);
+
+        $this->assertReason(ImagePreparationException::STALE, fn () => $this->preparer()->prepare($snapshotRef, ImageRole::GridCard));
+        $this->assertSame([], glob(Storage::disk('local')->path('catalog-cache/images').'/*/*'));
+    }
+
+    public function test_each_identity_field_is_compared_when_captured(): void
+    {
+        $this->image('product_images/b.jpg', 800, 600);
+        $now = SourceIdentity::of($this->abs('product_images/b.jpg'));
+        $ref = fn (int $ds = 0, int $dm = 0, ?int $ctime = null, ?int $inode = null) => new ImageRef('product_images/b.jpg', true, $now->size + $ds, $now->mtime + $dm, $ctime, $inode);
+
+        foreach (['size' => $ref(ds: 1), 'mtime' => $ref(dm: -1), 'ctime' => $ref(ctime: $now->ctime - 1, inode: $now->inode), 'inode' => $ref(ctime: $now->ctime, inode: $now->inode + 1)] as $label => $stale) {
+            $this->assertFalse($stale->matches($now), $label);
+            $this->assertReason(ImagePreparationException::STALE, fn () => $this->preparer()->prepare($stale, ImageRole::GridCard));
+        }
+        $this->assertTrue($ref(ctime: $now->ctime, inode: $now->inode)->matches($now));
+        $this->assertTrue($ref()->matches($now), 'older references without ctime / inode still work');
+        $this->assertSame(646, $this->preparer()->prepare($ref(ctime: $now->ctime, inode: $now->inode), ImageRole::GridCard)->width);
+    }
+
     public function test_cache_hits_skip_decoding_and_a_same_path_replacement_is_not_reused(): void
     {
-        $this->image('p/a.jpg', 800, 600);
+        $this->image('product_images/a.jpg', 800, 600);
         $decodes = 0;
         $counting = new class(new CatalogImageCache, $decodes) extends CatalogImagePreparer
         {
@@ -382,15 +416,15 @@ class CatalogImagePreparerTest extends TestCase
             }
         };
 
-        $first = $counting->prepare($this->ref('p/a.jpg'), ImageRole::GridCard);
-        $second = $counting->prepare($this->ref('p/a.jpg'), ImageRole::GridCard);
+        $first = $counting->prepare($this->ref('product_images/a.jpg'), ImageRole::GridCard);
+        $second = $counting->prepare($this->ref('product_images/a.jpg'), ImageRole::GridCard);
         $this->assertFalse($first->fromCache);
         $this->assertTrue($second->fromCache);
         $this->assertSame($first->bytes, $second->bytes);
         $this->assertSame(1, $decodes);
 
         // Same path, same size, same mtime, different file: ctime/inode change, so no reuse.
-        $path = $this->abs('p/a.jpg');
+        $path = $this->abs('product_images/a.jpg');
         clearstatcache(true, $path);
         [$size, $mtime] = [filesize($path), filemtime($path)];
         sleep(1);
@@ -403,7 +437,7 @@ class CatalogImagePreparerTest extends TestCase
         rename($path.'.new', $path);
         touch($path, $mtime);
 
-        $third = $counting->prepare($this->ref('p/a.jpg'), ImageRole::GridCard);
+        $third = $counting->prepare($this->ref('product_images/a.jpg'), ImageRole::GridCard);
         $this->assertFalse($third->fromCache);
         $this->assertNotSame($first->bytes, $third->bytes);
         $this->assertSame(2, $decodes);
@@ -411,7 +445,7 @@ class CatalogImagePreparerTest extends TestCase
 
     public function test_original_files_are_never_modified(): void
     {
-        $files = [$this->image('p/a.jpg', 1000, 750), $this->image('p/b.png', 300, 300, 'png', true), $this->image('p/c.webp', 500, 500, 'webp')];
+        $files = [$this->image('product_images/a.jpg', 1000, 750), $this->image('product_images/b.png', 300, 300, 'png', true), $this->image('product_images/c.webp', 500, 500, 'webp')];
         $before = array_map(fn ($f) => [hash_file('sha256', $this->abs($f)), filemtime($this->abs($f))], $files);
 
         foreach ($files as $file) {
