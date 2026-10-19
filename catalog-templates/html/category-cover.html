@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=794, initial-scale=1.0" />
+    <title>كتالوج منتجات المورد — غرف المعيشة</title>
+    <link rel="stylesheet" href="../css/catalog.css" />
+    <link rel="stylesheet" href="../css/print.css" />
+</head>
+<body>
+
+    <!-- P3: category cover -->
+    <section class="catalog-page cat-cover bleed">
+        <!-- background photo: category.catalog_cover (parent category), set inline on this element
+             (style="background-image: url(...)"); the CSS image is the local preview only -->
+        <div class="bleed__bg"></div>
+        <!-- dark overlay for text -->
+        <div class="bleed__overlay"></div>
+
+        <div class="bleed__content">
+            <!-- partial: header (logo + brand) -->
+            <header class="catalog-header">
+                <img class="catalog-header__logo" src="../assets/images/logo.png" alt="Mr Ashraf" />
+                <div class="catalog-header__brand">
+                    <span class="catalog-header__icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" /></svg>
+                    </span>
+                    <span class="catalog-header__title">معرض النخبة للأثاث</span>
+                </div>
+            </header>
+
+            <!-- category title block -->
+            <div class="cat-cover__body">
+                <div class="cat-cover__eyebrow">
+                    <span class="cat-cover__num">01</span>
+                    <span class="cat-cover__line"></span>
+                </div>
+                <h1 class="cat-cover__title">غرف المعيشة</h1>
+                <span class="cat-cover__bar"></span>
+                <h2 class="cat-cover__subtitle">تصاميم تجمع بين الراحة والأناقة</h2>
+                <p class="cat-cover__desc">مجموعة مختارة من قطع الأثاث التي تمنح مساحتك طابعًا مميزًا وتناسب مختلف أنماط الديكور العصري والكلاسيكي.</p>
+            </div>
+
+            <!-- partial: footer (page no + title) -->
+            <footer class="catalog-footer catalog-footer--on-dark">
+                <span class="catalog-footer__page">03</span>
+                <span class="catalog-footer__title">كتالوج منتجات المورد</span>
+            </footer>
+        </div>
+    </section>
+
+</body>
+</html>

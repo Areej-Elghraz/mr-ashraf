@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=794, initial-scale=1.0" />
+    <title>كتالوج منتجات المورد — المحتويات</title>
+    <link rel="stylesheet" href="../css/catalog.css" />
+    <link rel="stylesheet" href="../css/print.css" />
+</head>
+<body>
+
+    <!-- P2: table of contents -->
+    <section class="catalog-page toc">
+        <div class="catalog-content">
+            <!-- partial: header (logo + brand) -->
+            <header class="catalog-header">
+                <img class="catalog-header__logo" src="../assets/images/logo.png" alt="Mr Ashraf" />
+                <div class="catalog-header__brand">
+                    <span class="catalog-header__icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" /></svg>
+                    </span>
+                    <span class="catalog-header__title">معرض النخبة للأثاث</span>
+                </div>
+            </header>
+
+            <div class="catalog-content__main">
+                <!-- title -->
+                <h1 class="catalog-section-title">محتويات الكتالوج</h1>
+
+                <!-- category rows: num + name + thumb (category.image). Up to 6 parent categories per
+                     page; for more, repeat this whole .catalog-page section (same header, title and
+                     footer) with the next 6 rows. No page numbers beside the names. -->
+                <nav class="toc-list">
+                    <div class="toc-row">
+                        <div class="toc-row__label">
+                            <span class="toc-row__num">01</span>
+                            <span class="toc-row__name">غرف المعيشة</span>
+                        </div>
+                        <div class="toc-row__thumb"><img src="../assets/images/preview/thumb-01.jpg" alt="غرف المعيشة" /></div>
+                    </div>
+
+                    <div class="toc-row">
+                        <div class="toc-row__label">
+                            <span class="toc-row__num">02</span>
+                            <span class="toc-row__name">غرف النوم</span>
+                        </div>
+                        <div class="toc-row__thumb"><img src="../assets/images/preview/thumb-02.jpg" alt="غرف النوم" /></div>
+                    </div>
+
+                    <div class="toc-row">
+                        <div class="toc-row__label">
+                            <span class="toc-row__num">03</span>
+                            <span class="toc-row__name">غرف الطعام</span>
+                        </div>
+                        <div class="toc-row__thumb"><img src="../assets/images/preview/thumb-03.jpg" alt="غرف الطعام" /></div>
+                    </div>
+
+                    <div class="toc-row">
+                        <div class="toc-row__label">
+                            <span class="toc-row__num">04</span>
+                            <span class="toc-row__name">الأثاث المكتبي</span>
+                        </div>
+                        <div class="toc-row__thumb"><img src="../assets/images/preview/thumb-04.jpg" alt="الأثاث المكتبي" /></div>
+                    </div>
+
+                    <div class="toc-row">
+                        <div class="toc-row__label">
+                            <span class="toc-row__num">05</span>
+                            <span class="toc-row__name">الأثاث الخارجي</span>
+                        </div>
+                        <div class="toc-row__thumb"><img src="../assets/images/preview/thumb-05.jpg" alt="الأثاث الخارجي" /></div>
+                    </div>
+                </nav>
+            </div>
+
+            <!-- partial: footer (page no + title) -->
+            <footer class="catalog-footer">
+                <span class="catalog-footer__page">02</span>
+                <span class="catalog-footer__title">كتالوج منتجات المورد</span>
+            </footer>
+        </div>
+    </section>
+
+</body>
+</html>

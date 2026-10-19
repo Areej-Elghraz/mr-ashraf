@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=794, initial-scale=1.0" />
+    <title>كتالوج منتجات المورد — المنتج المميز</title>
+    <link rel="stylesheet" href="../css/catalog.css" />
+    <link rel="stylesheet" href="../css/print.css" />
+</head>
+<body>
+
+    <!-- P5: featured product -->
+    <section class="catalog-page featured">
+        <div class="catalog-content">
+            <!-- partial: header (logo + brand) -->
+            <header class="catalog-header">
+                <img class="catalog-header__logo" src="../assets/images/logo.png" alt="Mr Ashraf" />
+                <div class="catalog-header__brand">
+                    <span class="catalog-header__icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" /></svg>
+                    </span>
+                    <span class="catalog-header__title">معرض النخبة للأثاث</span>
+                </div>
+            </header>
+
+            <div class="catalog-content__main featured__main">
+                <!-- top: hero image + product info -->
+                <div class="featured__top">
+                    <div class="featured__hero"><img src="../assets/images/preview/cover.jpg" alt="غرفة نوم مودرن كاملة من الخشب الزان الطبيعي" /></div>
+                    <div class="featured__info">
+                        <span class="featured__badge">منتج مميز</span>
+                        <h1 class="featured__title">غرفة نوم مودرن كاملة من الخشب الزان الطبيعي</h1>
+                        <span class="featured__bar"></span>
+                        <div class="featured__price">
+                            <span class="featured__price-label">السعر يبدأ من</span>
+                            <span class="featured__price-value">25,000 <span class="featured__price-currency">جنيه</span></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- gallery: secondary images 2..5 (max 4 shots; 5 images in total with the hero),
+                     ordered is_primary DESC, id ASC; adaptive single row. Omit the whole block
+                     when the product has only the hero image. -->
+                <div class="featured__gallery">
+                    <div class="featured__shot"><img src="../assets/images/preview/thumb-01.jpg" alt="" /></div>
+                    <div class="featured__shot"><img src="../assets/images/preview/thumb-02.jpg" alt="" /></div>
+                    <div class="featured__shot"><img src="../assets/images/preview/thumb-03.jpg" alt="" /></div>
+                    <div class="featured__shot"><img src="../assets/images/preview/thumb-04.jpg" alt="" /></div>
+                </div>
+
+                <!-- bottom band: always exactly 4 cards, fixed order and icons. Each card shows its
+                     product value, or its own fallback when that value is missing / hidden. -->
+                <div class="featured__specs">
+                    <!-- slot 1: base_material — @if (value present) -->
+                    <div class="featured__spec">
+                        <span class="featured__spec__icon"><svg viewBox="0 0 24 24"><path d="M11 20A7 7 0 0 1 4 13c0-5 4-9 16-9 0 12-4 16-9 16z" /><path d="M4 21c2-6 6-9 12-11" /></svg></span>
+                        <span class="featured__spec__label">الخامة الأساسية</span>
+                        <span class="featured__spec__value">خشب زان طبيعي</span>
+                    </div>
+                    <!-- @else: fallback (inert in the static preview) -->
+                    <template class="featured__spec-fallback">
+                        <div class="featured__spec">
+                            <span class="featured__spec__icon"><svg viewBox="0 0 24 24"><path d="M11 20A7 7 0 0 1 4 13c0-5 4-9 16-9 0 12-4 16-9 16z" /><path d="M4 21c2-6 6-9 12-11" /></svg></span>
+                            <span class="featured__spec__label">خامة طبيعية</span>
+                            <span class="featured__spec__value">متانة تدوم لسنوات</span>
+                        </div>
+                    </template>
+                    <!-- @endif -->
+
+                    <!-- slot 2: size — @if (value present) -->
+                    <div class="featured__spec">
+                        <span class="featured__spec__icon"><svg viewBox="0 0 24 24"><rect x="2" y="9" width="20" height="6" rx="1" /><path d="M6 9v3M10 9v3M14 9v3M18 9v3" /></svg></span>
+                        <span class="featured__spec__label">المقاس</span>
+                        <span class="featured__spec__value">240 × 180 سم</span>
+                    </div>
+                    <!-- @else: fallback (inert in the static preview) -->
+                    <template class="featured__spec-fallback">
+                        <div class="featured__spec">
+                            <span class="featured__spec__icon"><svg viewBox="0 0 24 24"><rect x="2" y="9" width="20" height="6" rx="1" /><path d="M6 9v3M10 9v3M14 9v3M18 9v3" /></svg></span>
+                            <span class="featured__spec__label">مقاسات متعددة</span>
+                            <span class="featured__spec__value">لتناسب مساحتك</span>
+                        </div>
+                    </template>
+                    <!-- @endif -->
+
+                    <!-- slot 3: color — @if (value present) -->
+                    <div class="featured__spec">
+                        <span class="featured__spec__icon"><svg viewBox="0 0 24 24"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z" /></svg></span>
+                        <span class="featured__spec__label">اللون</span>
+                        <span class="featured__spec__value">بيج فاتح</span>
+                    </div>
+                    <!-- @else: fallback (inert in the static preview) -->
+                    <template class="featured__spec-fallback">
+                        <div class="featured__spec">
+                            <span class="featured__spec__icon"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z" /><path d="M9 12l2 2 4-4" /></svg></span>
+                            <span class="featured__spec__label">ضمان على التصنيع</span>
+                            <span class="featured__spec__value">جودة نضمنها لك</span>
+                        </div>
+                    </template>
+                    <!-- @endif -->
+
+                    <!-- slot 4: style_pattern — @if (value present) -->
+                    <div class="featured__spec">
+                        <span class="featured__spec__icon"><svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z" /></svg></span>
+                        <span class="featured__spec__label">النمط</span>
+                        <span class="featured__spec__value">مودرن</span>
+                    </div>
+                    <!-- @else: fallback (inert in the static preview) -->
+                    <template class="featured__spec-fallback">
+                        <div class="featured__spec">
+                            <span class="featured__spec__icon"><svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z" /></svg></span>
+                            <span class="featured__spec__label">تشطيبات فاخرة</span>
+                            <span class="featured__spec__value">تفاصيل تصنع الفرق</span>
+                        </div>
+                    </template>
+                    <!-- @endif -->
+                </div>
+            </div>
+
+            <!-- partial: footer (page no + title) -->
+            <footer class="catalog-footer">
+                <span class="catalog-footer__page">05</span>
+                <span class="catalog-footer__title">كتالوج منتجات المورد</span>
+            </footer>
+        </div>
+    </section>
+
+</body>
+</html>

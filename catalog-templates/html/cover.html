@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=794, initial-scale=1.0" />
+    <title>كتالوج منتجات المورد — الغلاف</title>
+    <link rel="stylesheet" href="../css/catalog.css" />
+    <link rel="stylesheet" href="../css/print.css" />
+</head>
+<body>
+
+    <!-- P1: cover -->
+    <section class="catalog-page cover bleed">
+        <!-- background photo: supplier.catalog_cover, set inline on this element
+             (style="background-image: url(...)"); the CSS image is the local preview only -->
+        <div class="bleed__bg"></div>
+        <!-- dark overlay for text -->
+        <div class="bleed__overlay"></div>
+
+        <div class="bleed__content">
+            <!-- partial: header (logo + brand) -->
+            <header class="catalog-header">
+                <img class="catalog-header__logo" src="../assets/images/logo.png" alt="Mr Ashraf" />
+                <div class="catalog-header__brand">
+                    <span class="catalog-header__icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" /></svg>
+                    </span>
+                    <span class="catalog-header__title">معرض النخبة للأثاث</span>
+                </div>
+            </header>
+
+            <!-- title block -->
+            <div class="cover__body">
+                <h1 class="cover__title">كتالوج منتجات المورد</h1>
+                <h2 class="cover__subtitle">اختيارات مميزة لمساحات أكثر أناقة</h2>
+                <p class="cover__desc">اكتشف مجموعة مختارة من الأثاث الذي يجمع بين الجودة والتصميم المميز.</p>
+            </div>
+
+            <!-- cover footer (year + presented by) -->
+            <footer class="cover__footer">
+                <span class="cover__year">2026</span>
+                <div class="cover__presented">
+                    <span class="cover__presented-label">Presented by</span>
+                    <span class="cover__presented-name">معرض النخبة للأثاث</span>
+                </div>
+            </footer>
+        </div>
+    </section>
+
+</body>
+</html>

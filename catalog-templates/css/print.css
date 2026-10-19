@@ -1,0 +1,46 @@
+/* Print/PDF rules. Assumes headless Chromium (Cloudflare Browser Rendering); re-check if DomPDF/TCPDF. */
+
+/* A4, zero margin (full-bleed); inner padding handles safe area */
+@page {
+    size: A4 portrait;
+    margin: 0;
+}
+
+/* keep backgrounds/images/colors in the PDF */
+* {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+
+html, body {
+    margin: 0;
+    padding: 0;
+}
+
+/* screen preview: sheet as a page card */
+@media screen {
+    .catalog-page {
+        width: 794px;
+        height: 1123px;
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.18);
+    }
+}
+
+/* print: exact A4, no shadows, one page per sheet */
+@media print {
+    body { background: none; }
+
+    .catalog-page {
+        width: 210mm;
+        height: 297mm;
+        margin: 0;
+        box-shadow: none;
+        page-break-after: always;
+        break-after: page;
+    }
+
+    .catalog-page:last-child {
+        page-break-after: auto;
+        break-after: auto;
+    }
+}
