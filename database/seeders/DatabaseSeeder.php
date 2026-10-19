@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\User;
+use App\Rules\PhoneNumber;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -72,8 +73,9 @@ class DatabaseSeeder extends Seeder
             $problems[] = 'ADMIN_SEED_EMAIL (a valid email address)';
         }
 
-        if (! is_string($config['phone'] ?? null) || trim($config['phone']) === '') {
-            $problems[] = 'ADMIN_SEED_PHONE';
+        // Same rule as the Admin change-phone request.
+        if (! is_string($config['phone'] ?? null) || ! PhoneNumber::isValid(trim($config['phone']))) {
+            $problems[] = 'ADMIN_SEED_PHONE (ASCII digits 0-9 with an optional leading +, at most '.PhoneNumber::maxLength().' characters)';
         }
 
         // Same minimum as the change/reset password rules.

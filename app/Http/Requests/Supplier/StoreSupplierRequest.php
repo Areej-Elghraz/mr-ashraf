@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Supplier;
 
+use App\Rules\PhoneNumber;
 use App\Support\ImagePolicy;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -23,8 +24,8 @@ class StoreSupplierRequest extends FormRequest
             'catalog_cover' => ['required', ImagePolicy::rule()],
             'is_visible' => 'nullable|boolean',
             'is_verified' => 'nullable|boolean',
-            'phone' => 'required|string|max:50',
-            'whatsapp' => 'required|string|max:50',
+            'phone' => ['required', 'string', new PhoneNumber],
+            'whatsapp' => ['required', 'string', new PhoneNumber],
         ];
     }
 }

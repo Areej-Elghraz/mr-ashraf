@@ -148,7 +148,7 @@ php artisan route:list --path=api --except-vendor   ⇒   Showing [89] routes
 | 2 | `paginate=0` max 16 (default 4) | 08، 10 F |
 | 3 | `delivery.areas` غايب لو التوصيل متاح ومش مطلوب `deliveryAreas` | 03، 10 C |
 | 4 | حقول OTP مختلفة بين forgot و change-* (المشترك: `expires_in` + `resend_after_seconds`) | 01، 10 E |
-| 5 | أرقام الموبايل/واتساب نص حر (حدود 50 للمورد، 20 للمنصة/الأدمن) | 10 K |
+| 5 | أرقام الموبايل/واتساب: قاعدة واحدة (أرقام ASCII و `+` اختيارية، max 20 حرف، `PHONE_MAX_LENGTH`) للأدمن والمورد والمنصة | 10 K |
 | 6 | `years_of_experience`: `null` في about و `0` في statistics | 05 |
 | 7 | ترتيب سلة المنتجات = ترتيب الـ index، مش `deleted_at` | 03، 09 |
 | 8 | الـ 429 مفيهوش header `Retry-After` (الـ body بس) | 08 |

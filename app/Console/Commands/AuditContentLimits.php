@@ -5,7 +5,10 @@ namespace App\Console\Commands;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\Supplier;
+use App\Rules\PhoneNumber;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+use Throwable;
 
 /**
  * Read-only report of stored values that exceed the configured content limits (they predate
@@ -16,10 +19,18 @@ class AuditContentLimits extends Command
 {
     protected $signature = 'content:audit-limits';
 
-    protected $description = 'List existing Product specification values, Product names and descriptions, Supplier names and Category names longer than the configured limits (read-only).';
+    protected $description = 'List existing Product specification values, Product names and descriptions, Supplier names and Category names longer than the configured limits, and phone / WhatsApp values breaking the phone rule (read-only).';
 
     public function handle(): int
     {
+        try {
+            DB::connection()->getPdo();
+        } catch (Throwable) {
+            $this->error('Cannot connect to the database (connection: '.DB::getDefaultConnection().'). Start the database server and run the command again. Nothing was read or changed.');
+
+            return self::FAILURE;
+        }
+
         $specificationMax = (int) config('mr_ashraf.content_limits.product_specification_value');
         $categoryNameMax = (int) config('mr_ashraf.content_limits.category_name');
         $productNameMax = (int) config('mr_ashraf.content_limits.product_name');
@@ -122,8 +133,59 @@ class AuditContentLimits extends Command
             $this->table(['supplier_id', 'name', 'length', 'trashed'], $supplierNameRows);
         }
 
+        $phoneRows = $this->phoneRows();
+        $this->info('Phone / WhatsApp values not matching the phone rule (ASCII digits, optional leading +, at most '.PhoneNumber::maxLength().' characters): '.count($phoneRows));
+
+        if ($phoneRows !== []) {
+            $this->table(['source', 'record_id', 'field', 'value', 'length', 'problem', 'trashed'], $phoneRows);
+        }
+
         $this->line('Read-only report: no record was changed.');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Stored Admin, Supplier (soft-deleted included) and platform contact numbers that break
+     * App\Rules\PhoneNumber.
+     *
+     * @return list<array<int, mixed>>
+     */
+    private function phoneRows(): array
+    {
+        $rows = [];
+        $check = function (string $source, int $id, string $field, ?string $value, string $trashed) use (&$rows) {
+            if ($value === null || PhoneNumber::isValid($value)) {
+                return;
+            }
+
+            $problems = [];
+            if (preg_match(PhoneNumber::PATTERN, $value) !== 1) {
+                $problems[] = 'format';
+            }
+            if (mb_strlen($value) > PhoneNumber::maxLength()) {
+                $problems[] = 'length';
+            }
+
+            $rows[] = [$source, $id, $field, $value, mb_strlen($value), implode(', ', $problems), $trashed];
+        };
+
+        DB::table('users')->orderBy('id')->select(['id', 'phone'])
+            ->each(fn ($user) => $check('users', $user->id, 'phone', $user->phone, '-'));
+
+        DB::table('supplier_contacts')
+            ->join('suppliers', 'suppliers.id', '=', 'supplier_contacts.supplier_id')
+            ->whereIn('supplier_contacts.type', ['phone', 'whatsapp'])
+            ->orderBy('supplier_contacts.supplier_id')->orderBy('supplier_contacts.type')
+            ->select(['supplier_contacts.id', 'supplier_contacts.supplier_id', 'supplier_contacts.type', 'supplier_contacts.value', 'suppliers.deleted_at'])
+            ->each(fn ($contact) => $check('suppliers', $contact->supplier_id, $contact->type, $contact->value, $contact->deleted_at ? 'yes' : 'no'));
+
+        DB::table('contact_information')->orderBy('id')->select(['id', 'phone', 'whatsapp'])
+            ->each(function ($contact) use ($check) {
+                $check('contact_information', $contact->id, 'phone', $contact->phone, '-');
+                $check('contact_information', $contact->id, 'whatsapp', $contact->whatsapp, '-');
+            });
+
+        return $rows;
     }
 }

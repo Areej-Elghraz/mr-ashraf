@@ -339,16 +339,16 @@ $includes = array_values(array_intersect($request->includes, ['supplier','catego
 **1. الحالي (validation + storage + output):**
 | المكان | Validation | Storage | Output |
 |---|---|---|---|
-| Supplier `phone`/`whatsapp` (store) | `required|string|max:50` | `supplier_contacts.value` (`string` 255) | `SupplierResource.phone/whatsapp` = القيمة زي ما هي |
-| Supplier (update) | `sometimes|required|string|max:50` | upsert في contacts | نفسه |
-| Contact info `phone`/`whatsapp` | `nullable|string|max:20` | `contact_information.phone/whatsapp` | زي ما هي |
-| Admin `new_phone` | `required|string|max:20|unique|confirmed` | `users.phone` (unique) | `user.phone` |
+| Supplier `phone`/`whatsapp` (store) | `required|string` + `PhoneNumber` (max 20) | `supplier_contacts.value` (`string` 255) | `SupplierResource.phone/whatsapp` = القيمة زي ما هي |
+| Supplier (update) | `sometimes|required|string` + `PhoneNumber` (القيمة القديمة لو متغيرتش بتعدّي) | upsert في contacts | نفسه |
+| Contact info `phone`/`whatsapp` | `nullable|string` + `PhoneNumber` (القيمة القديمة لو متغيرتش بتعدّي) | `contact_information.phone/whatsapp` | زي ما هي |
+| Admin `new_phone` | `required|string` + `PhoneNumber` + `unique|confirmed` | `users.phone` (unique) | `user.phone` |
 | Login/forgot `identifier` | `string|max:255` | — | — |
 
 - مفيش normalization غير الـ `TrimStrings` الافتراضي (مسافات الأطراف بس).
-- مفيش regex/digits/country code.
+- `PhoneNumber`: أرقام ASCII `0-9` و `+` اختيارية في الأول، max 20 حرف (`PHONE_MAX_LENGTH`، الـ `+` بتتحسب). مفيش country code إجباري ولا حد أدنى. الـ `identifier` في الـ login والـ forgot مالوش قاعدة شكل.
 - Login بالموبايل = **exact match** على `users.phone` (`0100 000 0000` ≠ `01000000000`).
-- حدود مختلفة: مورد 50 vs منصة/أدمن 20.
+- حد واحد لكل الأرقام: 20 حرف (`GET /admin/validation-limits` → `phone`).
 
 **3. التصنيف:** ✅ Intentional (نص حر) — **مفيش متطلب تنسيق** في `CLAUDE.md`. الحدود المختلفة ⚠️ بسيطة.
 

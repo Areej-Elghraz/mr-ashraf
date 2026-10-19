@@ -107,7 +107,8 @@ Requests and filters may accept FK IDs. Responses must NOT expose raw relationsh
 - Protected admin routes require the Sanctum `access` ability.
 - Password reset: OTP sent by EMAIL, valid 5 minutes; successful verification yields a one-time reset grant valid 10 minutes.
 - Email change: requires current password; OTP sent to the NEW email; successful verification changes the email.
-- Phone change: requires current password; OTP sent to the CURRENT email; successful verification changes the phone.
+- Phone change: requires current password; OTP sent to the CURRENT email; successful verification changes the phone. `new_phone` follows the shared phone rule (section 15.1), stays unique and confirmed.
+- Login / forgot-password / verify-otp / reset-password `identifier` is NOT format-validated: exact match on `users.phone` (or email), no normalization.
 - Password/email/phone security changes revoke active tokens per the established implementation.
 - Do not add SMS/WhatsApp OTP unless explicitly requested.
 
@@ -149,7 +150,7 @@ Requests and filters may accept FK IDs. Responses must NOT expose raw relationsh
 - `catalog_cover` (catalog-only cover, separate from `cover`): required on Create; optional on Update (omitted/null keeps it; no removal, only replacement; a legacy Supplier without one stays editable). Exposed only in Admin/Trashed responses (`catalog_cover`); directory `suppliers/catalog_covers`. Catalog readiness (later phases) enforces its presence.
 - `description` max 180 characters on Create and Update (`config('mr_ashraf.content_limits.supplier_description')`, env `SUPPLIER_DESCRIPTION_MAX_LENGTH`); never truncated. On Update an unchanged legacy description longer than the limit passes (`MaxLengthUnlessUnchanged`); it still cannot be cleared.
 - Does NOT have: account/login, email, address, social links, trust score.
-- Create requires phone and WhatsApp. PATCH may omit them (existing values preserved); if supplied they update; an update must never leave a required contact missing/empty.
+- Create requires phone and WhatsApp. PATCH may omit them (existing values preserved); if supplied they update; an update must never leave a required contact missing/empty. Both follow the shared phone rule (section 15.1); on Update an unchanged stored legacy number passes.
 - Membership duration = completed, non-negative full years since created/joined time.
 - Verification is NOT part of public eligibility.
 - Ordering — Public: `products_count DESC` (publicly eligible Products, the same prepared count the Resource returns), then `created_at DESC`, then `id DESC`; verification does not affect the order (`Supplier::scopeApplyIndexSort` wraps the query with `fromSub` so cursor pagination runs on real columns). Admin: `created_at DESC, id DESC`.
@@ -290,7 +291,7 @@ Rules:
 
 All platform content is Admin-managed. Do not turn any of it into a page builder.
 
-- Contact information: fixed, platform-owned (NOT Supplier data). Fields: phone, WhatsApp, email, and `location` — ONE nullable free-form text string (max 500 characters, e.g. `"مصر، دمياط، السنانية"`) that replaced the former structured `country` / `city` / `place` address. There is no `address` object; do NOT reintroduce structured address fields, coordinates, or a governorate link unless explicitly requested. Values may appear in several places across the platform.
+- Contact information: fixed, platform-owned (NOT Supplier data). Fields: phone and WhatsApp (nullable; shared phone rule, section 15.1, an unchanged stored legacy number passes), email, and `location` — ONE nullable free-form text string (max 500 characters, e.g. `"مصر، دمياط، السنانية"`) that replaced the former structured `country` / `city` / `place` address. There is no `address` object; do NOT reintroduce structured address fields, coordinates, or a governorate link unless explicitly requested. Values may appear in several places across the platform.
 - Social links: fixed Facebook, X (Twitter), Instagram. Each has an editable nullable URL and show/hide. No add/remove/reorder.
 - App links: fixed platform app-download links; editable; URLs nullable. Do not add platforms or dynamic behavior unless requested.
 - FAQs: dynamic Admin CRUD. No sort order / reordering has been approved — do NOT add `sort_order` or drag/reorder unless explicitly requested.
@@ -329,12 +330,13 @@ These are the intended sources of truth. Inspect them before changing related be
 
 ### 15.1 Content length limits
 
-- Admin-editable length limits live in `config('mr_ashraf.content_limits')` (env-driven, each clamped to `[1, column capacity]`): `supplier_description` (180), `hero_title` (30), `hero_description` (70), `product_specification_value` (40, each of the six specification values), `category_name` (20, Parent and Child), `product_name` (50), `supplier_name` (50), `product_description` (180; clamped to 16,383 like `supplier_description`). Form Requests read them through config — never hardcode the numbers.
+- Admin-editable length limits live in `config('mr_ashraf.content_limits')` (env-driven, each clamped to `[1, column capacity]`): `supplier_description` (180), `hero_title` (30), `hero_description` (70), `product_specification_value` (40, each of the six specification values), `category_name` (20, Parent and Child), `product_name` (50), `supplier_name` (50), `product_description` (180; clamped to 16,383 like `supplier_description`), `phone` (20). Form Requests read them through config — never hardcode the numbers.
 - Limits count Unicode code points (`max:` and `MaxLengthUnlessUnchanged` both use `mb_strlen`), not bytes and not visible characters (grapheme clusters): each Arabic combining mark counts separately (`مُحَمَّد` = 8) and many emoji are several code points (`👍🏽` = 2, `👨‍👩‍👧` = 5). The frontend equivalent is `[...value].length`, not `value.length` / HTML `maxlength` (UTF-16 units) or `Intl.Segmenter` (graphemes). Stored values are never truncated, deleted or rewritten to fit.
 - Accepted low-priority observations (deliberately unchanged): the legacy exception is an exact match after the global `TrimStrings` middleware, so a stored value with surrounding whitespace or a different Unicode normalization counts as changed; a malformed/empty env limit is clamped to 1 like the other `content_limits`; the stored value is read at validation time (no lock), acceptable with the single V1 Admin session.
 - Legacy compatibility (specification values, Category name, Product name and description, Supplier name and description; not the Hero limits): Store enforces the limit. Update uses `App\Rules\MaxLengthUnlessUnchanged` — a value identical to that record's stored value passes even when over the limit (so a full update payload or an unrelated edit never fails on it); every new or changed value must fit, including a value copied from another field or record.
+- Phone / WhatsApp numbers (Admin `new_phone`, Supplier `phone`/`whatsapp`, platform contact `phone`/`whatsapp`): ASCII digits `0-9` with one optional leading `+`, at most 20 characters including the `+` (`config('mr_ashraf.content_limits.phone')`, env `PHONE_MAX_LENGTH`; `App\Rules\PhoneNumber`). Spaces, hyphens, parentheses, letters, Arabic-Indic digits and a misplaced or repeated `+` are rejected; nothing is normalized, converted or truncated; leading zeros are kept; no minimum length; not restricted to Egypt. It checks the format only, not that a number exists. Required/nullable/unique/confirmed semantics are per field as before.
 - `GET /api/v1/admin/validation-limits` (Admin `access` token) returns these limits plus the image limits from the same config, for the dashboard.
-- `php artisan content:audit-limits` is a read-only report of stored specification values, Category names, Product names and descriptions and Supplier names (trashed included) that exceed the configured limits.
+- `php artisan content:audit-limits` is a read-only report of stored specification values, Category names, Product names and descriptions and Supplier names (trashed included) that exceed the configured limits, and of stored phone / WhatsApp values breaking the phone rule; it fails with a clear message when the database is unreachable.
 
 ## 16. Testing
 

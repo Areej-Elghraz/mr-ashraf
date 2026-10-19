@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Product;
+use App\Rules\PhoneNumber;
 use App\Support\ImagePolicy;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
@@ -38,6 +39,13 @@ class ValidationLimitController extends Controller
             'hero' => [
                 'title_max_length' => $limits['hero_title'],
                 'description_max_length' => $limits['hero_description'],
+            ],
+            // Admin phone, Supplier phone/WhatsApp, platform contact phone/WhatsApp.
+            'phone' => [
+                'max_length' => PhoneNumber::maxLength(),
+                'max_length_includes_plus' => true,
+                'allowed' => 'ascii_digits_optional_leading_plus',
+                'pattern' => '^\+?[0-9]+$',
             ],
             'images' => [
                 'max_size_kb' => ImagePolicy::maxKilobytes(),

@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests\Supplier;
 
+use App\Models\Supplier;
 use App\Rules\MaxLengthUnlessUnchanged;
+use App\Rules\PhoneNumber;
 use App\Support\ImagePolicy;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -31,8 +33,14 @@ class UpdateSupplierRequest extends FormRequest
             'catalog_cover' => ['nullable', ImagePolicy::rule()],
             'is_visible' => 'nullable|boolean',
             'is_verified' => 'nullable|boolean',
-            'phone' => 'sometimes|required|string|max:50',
-            'whatsapp' => 'sometimes|required|string|max:50',
+            // An unchanged legacy number that does not meet the rule still passes.
+            'phone' => ['sometimes', 'required', 'string', new PhoneNumber($this->storedContact($supplier, 'phone'))],
+            'whatsapp' => ['sometimes', 'required', 'string', new PhoneNumber($this->storedContact($supplier, 'whatsapp'))],
         ];
+    }
+
+    private function storedContact(?Supplier $supplier, string $type): ?string
+    {
+        return $supplier?->contacts->firstWhere('type', $type)?->getRawOriginal('value');
     }
 }

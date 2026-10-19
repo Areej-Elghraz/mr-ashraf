@@ -84,6 +84,8 @@ return [
         'product_name' => max(1, min(255, (int) env('PRODUCT_NAME_MAX_LENGTH', 50))),
         'supplier_name' => max(1, min(255, (int) env('SUPPLIER_NAME_MAX_LENGTH', 50))),
         'product_description' => max(1, min(16383, (int) env('PRODUCT_DESCRIPTION_MAX_LENGTH', 180))),
+        // Phone / WhatsApp numbers (App\Rules\PhoneNumber): characters including a leading `+`.
+        'phone' => max(1, min(255, (int) env('PHONE_MAX_LENGTH', 20))),
     ],
 
     /*

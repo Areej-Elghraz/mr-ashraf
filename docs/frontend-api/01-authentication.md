@@ -365,7 +365,7 @@
 | Field | Type | Rules |
 |---|---|---|
 | `current_password` | string | required |
-| `new_phone` | string | required, max 20, unique, لازم يختلف عن الحالي, confirmed |
+| `new_phone` | string | required، أرقام إنجليزية `0-9` بس مع `+` اختيارية في الأول، **max 20 حرف والـ `+` بتتحسب** (`PHONE_MAX_LENGTH`)، unique، لازم يختلف عن الحالي، confirmed. مسافات / شرط / أقواس / حروف / أرقام عربي ⇒ 422 `يجب أن يتكون رقم الهاتف الجديد من أرقام إنجليزية (0-9) فقط، مع علامة + اختيارية في البداية، بدون مسافات أو رموز.` |
 | `new_phone_confirmation` | string | لازم يطابق |
 
 **D. 200** — نفس شكل change-email:

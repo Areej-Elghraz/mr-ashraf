@@ -41,6 +41,7 @@ class ValidationLimitsEndpointTest extends TestCase
                     'category' => ['name_max_length' => 20],
                     'supplier' => ['name_max_length' => 50, 'description_max_length' => 180],
                     'hero' => ['title_max_length' => 30, 'description_max_length' => 70],
+                    'phone' => ['max_length' => 20, 'max_length_includes_plus' => true, 'allowed' => 'ascii_digits_optional_leading_plus', 'pattern' => '^\+?[0-9]+$'],
                     'images' => ['max_size_kb' => 2048, 'mimes' => ['jpeg', 'jpg', 'png', 'gif', 'webp']],
                 ],
             ]);
@@ -54,6 +55,7 @@ class ValidationLimitsEndpointTest extends TestCase
             'mr_ashraf.content_limits.product_name' => 30,
             'mr_ashraf.content_limits.product_description' => 120,
             'mr_ashraf.content_limits.supplier_name' => 25,
+            'mr_ashraf.content_limits.phone' => 15,
         ]);
 
         $this->asAdminWith(['access'])->getJson(self::URL)
@@ -62,7 +64,8 @@ class ValidationLimitsEndpointTest extends TestCase
             ->assertJsonPath('data.category.name_max_length', 9)
             ->assertJsonPath('data.product.name_max_length', 30)
             ->assertJsonPath('data.product.description_max_length', 120)
-            ->assertJsonPath('data.supplier.name_max_length', 25);
+            ->assertJsonPath('data.supplier.name_max_length', 25)
+            ->assertJsonPath('data.phone.max_length', 15);
     }
 
     public function test_requires_an_admin_access_token(): void
