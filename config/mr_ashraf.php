@@ -89,6 +89,17 @@ return [
     ],
 
     /*
+    | Supplier catalog PDF (App\Support\Catalog). Off until the catalog is ready for release.
+    | `min_products` and `featured_max_images` are approved business rules (8 publicly eligible
+    | Products; Featured page = hero + up to 4 gallery images), not deployment settings.
+    */
+    'catalog' => [
+        'enabled' => (bool) env('CATALOG_ENABLED', false),
+        'min_products' => 8,
+        'featured_max_images' => 5,
+    ],
+
+    /*
     | The single V1 Admin created by DatabaseSeeder. No defaults on purpose: seeding fails
     | when any value is missing/invalid instead of creating an Admin with weak credentials.
     */
