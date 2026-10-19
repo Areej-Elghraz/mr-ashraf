@@ -64,15 +64,16 @@ return [
     | Maximum length (characters) of Admin-editable content, enforced by the Create AND
     | Update Form Requests. Each value is clamped to [1, column capacity] so a bad env value
     | can neither disable the rule nor let input overflow the column: Hero title/description,
-    | Category name and the Product specification values are VARCHAR(255) or wider (255 is the
-    | narrowest specification column); Supplier description is TEXT (65,535 bytes => 16,383
-    | 4-byte chars).
+    | Category name, Product name, Supplier name and the Product specification values are
+    | VARCHAR(255) or wider (255 is the narrowest specification column); Supplier and Product
+    | descriptions are TEXT (65,535 bytes => 16,383 4-byte chars; Product description also keeps
+    | its MaxUtf8Bytes byte bound).
     |
     | `product_specification_value` applies to each of the six specification VALUES
     | (Product::SPECIFICATION_FIELDS); `category_name` to Parent and Child Categories. On
-    | Update both keep legacy data editable: a value identical to the stored one passes even
-    | when it exceeds the limit (App\Rules\MaxLengthUnlessUnchanged); stored values are never
-    | truncated. `php artisan content:audit-limits` lists the existing over-limit values.
+    | Update all of them except the Hero limits keep legacy data editable: a value identical
+    | to the stored one passes even when it exceeds the limit (App\Rules\MaxLengthUnlessUnchanged);
+    | stored values are never truncated. `php artisan content:audit-limits` lists the existing over-limit values.
     */
     'content_limits' => [
         'supplier_description' => max(1, min(16383, (int) env('SUPPLIER_DESCRIPTION_MAX_LENGTH', 180))),
@@ -80,6 +81,9 @@ return [
         'hero_description' => max(1, min(255, (int) env('HERO_DESCRIPTION_MAX_LENGTH', 70))),
         'product_specification_value' => max(1, min(255, (int) env('PRODUCT_SPECIFICATION_VALUE_MAX_LENGTH', 40))),
         'category_name' => max(1, min(255, (int) env('CATEGORY_NAME_MAX_LENGTH', 20))),
+        'product_name' => max(1, min(255, (int) env('PRODUCT_NAME_MAX_LENGTH', 50))),
+        'supplier_name' => max(1, min(255, (int) env('SUPPLIER_NAME_MAX_LENGTH', 50))),
+        'product_description' => max(1, min(16383, (int) env('PRODUCT_DESCRIPTION_MAX_LENGTH', 180))),
     ],
 
     /*

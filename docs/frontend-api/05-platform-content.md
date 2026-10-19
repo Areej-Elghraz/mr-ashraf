@@ -251,11 +251,13 @@ JSON:
 **200** `تم جلب حدود الإدخال بنجاح.` — نفس الحدود اللي الـ backend بيتحقق بيها (من الـ config، مش أرقام ثابتة). استخدمها للـ `maxlength` وعدّاد الحروف في الفورمز بدل ما تكتب الأرقام في الفرونت.
 ```json
 {
-  "product":  { "specification_value_max_length": 40,
+  "product":  { "name_max_length": 50,
+                "description_max_length": 180,
+                "specification_value_max_length": 40,
                 "specification_fields": ["base_material", "color", "size", "style_pattern", "pieces_count", "manufacturing_origin_country"],
                 "images_max_count": 7 },
   "category": { "name_max_length": 20 },
-  "supplier": { "description_max_length": 180 },
+  "supplier": { "name_max_length": 50, "description_max_length": 180 },
   "hero":     { "title_max_length": 30, "description_max_length": 70 },
   "images":   { "max_size_kb": 2048, "mimes": ["jpeg", "jpg", "png", "gif", "webp"] }
 }
@@ -269,6 +271,7 @@ JSON:
   - ⚠️ و `maxlength` في HTML بيعدّ UTF-16 units برضه، فهيمنع قيم الـ backend بيقبلها. استخدم عدّاد بـ `[...value].length` بدله أو جنبه.
   - ⚠️ `Intl.Segmenter` (الحروف الظاهرة) **مش** نفس عدّ الـ backend.
   - ابعت النص زي ما المستخدم كتبه، من غير `normalize()`. الـ NFC والـ NFD بيغيّروا عدد الـ code points (`é` ممكن تبقى 1 أو 2).
-- `specification_value_max_length` على **قيمة** كل مواصفة من الست، و `category.name_max_length` على اسم الـ Parent والـ Child.
+- `specification_value_max_length` على **قيمة** كل مواصفة من الست، و `category.name_max_length` على اسم الـ Parent والـ Child، و `product.name_max_length` / `product.description_max_length` / `supplier.name_max_length` على اسم المنتج ووصفه واسم المورد.
+- **الداشبورد:** فورمات المنتج والمورد لازم تقرا الحدود دي من الـ endpoint (مش أرقام ثابتة زي 255 القديمة)؛ الحقول الجديدة إضافة بس، وكل الحقول القديمة زي ما هي.
 - قيم قديمة أطول من الحد ممكن تكون موجودة: في التعديل لو اتبعتت زي ما هي بالظبط بتعدّي، وأي قيمة جديدة أو متعدلة لازم تلتزم بالحد (422 بالعربي على الحقل). متقصّش القيم القديمة في الفرونت.
 - 401 من غير token، 403 لو الـ token مش `access`.

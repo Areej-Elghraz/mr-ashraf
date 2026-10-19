@@ -253,11 +253,11 @@ GET /api/v1/public/products/1?includes[]=supplier&includes[]=category&includes[]
 
 | Field | Type | Rules |
 |---|---|---|
-| `name` | string | required, max 255 |
+| `name` | string | required, max **50** حرف (`PRODUCT_NAME_MAX_LENGTH`) ⇒ 422 `يجب ألا يكون طول الاسم أكبر من 50 حرفًا.` (مفيش قص تلقائي) |
 | `price` | number | required, 0 .. 99999999.99 |
 | `supplier_id` | int | required، مورد موجود وغير محذوف (مخفي مسموح) |
 | `category_id` | int | required، تصنيف موجود وغير محذوف (Parent أو Child). لو Child وأبوه محذوف ⇒ 422 على `category_id` |
-| `description` | string | nullable (حد بالـ bytes لعمود TEXT ~64KB) |
+| `description` | string | nullable، max **180** حرف (`PRODUCT_DESCRIPTION_MAX_LENGTH`) ⇒ 422 `يجب ألا يكون طول الوصف أكبر من 180 حرفًا.`، وكمان حد بالـ bytes لعمود TEXT (~64KB) |
 | `delivery_available` | boolean | nullable |
 | `delivery_from_days` | int | ≥ 0، **required لو `delivery_available=1`** |
 | `delivery_to_days` | int | ≥ `delivery_from_days`، required لو delivery |
@@ -269,7 +269,7 @@ GET /api/v1/public/products/1?includes[]=supplier&includes[]=category&includes[]
 | `pieces_count` | string | nullable, max 40 (نص حر، مش رقم) |
 | `manufacturing_origin_country` | string | nullable, max 40 |
 
-الـ 40 حرف هو `PRODUCT_SPECIFICATION_VALUE_MAX_LENGTH` وبيتطبق على **قيمة** كل مواصفة من الست (مش على اسم المنتج ولا الوصف). مفيش قص تلقائي. الحد الحالي من `GET /api/v1/admin/validation-limits`.
+الـ 40 حرف هو `PRODUCT_SPECIFICATION_VALUE_MAX_LENGTH` وبيتطبق على **قيمة** كل مواصفة من الست (اسم المنتج والوصف ليهم حدودهم: 50 و 180). مفيش قص تلقائي. الحدود الحالية من `GET /api/v1/admin/validation-limits` (`product.name_max_length` و `product.description_max_length` و `product.specification_value_max_length`) — متكتبش الأرقام ثابتة في الفورم.
 | `<spec>_visible` | boolean | nullable (default ظاهر) — لكل حقل من الستة: `base_material_visible`, `color_visible`, `size_visible`, `style_pattern_visible`, `pieces_count_visible`, `manufacturing_origin_country_visible` |
 | `is_visible` | boolean | nullable — default ظاهر |
 | `featured_from` | datetime | nullable، لازم مع `featured_until`. **ISO 8601 بمنطقة زمنية صريحة** (`Z` أو offset)، غير كده 422 |
@@ -409,6 +409,8 @@ fd.append('featured_until', '2026-10-15T20:59:59Z');
 |---|---|---|
 | `name`, `price`, `supplier_id`, `category_id` | مفيش تغيير | ❌ غير مسموح (422) |
 | `description` | مفيش تغيير | **يمسح الوصف** |
+
+`name` (≤ 50) و `description` (≤ 180): قيمة جديدة أو متعدلة لازم تلتزم بالحد؛ قيمة قديمة أطول من الحد لو اتبعتت **زي ما هي بالظبط** بتعدّي (full payload مش بيقع)، ولو اتعدلت ولسه أطول من الحد ⇒ 422.
 | spec fields (`color`, …) | مفيش تغيير | **يمسح القيمة**. قيمة جديدة أو متعدلة لازم ≤ 40 حرف؛ قيمة قديمة أطول من 40 لو اتبعتت **زي ما هي بالظبط** بتعدّي (full payload مش بيقع) |
 | `<spec>_visible` | مفيش تغيير | — |
 | `delivery_available` | مفيش تغيير | — . `false` ⇒ بيمسح المدة والمناطق |

@@ -22,6 +22,8 @@ class ValidationLimitController extends Controller
 
         return $this->successResponse([
             'product' => [
+                'name_max_length' => $limits['product_name'],
+                'description_max_length' => $limits['product_description'],
                 'specification_value_max_length' => $limits['product_specification_value'],
                 'specification_fields' => Product::SPECIFICATION_FIELDS,
                 'images_max_count' => ImagePolicy::maxProductImages(),
@@ -30,6 +32,7 @@ class ValidationLimitController extends Controller
                 'name_max_length' => $limits['category_name'],
             ],
             'supplier' => [
+                'name_max_length' => $limits['supplier_name'],
                 'description_max_length' => $limits['supplier_description'],
             ],
             'hero' => [

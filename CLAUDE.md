@@ -144,9 +144,10 @@ Requests and filters may accept FK IDs. Responses must NOT expose raw relationsh
 ## 7. Supplier domain
 
 - `name` = showroom/business name; `manager` = responsible person.
+- `name` max 50 characters on Create and Update (`config('mr_ashraf.content_limits.supplier_name')`, env `SUPPLIER_NAME_MAX_LENGTH`); never truncated. On Update an unchanged legacy name longer than the limit passes (`MaxLengthUnlessUnchanged`). See section 15.1.
 - Has: description, logo, cover, `catalog_cover`, `is_verified`, `is_visible`, exactly one phone, exactly one WhatsApp.
 - `catalog_cover` (catalog-only cover, separate from `cover`): required on Create; optional on Update (omitted/null keeps it; no removal, only replacement; a legacy Supplier without one stays editable). Exposed only in Admin/Trashed responses (`catalog_cover`); directory `suppliers/catalog_covers`. Catalog readiness (later phases) enforces its presence.
-- `description` max 180 characters on Create and Update (`config('mr_ashraf.content_limits.supplier_description')`, env `SUPPLIER_DESCRIPTION_MAX_LENGTH`); never truncated.
+- `description` max 180 characters on Create and Update (`config('mr_ashraf.content_limits.supplier_description')`, env `SUPPLIER_DESCRIPTION_MAX_LENGTH`); never truncated. On Update an unchanged legacy description longer than the limit passes (`MaxLengthUnlessUnchanged`); it still cannot be cleared.
 - Does NOT have: account/login, email, address, social links, trust score.
 - Create requires phone and WhatsApp. PATCH may omit them (existing values preserved); if supplied they update; an update must never leave a required contact missing/empty.
 - Membership duration = completed, non-negative full years since created/joined time.
@@ -166,11 +167,12 @@ Requests and filters may accept FK IDs. Responses must NOT expose raw relationsh
 
 - Public immediately after creation unless lifecycle visibility blocks hide it. No draft/active workflow in V1.
 - Fields: name, required price, supplier, description, one `category_id`, fixed specification fields, country of origin, delivery information.
+- `name` max 50 characters (`config('mr_ashraf.content_limits.product_name')`, env `PRODUCT_NAME_MAX_LENGTH`) and the optional `description` max 180 characters (`config('mr_ashraf.content_limits.product_description')`, env `PRODUCT_DESCRIPTION_MAX_LENGTH`; it also keeps the `MaxUtf8Bytes` TEXT byte bound) on Create and Update; never truncated. On Update an unchanged legacy value longer than the limit passes (`MaxLengthUnlessUnchanged`); `description: null` still clears it. See section 15.1.
 - Price is a required "from" price. No `price_to` or discounts unless explicitly requested.
 - Images: minimum 1, maximum 7, exactly one primary. No image reordering (established behavior is delete/re-add).
 - Colors: ONE database string field holding free-form multi-value text (e.g. `"beige / brown"`). Do NOT convert it to JSON, array storage, a colors table, or a color relation unless explicitly requested.
 - Specifications are fixed fields/columns — do not convert to dynamic JSON specs unless explicitly requested.
-- Each of the six specification VALUES (`Product::SPECIFICATION_FIELDS`: `base_material`, `color`, `size`, `style_pattern`, `pieces_count`, `manufacturing_origin_country`) is max 40 characters on Create and Update (`config('mr_ashraf.content_limits.product_specification_value')`, env `PRODUCT_SPECIFICATION_VALUE_MAX_LENGTH`). Not applied to the Product name, description or specification labels; column types/lengths unchanged; never truncated. On Update an unchanged legacy value longer than the limit passes (`MaxLengthUnlessUnchanged`); omitted ⇒ untouched, `null` ⇒ cleared. See section 15.1.
+- Each of the six specification VALUES (`Product::SPECIFICATION_FIELDS`: `base_material`, `color`, `size`, `style_pattern`, `pieces_count`, `manufacturing_origin_country`) is max 40 characters on Create and Update (`config('mr_ashraf.content_limits.product_specification_value')`, env `PRODUCT_SPECIFICATION_VALUE_MAX_LENGTH`). Not applied to the Product name or description (they have their own limits) or to specification labels; column types/lengths unchanged; never truncated. On Update an unchanged legacy value longer than the limit passes (`MaxLengthUnlessUnchanged`); omitted ⇒ untouched, `null` ⇒ cleared. See section 15.1.
 - "New": computed automatically, 3 days (72 hours) from `created_at`. Admin does not control it. No `new_until` field.
 - Featured: Admin sets start/end date-times; can be cancelled early. Currently Featured = schedule contains the evaluation time AND not cancelled.
 - Default collection ordering: currently Featured → latest `created_at` → `id` tie-break.
@@ -327,12 +329,12 @@ These are the intended sources of truth. Inspect them before changing related be
 
 ### 15.1 Content length limits
 
-- Admin-editable length limits live in `config('mr_ashraf.content_limits')` (env-driven, each clamped to `[1, column capacity]`): `supplier_description` (180), `hero_title` (30), `hero_description` (70), `product_specification_value` (40, each of the six specification values), `category_name` (20, Parent and Child). Form Requests read them through config — never hardcode the numbers.
+- Admin-editable length limits live in `config('mr_ashraf.content_limits')` (env-driven, each clamped to `[1, column capacity]`): `supplier_description` (180), `hero_title` (30), `hero_description` (70), `product_specification_value` (40, each of the six specification values), `category_name` (20, Parent and Child), `product_name` (50), `supplier_name` (50), `product_description` (180; clamped to 16,383 like `supplier_description`). Form Requests read them through config — never hardcode the numbers.
 - Limits count Unicode code points (`max:` and `MaxLengthUnlessUnchanged` both use `mb_strlen`), not bytes and not visible characters (grapheme clusters): each Arabic combining mark counts separately (`مُحَمَّد` = 8) and many emoji are several code points (`👍🏽` = 2, `👨‍👩‍👧` = 5). The frontend equivalent is `[...value].length`, not `value.length` / HTML `maxlength` (UTF-16 units) or `Intl.Segmenter` (graphemes). Stored values are never truncated, deleted or rewritten to fit.
 - Accepted low-priority observations (deliberately unchanged): the legacy exception is an exact match after the global `TrimStrings` middleware, so a stored value with surrounding whitespace or a different Unicode normalization counts as changed; a malformed/empty env limit is clamped to 1 like the other `content_limits`; the stored value is read at validation time (no lock), acceptable with the single V1 Admin session.
-- Legacy compatibility (specification values and Category name): Store enforces the limit. Update uses `App\Rules\MaxLengthUnlessUnchanged` — a value identical to that record's stored value passes even when over the limit (so a full update payload or an unrelated edit never fails on it); every new or changed value must fit, including a value copied from another field or record.
+- Legacy compatibility (specification values, Category name, Product name and description, Supplier name and description; not the Hero limits): Store enforces the limit. Update uses `App\Rules\MaxLengthUnlessUnchanged` — a value identical to that record's stored value passes even when over the limit (so a full update payload or an unrelated edit never fails on it); every new or changed value must fit, including a value copied from another field or record.
 - `GET /api/v1/admin/validation-limits` (Admin `access` token) returns these limits plus the image limits from the same config, for the dashboard.
-- `php artisan content:audit-limits` is a read-only report of stored specification values and Category names (trashed included) that exceed the configured limits.
+- `php artisan content:audit-limits` is a read-only report of stored specification values, Category names, Product names and descriptions and Supplier names (trashed included) that exceed the configured limits.
 
 ## 16. Testing
 

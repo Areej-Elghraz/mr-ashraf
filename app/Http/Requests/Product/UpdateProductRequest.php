@@ -21,8 +21,12 @@ class UpdateProductRequest extends FormRequest
 
     public function rules(): array
     {
+        $product = $this->product();
+        $limits = config('mr_ashraf.content_limits');
+
         return [
-            'name' => 'sometimes|string|max:255',
+            // An unchanged legacy name / description longer than the limit still passes.
+            'name' => ['sometimes', 'string', new MaxLengthUnlessUnchanged($limits['product_name'], $product?->getRawOriginal('name'))],
             'supplier_id' => [
                 'sometimes',
                 Rule::exists('suppliers', 'id')->whereNull('deleted_at'),
@@ -32,13 +36,18 @@ class UpdateProductRequest extends FormRequest
                 Rule::exists('categories', 'id')->whereNull('deleted_at'),
             ],
             'price' => 'sometimes|numeric|min:0|max:99999999.99',
-            'description' => ['nullable', 'string', MaxUtf8Bytes::forTextColumn()],
+            'description' => [
+                'nullable',
+                'string',
+                new MaxLengthUnlessUnchanged($limits['product_description'], $product?->getRawOriginal('description')),
+                MaxUtf8Bytes::forTextColumn(),
+            ],
             'delivery_available' => 'nullable|boolean',
             'delivery_from_days' => 'nullable|integer|min:0|max:2147483647|required_if:delivery_available,true',
             'delivery_to_days' => 'nullable|integer|min:0|max:2147483647|gte:delivery_from_days|required_if:delivery_available,true',
 
             // Specifications (values; the limit is config('mr_ashraf.content_limits.product_specification_value'))
-            ...$this->specificationRules(),
+            ...$this->specificationRules($product),
 
             // Spec Visibilities
             'base_material_visible' => 'nullable|boolean',
@@ -67,12 +76,9 @@ class UpdateProductRequest extends FormRequest
      *
      * @return array<string, array<int, mixed>>
      */
-    private function specificationRules(): array
+    private function specificationRules(?Product $product): array
     {
         $max = config('mr_ashraf.content_limits.product_specification_value');
-        // withTrashed: an unchanged legacy value sent to a soft-deleted Product must pass
-        // validation so the controller still answers 404 (it never edits trashed Products).
-        $product = Product::withTrashed()->find($this->route('product'));
         $rules = [];
 
         foreach (Product::SPECIFICATION_FIELDS as $field) {
@@ -80,5 +86,14 @@ class UpdateProductRequest extends FormRequest
         }
 
         return $rules;
+    }
+
+    /**
+     * withTrashed: an unchanged legacy value sent to a soft-deleted Product must pass
+     * validation so the controller still answers 404 (it never edits trashed Products).
+     */
+    private function product(): ?Product
+    {
+        return Product::withTrashed()->find($this->route('product'));
     }
 }

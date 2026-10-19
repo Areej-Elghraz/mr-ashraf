@@ -176,6 +176,8 @@ class ProductCreateTest extends TestCase
         $this->assertSame(65535, strlen($max));
         $this->assertSame(65536, strlen($over));
         $message = 'يتجاوز الوصف الحد الأقصى المسموح به للحجم (65535 بايت، أي ما يقارب 32767 حرفًا عربيًا).';
+        // Lift the character limit (default 180) so only the byte bound is exercised.
+        config(['mr_ashraf.content_limits.product_description' => 70000]);
 
         $id = $this->store(['description' => $max])->assertCreated()->json('data.id');
         $this->assertSame($max, Product::findOrFail($id)->description);

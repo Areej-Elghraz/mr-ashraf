@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Supplier;
 
+use App\Rules\MaxLengthUnlessUnchanged;
 use App\Support\ImagePolicy;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -14,10 +15,15 @@ class UpdateSupplierRequest extends FormRequest
 
     public function rules(): array
     {
+        $supplier = $this->route('supplier');
+        $limits = config('mr_ashraf.content_limits');
+
         return [
             'manager' => 'sometimes|required|string|max:255',
-            'name' => 'sometimes|required|string|max:255',
-            'description' => 'sometimes|required|string|max:'.config('mr_ashraf.content_limits.supplier_description'),
+            // An unchanged legacy name / description longer than the limit still passes; new or
+            // changed values must fit.
+            'name' => ['sometimes', 'required', 'string', new MaxLengthUnlessUnchanged($limits['supplier_name'], $supplier?->getRawOriginal('name'))],
+            'description' => ['sometimes', 'required', 'string', new MaxLengthUnlessUnchanged($limits['supplier_description'], $supplier?->getRawOriginal('description'))],
             // Omitted => current logo/cover/catalog_cover preserved; supplied => replaced safely.
             // A legacy Supplier without a catalog_cover can still be updated.
             'logo' => ['nullable', ImagePolicy::rule()],

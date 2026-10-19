@@ -32,12 +32,14 @@ class ValidationLimitsEndpointTest extends TestCase
                 'message' => 'تم جلب حدود الإدخال بنجاح.',
                 'data' => [
                     'product' => [
+                        'name_max_length' => 50,
+                        'description_max_length' => 180,
                         'specification_value_max_length' => 40,
                         'specification_fields' => ['base_material', 'color', 'size', 'style_pattern', 'pieces_count', 'manufacturing_origin_country'],
                         'images_max_count' => 7,
                     ],
                     'category' => ['name_max_length' => 20],
-                    'supplier' => ['description_max_length' => 180],
+                    'supplier' => ['name_max_length' => 50, 'description_max_length' => 180],
                     'hero' => ['title_max_length' => 30, 'description_max_length' => 70],
                     'images' => ['max_size_kb' => 2048, 'mimes' => ['jpeg', 'jpg', 'png', 'gif', 'webp']],
                 ],
@@ -49,12 +51,18 @@ class ValidationLimitsEndpointTest extends TestCase
         config([
             'mr_ashraf.content_limits.product_specification_value' => 12,
             'mr_ashraf.content_limits.category_name' => 9,
+            'mr_ashraf.content_limits.product_name' => 30,
+            'mr_ashraf.content_limits.product_description' => 120,
+            'mr_ashraf.content_limits.supplier_name' => 25,
         ]);
 
         $this->asAdminWith(['access'])->getJson(self::URL)
             ->assertOk()
             ->assertJsonPath('data.product.specification_value_max_length', 12)
-            ->assertJsonPath('data.category.name_max_length', 9);
+            ->assertJsonPath('data.category.name_max_length', 9)
+            ->assertJsonPath('data.product.name_max_length', 30)
+            ->assertJsonPath('data.product.description_max_length', 120)
+            ->assertJsonPath('data.supplier.name_max_length', 25);
     }
 
     public function test_requires_an_admin_access_token(): void

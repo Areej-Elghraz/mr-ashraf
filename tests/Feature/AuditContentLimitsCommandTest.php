@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\Supplier;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -24,6 +25,9 @@ class AuditContentLimitsCommandTest extends TestCase
         $this->artisan('content:audit-limits')
             ->expectsOutput('Product specification values longer than 40 characters: 0')
             ->expectsOutput('Category names longer than 20 characters: 0')
+            ->expectsOutput('Product names longer than 50 characters: 0')
+            ->expectsOutput('Product descriptions longer than 180 characters: 0')
+            ->expectsOutput('Supplier names longer than 50 characters: 0')
             ->expectsOutput('Read-only report: no record was changed.')
             ->assertSuccessful();
     }
@@ -64,6 +68,43 @@ class AuditContentLimitsCommandTest extends TestCase
         $this->assertSame($before, $after);
     }
 
+    public function test_reports_over_limit_product_names_descriptions_and_supplier_names_without_changing_them(): void
+    {
+        $supplier = Supplier::factory()->create(['name' => Str::repeat('م', 188)]);
+        $trashedSupplier = Supplier::factory()->create(['name' => Str::repeat('ر', 51)]);
+        $trashedSupplier->delete();
+        Supplier::factory()->create(['name' => Str::repeat('ع', 50)]);
+
+        $long = Product::factory()->create(['supplier_id' => $supplier->id, 'name' => Str::repeat('ك', 51), 'description' => Str::repeat('و', 471)]);
+        $trashed = Product::factory()->create(['supplier_id' => $supplier->id, 'name' => 'ترابيزة', 'description' => Str::repeat('ص', 181)]);
+        $trashed->delete();
+        Product::factory()->create(['supplier_id' => $supplier->id, 'name' => Str::repeat('ن', 50), 'description' => Str::repeat('ف', 180)]);
+        Product::factory()->create(['supplier_id' => $supplier->id, 'description' => null]);
+
+        $before = DB::table('products')->orderBy('id')->get()->toJson().DB::table('suppliers')->orderBy('id')->get()->toJson();
+
+        $this->artisan('content:audit-limits')
+            ->expectsOutput('Product names longer than 50 characters: 1')
+            ->expectsTable(['product_id', 'product_name', 'length', 'trashed'], [
+                [$long->id, Str::repeat('ك', 51), 51, 'no'],
+            ])
+            ->expectsOutput('Product descriptions longer than 180 characters: 2')
+            ->expectsTable(['product_id', 'product_name', 'length', 'trashed'], [
+                [$long->id, Str::repeat('ك', 51), 471, 'no'],
+                [$trashed->id, 'ترابيزة', 181, 'yes'],
+            ])
+            ->expectsOutput('Supplier names longer than 50 characters: 2')
+            ->expectsTable(['supplier_id', 'name', 'length', 'trashed'], [
+                [$supplier->id, Str::repeat('م', 188), 188, 'no'],
+                [$trashedSupplier->id, Str::repeat('ر', 51), 51, 'yes'],
+            ])
+            ->expectsOutput('Read-only report: no record was changed.')
+            ->assertSuccessful();
+
+        $after = DB::table('products')->orderBy('id')->get()->toJson().DB::table('suppliers')->orderBy('id')->get()->toJson();
+        $this->assertSame($before, $after);
+    }
+
     public function test_uses_the_configured_limits(): void
     {
         config(['mr_ashraf.content_limits.product_specification_value' => 3, 'mr_ashraf.content_limits.category_name' => 100]);
@@ -72,6 +113,23 @@ class AuditContentLimitsCommandTest extends TestCase
         $this->artisan('content:audit-limits')
             ->expectsOutput('Product specification values longer than 3 characters: 2')
             ->expectsOutput('Category names longer than 100 characters: 0')
+            ->assertSuccessful();
+    }
+
+    public function test_uses_the_configured_name_and_description_limits(): void
+    {
+        config([
+            'mr_ashraf.content_limits.product_name' => 3,
+            'mr_ashraf.content_limits.product_description' => 4,
+            'mr_ashraf.content_limits.supplier_name' => 5,
+        ]);
+        $supplier = Supplier::factory()->create(['name' => 'معرض كبير']);
+        Product::factory()->create(['supplier_id' => $supplier->id, 'name' => 'كنبة', 'description' => 'وصف']);
+
+        $this->artisan('content:audit-limits')
+            ->expectsOutput('Product names longer than 3 characters: 1')
+            ->expectsOutput('Product descriptions longer than 4 characters: 0')
+            ->expectsOutput('Supplier names longer than 5 characters: 1')
             ->assertSuccessful();
     }
 }

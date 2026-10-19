@@ -23,7 +23,7 @@ class StoreProductRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => 'required|string|max:255',
+            'name' => 'required|string|max:'.config('mr_ashraf.content_limits.product_name'),
             'supplier_id' => [
                 'required',
                 Rule::exists('suppliers', 'id')->whereNull('deleted_at'),
@@ -33,7 +33,8 @@ class StoreProductRequest extends FormRequest
                 Rule::exists('categories', 'id')->whereNull('deleted_at'),
             ],
             'price' => 'required|numeric|min:0|max:99999999.99',
-            'description' => ['nullable', 'string', MaxUtf8Bytes::forTextColumn()],
+            // Characters from config; the byte bound still protects the TEXT column.
+            'description' => ['nullable', 'string', 'max:'.config('mr_ashraf.content_limits.product_description'), MaxUtf8Bytes::forTextColumn()],
             'delivery_available' => 'nullable|boolean',
             'delivery_from_days' => 'nullable|integer|min:0|max:2147483647|required_if:delivery_available,true',
             'delivery_to_days' => 'nullable|integer|min:0|max:2147483647|gte:delivery_from_days|required_if:delivery_available,true',

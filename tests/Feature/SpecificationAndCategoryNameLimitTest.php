@@ -140,9 +140,10 @@ class SpecificationAndCategoryNameLimitTest extends TestCase
 
     public function test_the_limit_does_not_apply_to_product_name_or_description(): void
     {
+        // Both have their own limits (50 / 180), longer than the 40 of a specification value.
         $this->storeProduct([
-            'name' => Str::repeat('ا', 255),
-            'description' => Str::repeat('و', 1000),
+            'name' => Str::repeat('ا', 50),
+            'description' => Str::repeat('و', 180),
         ])->assertCreated();
     }
 
