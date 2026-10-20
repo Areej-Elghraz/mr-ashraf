@@ -17,7 +17,10 @@ use App\Http\Controllers\Public\PlatformContent\HeroController;
 use App\Http\Controllers\Public\PlatformContent\PlatformStatisticController;
 use App\Http\Controllers\Public\PlatformContent\SocialLinkController;
 use App\Http\Controllers\Public\ProductController;
+use App\Http\Controllers\Public\SupplierCatalogController;
 use App\Http\Controllers\Public\SupplierController;
+use App\Http\Middleware\CatalogResponseHeaders;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
@@ -63,6 +66,21 @@ Route::prefix('v1')->group(function () {
             Route::get('{supplier}', [SupplierController::class, 'show']);
             Route::get('{supplier}/products', [NestedProductController::class, 'indexBySupplier']);
             Route::get('{supplier}/categories', [NestedProductController::class, 'categoriesBySupplier']);
+
+            // Supplier catalog PDF (S7 / S7.1): eligibility, request, Smart Polling status, verified download.
+            // {supplier} is a plain numeric id (no model binding): without SubstituteBindings the
+            // middleware priority keeps CatalogResponseHeaders outside the throttle, so it also
+            // marks 429 responses no-store and adds their Retry-After header.
+            Route::middleware(CatalogResponseHeaders::class)->withoutMiddleware(SubstituteBindings::class)->group(function () {
+                Route::get('{supplier}/catalog/eligibility', [SupplierCatalogController::class, 'eligibility'])
+                    ->whereNumber('supplier')->middleware('throttle:catalog-eligibility');
+                Route::post('{supplier}/catalog', [SupplierCatalogController::class, 'store'])
+                    ->whereNumber('supplier')->middleware('throttle:catalog-request');
+                Route::get('{supplier}/catalog', [SupplierCatalogController::class, 'show'])
+                    ->whereNumber('supplier')->middleware('throttle:catalog-status');
+                Route::get('{supplier}/catalog/download', [SupplierCatalogController::class, 'download'])
+                    ->whereNumber('supplier')->middleware('throttle:catalog-download');
+            });
         });
 
         Route::prefix('categories')->group(function () {

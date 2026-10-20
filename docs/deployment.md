@@ -366,3 +366,85 @@ invariant), seeding aborts with an error and changes no accounts.
 After the first successful seed, remove `ADMIN_SEED_PASSWORD` from the production `.env`
 before running `php artisan config:cache`, so the plaintext password is not kept on the
 server or in `bootstrap/cache/config.php`.
+
+## Supplier catalog PDF (S6 worker, S7 public API)
+
+Public visitors request a supplier's catalog through the API (contract and client state
+machine: `docs/catalog-api.md`); the PDF is generated on demand by a cron-driven worker
+through Cloudflare Browser Run and stored privately. Nothing is generated on Admin edits, and
+no queue worker, WebSocket, Redis or long-running process is involved.
+
+**Cron (Hostinger Custom Cron, two separate entries — not through `schedule:run`; leave the
+existing notification `schedule:run` entry unchanged):**
+
+```cron
+* * * * *  /path/to/php /path/to/project/artisan catalogs:generate >> /dev/null 2>&1
+0 * * * *  /path/to/php /path/to/project/artisan catalogs:clean >> /dev/null 2>&1
+```
+
+- `catalogs:generate` makes **at most one** generation attempt per run (global cache lock plus
+  fenced row leases; overlapping runs are harmless), so throughput is about one catalog per
+  minute. With N different catalogs requested at once, the last one waits about N minutes; the
+  public status reports waits known to exceed the 10-minute polling window as `delayed` and
+  generation continues. It exits non-zero
+  on `retry` / `failed` / `lease_lost` / missing renderer or parser.
+- `catalogs:clean` deletes only private files no row references any more and older than
+  `CATALOG_CLEAN_GRACE_MINUTES` (default 60), so a download in progress is never cut off.
+- Uses the full path of the PHP **CLI** binary matching the site's PHP (8.4.1 or later; the
+  locked dependencies need it). No subprocess is used (`proc_open` may stay disabled).
+
+**Settings (`.env`):** `CATALOG_ENABLED=true` (off by default), `CLOUDFLARE_ACCOUNT_ID`,
+`CLOUDFLARE_BROWSER_RUN_TOKEN` (an API token with the Browser Run permission only). Optional
+overrides with their defaults: `CATALOG_LEASE_SECONDS=600`, `CATALOG_WORKER_LOCK_SECONDS=900`,
+`CATALOG_MAX_ATTEMPTS=4`, `CATALOG_FAILED_COOLDOWN_SECONDS=3600`, `CATALOG_MAX_CHURN=3`,
+`CATALOG_PREPARE_DEADLINE_SECONDS=240`, `CATALOG_IMAGE_MEMORY_LIMIT_MB=512`,
+`CATALOG_CLEAN_GRACE_MINUTES=60`, `CATALOG_RENDER_DAILY_BUDGET_SECONDS=540`.
+
+**Public API settings (`config/mr_ashraf.php` → `catalog.public`, S7 / S7.1).** Initial V1
+values, no `.env` override (changing one is a code change and a `config:cache`):
+
+| Key | Default | Unit | Purpose |
+|---|---|---|---|
+| `poll_interval_seconds` | 5 | s | Minimum `poll_after_seconds` hint (also while generating) |
+| `max_poll_interval_seconds` | 30 | s | Maximum `poll_after_seconds` hint |
+| `delayed_threshold_seconds` | 600 | s | Polling window: a known minimum wait beyond it is `delayed` (stop) |
+| `seconds_per_queued_catalog` | 60 | s | Minimum wait per catalog ahead in the queue (one per cron minute) |
+| `stall_threshold_seconds` | 180 | s | No worker opportunity for this long: `delayed` / `temporarily_unavailable` |
+| `repair_cooldown_seconds` | 600 | s | At most one repair of an unusable stored PDF per supplier |
+| `request_lock_seconds` / `request_lock_wait_seconds` | 10 / 3 | s | Per-supplier request lock |
+| `rate_limits.{status,eligibility,request,download}` | 120 / 30 / 6 / 10 | requests per minute | Per client IP + supplier |
+| `client_rate_limits.{status,eligibility,request,download}` | 240 / 120 / 20 / 30 | requests per minute | Per client IP across all suppliers (both limits apply) |
+
+The approved S6 values stay as they are (`catalog.min_products` 8, `generation.max_attempts` 4,
+`backoff_seconds` 60 / 300 / 900, `failed_cooldown_seconds` 3600, `lease_seconds` 600, the
+renderer budget, pauses, timeouts and PDF limits). The frontend polling schedule (5 / 10 / 20 s
+floors, upward-only jitter, 10-minute stop) is a frontend rule documented in
+`docs/catalog-api.md`, not a Laravel setting.
+
+**Storage:** PDFs live on the private `catalogs` disk (`storage/app/private/catalogs`, never
+served by URL, no symlink); downloads always go through the application, which recomputes the
+content key first. `storage/` must stay outside the public web root and writable by both the
+web PHP and the CLI PHP user.
+
+**Before enabling in production (S8 checks, nothing here is assumed about the host):**
+
+1. The CLI PHP verifies TLS: it has a CA bundle (`curl.cainfo` / `openssl.cafile` or the
+   system default). Without one every render fails with cURL error 60.
+2. `memory_limit` and real process memory for `catalogs:generate` with a large catalog; the
+   web PHP `max_execution_time` and LiteSpeed buffering with a large PDF download (streamed in
+   64 KB chunks through PHP).
+3. `CACHE_STORE` is a shared store (`database`): the worker lock, the per-supplier request
+   lock, the repair cooldown and the rate limiters live there (a rate-limited request costs a
+   few small cache queries).
+4. **The real client IP seen by Laravel (required before production).** No trusted proxies
+   are configured, so `X-Forwarded-For` is ignored and the limits key on the connection's
+   address. If Hostinger's CDN, Cloudflare or another proxy sits in front of PHP, every visitor
+   behind one proxy address shares one bucket — the per-client limits across suppliers would
+   then throttle real users. Verify with a few real requests (log `REMOTE_ADDR` briefly, never
+   keep it); if a proxy is in front, trust only that proxy's published address ranges
+   (`bootstrap/app.php`, `trustProxies(at: …)`, a separately approved change) — never `*`, and
+   never read `CF-Connecting-IP` / `X-Forwarded-For` from an untrusted connection.
+5. Latency: measure `curl -s -o /dev/null -w '%{http_code} %{time_starttransfer} %{time_total}\n'`
+   for the eligibility, status, request and download endpoints of a real (large) supplier, and the
+   `catalog.download_served` / `catalog.repair_requested` log lines.
+6. The real Cloudflare 429 / 401 / 403 responses and the daily reset (only mocked so far).

@@ -11,9 +11,12 @@ use App\Support\Catalog\Pdf\CatalogPdfRenderer;
 use App\Support\Catalog\Pdf\CloudflarePdfRenderer;
 use App\Support\Catalog\Pdf\FpdiPdfInspector;
 use App\Support\LikeSearch;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -41,6 +44,20 @@ class AppServiceProvider extends ServiceProvider
             'supplier' => Supplier::class,
             'product' => Product::class,
         ]);
+
+        // Public catalog API (S7 / S7.1): two limits per endpoint, both must allow the request —
+        // per client IP across all Suppliers (client_rate_limits) and per client IP + Supplier
+        // (rate_limits). The IP is the connection's address (no trusted proxies are configured,
+        // so X-Forwarded-For is ignored); {supplier} is numeric (route constraint), so the key
+        // cannot be shaped by the client beyond that.
+        foreach (['status', 'eligibility', 'request', 'download'] as $endpoint) {
+            RateLimiter::for('catalog-'.$endpoint, fn (Request $request) => [
+                Limit::perMinute(max(1, (int) config("mr_ashraf.catalog.public.client_rate_limits.{$endpoint}")))
+                    ->by("catalog-{$endpoint}|{$request->ip()}"),
+                Limit::perMinute(max(1, (int) config("mr_ashraf.catalog.public.rate_limits.{$endpoint}")))
+                    ->by("catalog-{$endpoint}|{$request->ip()}|".(string) $request->route('supplier')),
+            ]);
+        }
 
         Builder::macro('whereContains', function (string $column, ?string $term) {
             /** @var Builder $this */

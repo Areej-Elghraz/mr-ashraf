@@ -163,6 +163,43 @@ return [
             // 401 / 403: no request for this long (configuration problem).
             'auth_failure_pause_seconds' => 3600,
         ],
+
+        // Public catalog API (App\Services\CatalogDeliveryService, App\Support\CatalogDelivery):
+        // request / status (Smart Polling) / verified download. Operational starting points, not
+        // guarantees about generation time; revisit with S8 measurements.
+        'public' => [
+            // poll_after_seconds hint: never below the minimum, never above the maximum.
+            'poll_interval_seconds' => 5,
+            'max_poll_interval_seconds' => 30,
+            // The frontend polling window: a queued request whose KNOWN minimum wait (backoff,
+            // renderer pause, queue position) exceeds it is reported as `delayed` (stop polling).
+            'delayed_threshold_seconds' => 600,
+            // catalogs:generate makes one attempt per cron minute: minimum wait per catalog ahead.
+            'seconds_per_queued_catalog' => 60,
+            // No worker opportunity for this long (no claim, transition or publication since the
+            // row, a pause end or a lease became due), or a lease expired this long ago: the
+            // worker is not running.
+            'stall_threshold_seconds' => 180,
+            // At most one repair of an unusable published file per Supplier in this period.
+            'repair_cooldown_seconds' => 600,
+            // Per-Supplier lock around every CatalogGenerationService::request() call.
+            'request_lock_seconds' => 10,
+            'request_lock_wait_seconds' => 3,
+            // Requests per minute per client IP + Supplier (initial V1 values).
+            'rate_limits' => [
+                'status' => 120,
+                'eligibility' => 30,
+                'request' => 6,
+                'download' => 10,
+            ],
+            // Requests per minute per client IP across all Suppliers (both limits apply).
+            'client_rate_limits' => [
+                'status' => 240,
+                'eligibility' => 120,
+                'request' => 20,
+                'download' => 30,
+            ],
+        ],
     ],
 
     /*
