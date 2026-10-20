@@ -6,6 +6,10 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Support\Catalog\Pdf\CatalogPdfInspector;
+use App\Support\Catalog\Pdf\CatalogPdfRenderer;
+use App\Support\Catalog\Pdf\CloudflarePdfRenderer;
+use App\Support\Catalog\Pdf\FpdiPdfInspector;
 use App\Support\LikeSearch;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Query\Builder;
@@ -19,7 +23,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Catalog PDFs: structure validation (setasign/fpdi) and rendering (Cloudflare Browser Run).
+        $this->app->bind(CatalogPdfInspector::class, FpdiPdfInspector::class);
+        $this->app->bind(CatalogPdfRenderer::class, CloudflarePdfRenderer::class);
     }
 
     /**

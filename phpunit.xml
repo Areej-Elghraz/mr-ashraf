@@ -37,5 +37,7 @@
         <env name="FCM_PROJECT_ID" value="" force="true"/>
         <env name="FCM_TOPIC" value="mr_ashraf_testing" force="true"/>
         <env name="FCM_CREDENTIALS_PATH" value="" force="true"/>
+        <env name="CLOUDFLARE_ACCOUNT_ID" value="" force="true"/>
+        <env name="CLOUDFLARE_BROWSER_RUN_TOKEN" value="" force="true"/>
     </php>
 </phpunit>

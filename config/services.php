@@ -50,4 +50,14 @@ return [
         'timeout' => (float) env('FCM_TIMEOUT', 10),
     ],
 
+    /*
+    | Cloudflare Browser Run (REST `/pdf`) for supplier catalog PDFs. The token is an API token
+    | with the Browser Run permission only; it is never logged. Catalog policy (timeouts, pacing,
+    | budget): config/mr_ashraf.php `catalog.renderer`.
+    */
+    'cloudflare_browser_run' => [
+        'account_id' => env('CLOUDFLARE_ACCOUNT_ID'),
+        'token' => env('CLOUDFLARE_BROWSER_RUN_TOKEN'),
+    ],
+
 ];

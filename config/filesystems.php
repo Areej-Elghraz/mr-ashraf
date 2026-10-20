@@ -33,7 +33,20 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            // No /storage/{path} signed-URL routes: this root holds the catalog PDFs (catalogs
+            // disk) and the catalog image cache, which are delivered only by the application.
+            'serve' => false,
+            'throw' => false,
+            'report' => false,
+        ],
+
+        // Supplier catalog PDFs (CatalogPdfStorage): private, never served by URL. Downloads go
+        // through the application, which revalidates freshness first.
+        'catalogs' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/catalogs'),
+            'visibility' => 'private',
+            'serve' => false,
             'throw' => false,
             'report' => false,
         ],

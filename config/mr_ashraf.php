@@ -119,6 +119,50 @@ return [
             'tmp_max_age_minutes' => 60,
         ],
         'max_html_bytes' => 20 * 1024 * 1024,
+
+        // catalogs:generate (App\Services\CatalogGenerationService): one generation attempt per run.
+        'generation' => [
+            'lease_seconds' => (int) env('CATALOG_LEASE_SECONDS', 600),
+            'worker_lock_seconds' => (int) env('CATALOG_WORKER_LOCK_SECONDS', 900),
+            'max_attempts' => (int) env('CATALOG_MAX_ATTEMPTS', 4),
+            // Delay before attempt 2, 3, 4 after a retryable failure.
+            'backoff_seconds' => [60, 300, 900],
+            // A failed catalog accepts a new request only after this cooldown.
+            'failed_cooldown_seconds' => (int) env('CATALOG_FAILED_COOLDOWN_SECONDS', 3600),
+            // Renders discarded because the content changed meanwhile, before the row fails.
+            'max_churn' => (int) env('CATALOG_MAX_CHURN', 3),
+            // Image preparation + HTML must end this long after the claim, or no request is sent.
+            'prepare_deadline_seconds' => (int) env('CATALOG_PREPARE_DEADLINE_SECONDS', 240),
+            // Image decoding budget of a worker run; never above the PHP memory_limit.
+            'image_memory_limit_bytes' => (int) env('CATALOG_IMAGE_MEMORY_LIMIT_MB', 512) * 1024 * 1024,
+        ],
+
+        // Private PDF storage (disk `catalogs`, never served publicly).
+        'storage' => [
+            'disk' => 'catalogs',
+            'max_pdf_bytes' => 50 * 1024 * 1024,
+            // catalogs:clean keeps unreferenced PDFs and temp files younger than this.
+            'grace_minutes' => (int) env('CATALOG_CLEAN_GRACE_MINUTES', 60),
+        ],
+
+        // Cloudflare Browser Run PDF (credentials: config/services.php `cloudflare_browser_run`).
+        'renderer' => [
+            'connect_timeout' => 10,
+            'timeout' => 120,
+            // REST pacing (Free plan: 1 request / 10 s).
+            'min_interval_seconds' => 10,
+            // Local daily browser-time budget (UTC day), below the Free plan's 10 minutes.
+            'daily_budget_ms' => (int) env('CATALOG_RENDER_DAILY_BUDGET_SECONDS', 540) * 1000,
+            // Reservation before a request: base + per page; settled with x-browser-ms-used.
+            'estimate_base_ms' => 2000,
+            'estimate_per_page_ms' => 200,
+            // Used when a budget is exhausted: wait until the next UTC day plus this delay.
+            'budget_reset_delay_seconds' => 300,
+            // 429 without Retry-After: 60 s doubling up to 1 h.
+            'rate_limit_backoff_seconds' => ['min' => 60, 'max' => 3600],
+            // 401 / 403: no request for this long (configuration problem).
+            'auth_failure_pause_seconds' => 3600,
+        ],
     ],
 
     /*
