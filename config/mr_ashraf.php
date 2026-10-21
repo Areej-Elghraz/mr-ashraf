@@ -42,6 +42,20 @@ return [
     ],
 
     /*
+    | Public read API (routes/api.php `public/*`, except the catalog routes, which keep their own
+    | limits): requests per minute per client IP across all those endpoints (named limiter
+    | `public-api`, AppServiceProvider). Index filter bounds (LimitPolicy): `search` length and
+    | the item count of `supplier_ids[]` / `category_ids[]` / `price_ranges[]`.
+    */
+    'public_api' => [
+        'rate_limit_per_minute' => (int) env('PUBLIC_API_RATE_LIMIT_PER_MINUTE', 120),
+    ],
+    'index_filters' => [
+        'search_max_length' => 100,
+        'array_max_items' => 50,
+    ],
+
+    /*
     | Canonical image policy (App\Support\ImagePolicy) for every standard V1 image input.
     | Formats are validated by file CONTENT (MIME), not by extension; SVG is NOT accepted
     | (removed by client decision; see ImagePolicy and docs/deployment.md for stored legacy files).

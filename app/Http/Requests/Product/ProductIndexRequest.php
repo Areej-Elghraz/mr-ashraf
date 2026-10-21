@@ -38,12 +38,12 @@ class ProductIndexRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'search' => 'nullable|string',
-            'supplier_ids' => 'nullable|array',
+            'search' => LimitPolicy::searchRules(),
+            'supplier_ids' => LimitPolicy::filterArrayRules(),
             'supplier_ids.*' => 'integer',
-            'category_ids' => 'nullable|array',
+            'category_ids' => LimitPolicy::filterArrayRules(),
             'category_ids.*' => 'integer',
-            'price_ranges' => 'nullable|array',
+            'price_ranges' => LimitPolicy::filterArrayRules(),
             'price_ranges.*' => 'array',
             'price_ranges.*.min' => 'nullable|numeric|min:0',
             'price_ranges.*.max' => 'nullable|numeric|min:0|gte:price_ranges.*.min',

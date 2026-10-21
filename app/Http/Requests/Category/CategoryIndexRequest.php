@@ -15,7 +15,7 @@ class CategoryIndexRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'search' => 'nullable|string',
+            'search' => LimitPolicy::searchRules(),
             'limit' => LimitPolicy::collectionLimitRules(),
             'paginate' => 'nullable|boolean',
             'parent_id' => 'nullable|integer|exists:categories,id',

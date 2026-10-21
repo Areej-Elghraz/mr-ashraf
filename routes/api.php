@@ -28,7 +28,7 @@ Route::prefix('v1')->group(function () {
         Route::post('login', [AuthController::class, 'login'])->middleware('throttle:5,1');
         Route::post('forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:3,1');
         Route::post('verify-otp', [AuthController::class, 'verifyOtp'])->middleware('throttle:5,1');
-        Route::post('reset-password', [AuthController::class, 'resetPassword']);
+        Route::post('reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
 
         Route::middleware(['auth:sanctum', 'abilities:refresh'])->group(function () {
             Route::post('refresh', [AuthController::class, 'refresh']);
@@ -51,22 +51,49 @@ Route::prefix('v1')->group(function () {
 
     // Public Routes
     Route::prefix('public')->group(function () {
-        Route::prefix('platform')->group(function () {
-            Route::get('about', [AboutController::class, 'show']);
-            Route::get('contact-information', [ContactInformationController::class, 'show']);
-            Route::get('statistics', [PlatformStatisticController::class, 'index']);
-            Route::get('social-links', [SocialLinkController::class, 'index']);
-            Route::get('app-links', [AppLinkController::class, 'index']);
-            Route::get('faqs', [FaqController::class, 'index']);
-            Route::get('hero', [HeroController::class, 'show']);
+        // Public read API: one per-IP budget (named limiter `public-api`, AppServiceProvider)
+        // across these routes. The catalog routes below are outside it: they keep their own
+        // per-endpoint limits only.
+        Route::middleware('throttle:public-api')->group(function () {
+            Route::prefix('platform')->group(function () {
+                Route::get('about', [AboutController::class, 'show']);
+                Route::get('contact-information', [ContactInformationController::class, 'show']);
+                Route::get('statistics', [PlatformStatisticController::class, 'index']);
+                Route::get('social-links', [SocialLinkController::class, 'index']);
+                Route::get('app-links', [AppLinkController::class, 'index']);
+                Route::get('faqs', [FaqController::class, 'index']);
+                Route::get('hero', [HeroController::class, 'show']);
+            });
+
+            Route::prefix('suppliers')->group(function () {
+                Route::get('/', [SupplierController::class, 'index']);
+                Route::get('{supplier}', [SupplierController::class, 'show']);
+                Route::get('{supplier}/products', [NestedProductController::class, 'indexBySupplier']);
+                Route::get('{supplier}/categories', [NestedProductController::class, 'categoriesBySupplier']);
+            });
+
+            Route::prefix('categories')->group(function () {
+                Route::get('/', [CategoryController::class, 'index']);
+                Route::get('{category}', [CategoryController::class, 'show']);
+                Route::get('{category}/children', [CategoryController::class, 'children']);
+                // Route::get('{category}/products', [NestedProductController::class, 'indexByCategory']);
+                // Route::get('{category}/suppliers', [NestedProductController::class, 'suppliersByCategory']);
+            });
+
+            Route::prefix('products')->group(function () {
+                Route::get('/', [ProductController::class, 'index']);
+                Route::get('{product}', [ProductController::class, 'show']);
+                Route::get('{product}/similar-products', [NestedProductController::class, 'similarProducts']);
+                Route::get('{product}/supplier-other-products', [NestedProductController::class, 'supplierOtherProducts']);
+            });
+
+            Route::prefix('notifications')->group(function () {
+                Route::get('/', [NotificationController::class, 'index']);
+                Route::get('new-count', [NotificationController::class, 'newCount']);
+            });
         });
 
         Route::prefix('suppliers')->group(function () {
-            Route::get('/', [SupplierController::class, 'index']);
-            Route::get('{supplier}', [SupplierController::class, 'show']);
-            Route::get('{supplier}/products', [NestedProductController::class, 'indexBySupplier']);
-            Route::get('{supplier}/categories', [NestedProductController::class, 'categoriesBySupplier']);
-
             // Supplier catalog PDF (S7 / S7.1): eligibility, request, Smart Polling status, verified download.
             // {supplier} is a plain numeric id (no model binding): without SubstituteBindings the
             // middleware priority keeps CatalogResponseHeaders outside the throttle, so it also
@@ -81,26 +108,6 @@ Route::prefix('v1')->group(function () {
                 Route::get('{supplier}/catalog/download', [SupplierCatalogController::class, 'download'])
                     ->whereNumber('supplier')->middleware('throttle:catalog-download');
             });
-        });
-
-        Route::prefix('categories')->group(function () {
-            Route::get('/', [CategoryController::class, 'index']);
-            Route::get('{category}', [CategoryController::class, 'show']);
-            Route::get('{category}/children', [CategoryController::class, 'children']);
-            // Route::get('{category}/products', [NestedProductController::class, 'indexByCategory']);
-            // Route::get('{category}/suppliers', [NestedProductController::class, 'suppliersByCategory']);
-        });
-
-        Route::prefix('products')->group(function () {
-            Route::get('/', [ProductController::class, 'index']);
-            Route::get('{product}', [ProductController::class, 'show']);
-            Route::get('{product}/similar-products', [NestedProductController::class, 'similarProducts']);
-            Route::get('{product}/supplier-other-products', [NestedProductController::class, 'supplierOtherProducts']);
-        });
-
-        Route::prefix('notifications')->group(function () {
-            Route::get('/', [NotificationController::class, 'index']);
-            Route::get('new-count', [NotificationController::class, 'newCount']);
         });
     });
 

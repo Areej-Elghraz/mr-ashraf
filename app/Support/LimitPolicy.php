@@ -30,6 +30,27 @@ final class LimitPolicy
         return ['nullable', 'integer', 'min:1', 'max:'.config('mr_ashraf.relationship_preview_limit.max')];
     }
 
+    /**
+     * Index `search`: a string of at most index_filters.search_max_length characters.
+     *
+     * @return array<int, string>
+     */
+    public static function searchRules(): array
+    {
+        return ['nullable', 'string', 'max:'.config('mr_ashraf.index_filters.search_max_length')];
+    }
+
+    /**
+     * Index filter arrays (`supplier_ids`, `category_ids`, `price_ranges`): at most
+     * index_filters.array_max_items items.
+     *
+     * @return array<int, string>
+     */
+    public static function filterArrayRules(): array
+    {
+        return ['nullable', 'array', 'max:'.config('mr_ashraf.index_filters.array_max_items')];
+    }
+
     public static function collectionLimit(Request $request): int
     {
         return (int) ($request->input('limit') ?? config('mr_ashraf.collection_limit.default'));

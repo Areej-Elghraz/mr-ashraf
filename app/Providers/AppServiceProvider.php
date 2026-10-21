@@ -59,6 +59,13 @@ class AppServiceProvider extends ServiceProvider
             ]);
         }
 
+        // Public read API (every public/* route except the catalog routes above): one budget per
+        // client IP across those endpoints. Same IP source as the catalog limits (no trusted
+        // proxies). The 429 is rendered by the global API handler (errors.retry_after_seconds).
+        RateLimiter::for('public-api', fn (Request $request) => Limit::perMinute(
+            max(1, (int) config('mr_ashraf.public_api.rate_limit_per_minute'))
+        )->by('public-api|'.$request->ip()));
+
         Builder::macro('whereContains', function (string $column, ?string $term) {
             /** @var Builder $this */
             return LikeSearch::apply($this, $column, $term);
