@@ -10,13 +10,12 @@ use App\Services\CategoryService;
 use App\Services\LifecycleService;
 use App\Services\SupplierService;
 use App\Support\ImageStorage;
-use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use RuntimeException;
+use Tests\Support\RunsOrphanCleanup;
 use Tests\TestCase;
 
 /**
@@ -27,6 +26,7 @@ use Tests\TestCase;
 class CatalogCoverTest extends TestCase
 {
     use RefreshDatabase;
+    use RunsOrphanCleanup;
 
     private array $headers;
 
@@ -555,7 +555,6 @@ class CatalogCoverTest extends TestCase
     public function test_orphan_cleanup_keeps_referenced_covers_including_trashed_and_removes_orphans(): void
     {
         $disk = Storage::disk('public');
-        $old = Carbon::now()->subHours(25)->timestamp;
 
         $this->legacySupplier(['catalog_cover' => 'suppliers/catalog_covers/s.jpg']);
         $trashedSupplier = $this->legacySupplier(['catalog_cover' => 'suppliers/catalog_covers/t.jpg']);
@@ -569,10 +568,9 @@ class CatalogCoverTest extends TestCase
 
         foreach (array_merge($referenced, $orphans) as $path) {
             $disk->put($path, 'x');
-            touch($disk->path($path), $old);
         }
 
-        Artisan::call('files:clean-orphans');
+        $this->assertSame('ok', $this->runApprovedOrphanCleanup()['status']);
 
         $disk->assertExists($referenced);
         $disk->assertMissing($orphans);

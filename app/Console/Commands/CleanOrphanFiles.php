@@ -2,77 +2,46 @@
 
 namespace App\Console\Commands;
 
-use App\Models\About;
-use App\Models\Category;
-use App\Models\Hero;
-use App\Models\ProductImage;
-use App\Models\Supplier;
-use App\Support\ImageStorage;
-use Carbon\Carbon;
+use App\Services\OrphanImageCleaner;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Storage;
 
+/**
+ * Safe orphan image cleanup (OrphanImageCleaner): unreferenced public images at least 24 hours
+ * old are moved to a private quarantine and purged after its retention. Disabled by default
+ * (ORPHAN_CLEANUP_ENABLED); --dry-run works while disabled and changes nothing. The first real
+ * run, and any run beyond the candidate ratio, needs --approve with the fingerprint of a
+ * dry-run of exactly the same selection.
+ */
 class CleanOrphanFiles extends Command
 {
-    /**
-     * The name and signature of the console command.
-     *
-     * @var string
-     */
-    protected $signature = 'files:clean-orphans';
+    protected $signature = 'files:clean-orphans
+        {--dry-run : Report what would happen; no lock, no move, no purge, no state write}
+        {--approve= : Fingerprint printed by a dry-run of exactly this selection (first run / candidate anomaly)}';
 
-    /**
-     * The console command description.
-     *
-     * @var string
-     */
-    protected $description = 'Clean up orphan images in the public storage that are not linked in the database after a grace period.';
+    protected $description = 'Quarantine unreferenced public images (24 h minimum age) and purge expired quarantine batches.';
 
-    /**
-     * Execute the console command.
-     */
-    public function handle()
+    public function handle(OrphanImageCleaner $cleaner): int
     {
-        $graceHours = (int) config('mr_ashraf.orphan_file_grace_hours', 24);
-        $disk = Storage::disk(ImageStorage::DISK);
+        $approval = $this->option('approve');
+        $report = $cleaner->run((bool) $this->option('dry-run'), is_string($approval) && $approval !== '' ? $approval : null);
 
-        $this->info("Starting orphan file cleanup. Grace period: {$graceHours} hours.");
+        $this->line(json_encode(
+            array_diff_key($report, ['selection' => true, 'missing_references' => true]),
+            JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
+        ));
 
-        // Soft-deleted rows keep their files until force delete, so they count as in use.
-        $allInUseImages = collect()
-            ->merge(Category::withTrashed()->whereNotNull('image')->pluck('image'))
-            ->merge(Supplier::withTrashed()->whereNotNull('logo')->pluck('logo'))
-            ->merge(Supplier::withTrashed()->whereNotNull('cover')->pluck('cover'))
-            ->merge(Supplier::withTrashed()->whereNotNull('catalog_cover')->pluck('catalog_cover'))
-            ->merge(Category::withTrashed()->whereNotNull('catalog_cover')->pluck('catalog_cover'))
-            ->merge(ProductImage::query()->pluck('path'))
-            ->merge(About::query()->whereNotNull('image')->pluck('image'))
-            ->merge(Hero::query()->whereNotNull('image')->pluck('image'))
-            ->flip();
-
-        $deletedCount = 0;
-
-        foreach (ImageStorage::directories() as $dir) {
-            if (! $disk->exists($dir)) {
-                continue;
+        if ($report['dry_run']) {
+            foreach ($report['selection'] ?? [] as $path) {
+                $this->line("would quarantine: {$path}");
             }
-
-            // Recursive: covers nested legacy paths such as products/{id}/...
-            foreach ($disk->allFiles($dir) as $file) {
-                if ($allInUseImages->has($file)) {
-                    continue;
-                }
-
-                $fileAgeHours = Carbon::createFromTimestamp($disk->lastModified($file))->diffInHours(now());
-
-                if ($fileAgeHours >= $graceHours) {
-                    $disk->delete($file);
-                    $this->line("Deleted orphan file: {$file}");
-                    $deletedCount++;
-                }
+            foreach ($report['missing_references'] ?? [] as $path) {
+                $this->line("referenced but missing: {$path}");
+            }
+            if (isset($report['fingerprint'])) {
+                $this->info("Fingerprint: {$report['fingerprint']}");
             }
         }
 
-        $this->info("Cleanup completed. Deleted {$deletedCount} orphan files.");
+        return in_array($report['status'], ['ok', 'dry_run'], true) ? self::SUCCESS : self::FAILURE;
     }
 }

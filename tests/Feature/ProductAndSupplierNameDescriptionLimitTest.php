@@ -187,6 +187,43 @@ class ProductAndSupplierNameDescriptionLimitTest extends TestCase
         $this->assertNull($product->fresh()->description);
     }
 
+    /**
+     * TrimStrings + ConvertEmptyStringsToNull turn empty and whitespace-only values (Unicode
+     * whitespace included) into null before validation: optional on create, a clear on update.
+     */
+    public function test_product_description_blank_values_are_null_on_create_and_clear_on_update(): void
+    {
+        foreach (['empty' => '', 'spaces' => "   \n\t ", 'nbsp' => "\u{00A0}\u{00A0}", 'ideographic' => "\u{3000}"] as $case => $blank) {
+            $id = $this->storeProduct(['description' => $blank])->assertCreated()->assertJsonPath('data.description', null)->json('data.id');
+            $this->assertNull(Product::findOrFail($id)->description, "create: {$case}");
+
+            $product = $this->product(['description' => 'وصف قديم']);
+            $this->updateProduct($product, ['description' => $blank])->assertOk()->assertJsonPath('data.description', null);
+            $this->assertNull($product->fresh()->description, "update: {$case}");
+        }
+    }
+
+    public function test_product_description_omitted_on_update_is_kept(): void
+    {
+        $product = $this->product(['description' => 'وصف قديم']);
+
+        $this->updateProduct($product, ['name' => 'اسم جديد'])->assertOk()->assertJsonPath('data.description', 'وصف قديم');
+        $this->putProduct($product, ['price' => 2000])->assertOk()->assertJsonPath('data.description', 'وصف قديم');
+        $this->assertSame('وصف قديم', $product->fresh()->description);
+    }
+
+    public function test_product_description_can_be_cleared_with_a_multipart_update(): void
+    {
+        $product = $this->product(['description' => 'وصف قديم']);
+
+        $this->withHeaders($this->headers)
+            ->post("/api/v1/admin/products/{$product->id}", ['_method' => 'PATCH', 'description' => ''])
+            ->assertOk()
+            ->assertJsonPath('data.description', null);
+
+        $this->assertNull($product->fresh()->description);
+    }
+
     public function test_product_description_keeps_the_text_column_byte_bound(): void
     {
         $message = 'يتجاوز الوصف الحد الأقصى المسموح به للحجم (65535 بايت، أي ما يقارب 32767 حرفًا عربيًا).';

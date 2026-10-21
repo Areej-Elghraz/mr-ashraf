@@ -321,6 +321,7 @@ These are the intended sources of truth. Inspect them before changing related be
 | Per-context counts & eager loads (`public` / `admin` / `trashed`) | `Category::scopePrepareResourceContext`, `Supplier::scopePrepareResourceContext`, `Product::scopeWithResourceRelations` |
 | Index filtering / sorting / pagination | `applyIndexFilters`, `applyIndexSort`, `paginateOrLimit` scopes on `Category`, `Supplier`, `Product` |
 | Cursor compatibility guard (422 `INVALID_CURSOR`) | `App\Traits\PaginatesCollections`, `App\Exceptions\InvalidCursorException` |
+| Orphan public-image cleanup (quarantine, purge, restore; off by default; hard stops, ratio checks, first-run approval, APP_KEY-keyed owner hash; no-clobber restore) | `App\Services\OrphanImageCleaner`, `App\Support\Storage\OrphanQuarantine`, `ImageStorage::referenceColumns()` (every image column; add new ones here), `files:clean-orphans`, `files:restore-quarantine`; procedure in `docs/deployment.md` |
 | Public search relevance / literal LIKE matching | `App\Support\SearchRelevance`, `App\Support\LikeSearch` |
 | Response envelope & collection formatting | `App\Traits\ApiResponseTrait` (`successResponse`, `errorResponse`, `formatCollectionResponse`), `ProductResource::formatCollectionData` |
 | API error mapping | `bootstrap/app.php` (`withExceptions`) |

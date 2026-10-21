@@ -11,19 +11,19 @@ use App\Models\User;
 use App\Services\ProductService;
 use App\Services\SupplierService;
 use App\Support\ImagePolicy;
-use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
+use Tests\Support\RunsOrphanCleanup;
 use Tests\TestCase;
 
 class ImageSystemTest extends TestCase
 {
     use RefreshDatabase;
+    use RunsOrphanCleanup;
 
     private const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>';
 
@@ -694,21 +694,19 @@ class ImageSystemTest extends TestCase
     public function test_orphan_cleanup_covers_all_image_directories_recursively(): void
     {
         $disk = Storage::disk('public');
-        $old = Carbon::now()->subHours(25)->timestamp;
 
         $orphans = ['product_images/o.jpg', 'about/o.jpg', 'suppliers/logos/o.jpg', 'products/5/o.jpg'];
         $referenced = ['product_images/r.jpg', 'about/r.jpg'];
 
         foreach (array_merge($orphans, $referenced) as $path) {
             $disk->put($path, 'x');
-            touch($disk->path($path), $old);
         }
 
         $product = Product::factory()->create();
         ProductImage::query()->create(['product_id' => $product->id, 'path' => 'product_images/r.jpg', 'is_primary' => true]);
         About::create(['image' => 'about/r.jpg']);
 
-        Artisan::call('files:clean-orphans');
+        $this->assertSame('ok', $this->runApprovedOrphanCleanup()['status']);
 
         $disk->assertMissing($orphans);
         $disk->assertExists($referenced);

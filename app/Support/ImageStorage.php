@@ -59,6 +59,26 @@ final class ImageStorage
         ];
     }
 
+    /**
+     * Every database column holding a public image path (files:clean-orphans). Read with the
+     * query builder, so soft-deleted rows are always included.
+     *
+     * @return list<array{0: string, 1: string}> [table, column]
+     */
+    public static function referenceColumns(): array
+    {
+        return [
+            ['categories', 'image'],
+            ['categories', 'catalog_cover'],
+            ['suppliers', 'logo'],
+            ['suppliers', 'cover'],
+            ['suppliers', 'catalog_cover'],
+            ['product_images', 'path'],
+            ['abouts', 'image'],
+            ['heroes', 'image'],
+        ];
+    }
+
     public static function store(UploadedFile $file, string $directory): string
     {
         $path = $file->store($directory, self::DISK);

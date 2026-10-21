@@ -8,13 +8,13 @@ use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use RuntimeException;
+use Tests\Support\RunsOrphanCleanup;
 use Tests\TestCase;
 
 /**
@@ -25,6 +25,7 @@ use Tests\TestCase;
 class HeroTest extends TestCase
 {
     use RefreshDatabase;
+    use RunsOrphanCleanup;
 
     private const ADMIN_URI = '/api/v1/admin/platform/hero';
 
@@ -462,8 +463,9 @@ class HeroTest extends TestCase
         $active = Hero::sole()->image;
         Storage::disk('public')->put('heroes/orphan.jpg', 'x');
 
-        config(['mr_ashraf.orphan_file_grace_hours' => 0]);
-        Artisan::call('files:clean-orphans');
+        // A configured grace of 0 is clamped to the 24-hour minimum.
+        config(['mr_ashraf.orphan_cleanup.grace_hours' => 0]);
+        $this->assertSame('ok', $this->runApprovedOrphanCleanup()['status']);
 
         Storage::disk('public')->assertExists($active);
         Storage::disk('public')->assertMissing('heroes/orphan.jpg');

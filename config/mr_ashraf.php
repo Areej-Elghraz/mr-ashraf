@@ -213,9 +213,31 @@ return [
     ],
 
     /*
-    | files:clean-orphans deletes unreferenced image files older than this many hours.
+    | files:clean-orphans (App\Services\OrphanImageCleaner): unreferenced public images are moved
+    | to a private quarantine (storage/app/private/orphan-quarantine) and purged after
+    | quarantine_days. Off by default; see docs/deployment.md for the dry-run / approval /
+    | activation procedure. Only `enabled` and `grace_hours` come from .env; the limits are
+    | provisional until staging measurements (S8) confirm them.
     */
-    'orphan_file_grace_hours' => (int) env('ORPHAN_FILE_GRACE_HOURS', 24),
+    'orphan_cleanup' => [
+        'enabled' => filter_var(env('ORPHAN_CLEANUP_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+        // Minimum age of an orphan (the later of mtime and ctime); never below 24 (enforced in code).
+        'grace_hours' => (int) env('ORPHAN_FILE_GRACE_HOURS', 24),
+        'quarantine_days' => 7,
+        'max_quarantine_per_run' => 200,
+        'max_purge_per_run' => 1000,
+        // More files than this in the image directories stops the run (provisional).
+        'max_scan_files' => 50000,
+        // Allowance = max(1, floor(ratio x n)); candidates block new moves, missing references
+        // block moves and purge.
+        'candidate_ratio' => 0.20,
+        'missing_ratio' => 0.10,
+        // No destructive step starts after this many seconds (provisional).
+        'deadline_seconds' => 120,
+        'lock_seconds' => 600,
+        'min_free_bytes' => 10 * 1024 * 1024,
+        'recheck_chunk' => 100,
+    ],
 
     /*
     | notifications:push (App\Services\NotificationPushService); FCM credentials are in

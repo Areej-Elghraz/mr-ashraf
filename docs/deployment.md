@@ -126,21 +126,119 @@ with the code (`php artisan migrate`).
 
 ## Orphan file cleanup
 
-`php artisan files:clean-orphans` removes files in the image directories that no row
-references, after `ORPHAN_FILE_GRACE_HOURS` (default 24).
+`php artisan files:clean-orphans` (`App\Services\OrphanImageCleaner`) moves public images
+that **no row references** (soft-deleted rows included) and that are **at least 24 hours old**
+(the later of mtime and ctime) into a **private quarantine**
+(`storage/app/private/orphan-quarantine/{batch}/…`), and permanently deletes quarantine
+batches **7 days** later — re-checking the database right before, so a file referenced again
+is never deleted. **It is OFF by default** (`ORPHAN_CLEANUP_ENABLED=false`): the scheduler
+skips it and a manual real run is refused. `--dry-run` always works and changes nothing (no
+lock, no move, no purge, no state). The catalog cleanup (`catalogs:clean`) is separate and
+unchanged.
 
-It is **already scheduled daily** in `routes/console.php`
-(`Schedule::command('files:clean-orphans')->daily()`). Do **not** add a separate cron
-entry that calls `files:clean-orphans` directly. What the server needs is the Laravel
-scheduler, run every minute by one cron entry:
+Scanned: `product_images`, `categories` (with `catalog_covers`), `suppliers/logos`,
+`suppliers/covers`, `suppliers/catalog_covers`, `about`, `heroes`, legacy `products`.
+References: `categories.image` / `catalog_cover`, `suppliers.logo` / `cover` /
+`catalog_cover`, `product_images.path`, `abouts.image`, `heroes.image`. Symlinks, dotfiles and
+unexpected names are never touched.
+
+**Safety (nothing is changed when a check fails; the run exits non-zero and logs
+`storage.orphan_cleanup` with the reason):**
+
+- Hard stops (no approval overrides them): database unavailable; another run holds the lock;
+  a storage root missing, symlinked or on another device than the quarantine; an image
+  directory that is a symlink, a junction or a file (`directory_outside_root`); invalid
+  `state.json`; **owner mismatch** or missing `APP_KEY` (below); **a non-canonical stored image
+  path** (e.g. a leading `/`, `storage/…`, a URL — reported with its column, never modified:
+  fix the data first); more than 50,000 files; no reference at all while files exist; every
+  reference missing; the deadline (below).
+- Candidate check: more than `max(1, floor(20 % of scanned files))` eligible orphans blocks
+  **new quarantine moves** (an exact approval can bypass it for one manual run).
+- Missing-reference check: more than `max(1, floor(10 % of distinct references))` referenced
+  files missing from disk blocks **moves and purge** (never bypassable).
+- At most 200 files moved and 1,000 purged per run; a move needs 10 MB free. The 120 s
+  deadline is checked throughout the scan and before every destructive phase and operation:
+  when it is reached during the scan or before a phase, the run stops (`deadline_reached`)
+  without starting anything destructive; reached during moves or purge, no further operation
+  starts and the completed ones are reported (provisional limits until staging measurements).
+- Each move and each purge re-checks references and the file identity (inode / size) just
+  before acting. A corrupt, incomplete or unexpected batch is never purged (reported in
+  `purge.invalid_batches`); an interrupted batch is reconciled on the next run with what was
+  really moved (completed renames are not undone).
+
+**Environment owner.** The first approved run — only when it fully succeeds (`status: ok`,
+`initialization: recorded`; a blocked or incomplete approved run records nothing and the next
+attempt needs a new approval) — writes `orphan-quarantine/state.json` and the marker
+`storage/app/public/.orphan-cleanup-owner`. Both hold an **HMAC-SHA256 keyed with `APP_KEY`**
+of the database name, `APP_URL` and the real public-storage path. The marker must live in the
+public storage it protects (a marker in private storage would not be seen by another
+environment sharing only the public storage); keyed, it reveals nothing even if the web server
+serves it. Every later run requires both to match this environment (`owner_mismatch`,
+`owner_marker_invalid`, `app_key_missing` otherwise). A mismatch is **never overwritten
+automatically**.
+
+What changes the owner (and therefore stops the cleanup until a deliberate reset):
+`APP_URL` (including `http://` → `https://` at go-live), `APP_KEY`, the database name (also a
+restore into another database), or the real path of `storage/app/public`. **Activate only after
+the final `APP_URL` and `APP_KEY` are in place.**
+
+Owner reset, after such a legitimate change: (1) verify the public storage really belongs to
+this environment; (2) delete **both** `storage/app/private/orphan-quarantine/state.json` and
+`storage/app/public/.orphan-cleanup-owner`; (3) repeat steps 4–5 below. The first approved run
+after a reset **does not reconcile or purge** existing quarantine batches (the dry-run reports
+`would.purge_batches: 0` and lists them under `expired_batches`); they are handled by the
+following, fully checked runs. Deleting only `state.json` keeps the marker check; deleting only
+the marker stops the run.
+
+**Dry-run and first activation (staging first, then production; never skip a step):**
+
+1. Backups of the database and of `storage/app/public` exist (keep file backups longer than
+   the 7-day quarantine).
+2. With cleanup still disabled: `php artisan files:clean-orphans --dry-run`. Check `status`,
+   `reason`, `scan`, `references` (`missing_samples`), `checks`, every `would quarantine:`
+   line and every `referenced but missing:` line. Investigate anything unexpected.
+3. Set `ORPHAN_CLEANUP_ENABLED=true` in `.env`, then `php artisan config:cache`. Scheduled runs
+   now scan, but do nothing destructive (`awaiting_first_approval`) until step 4.
+4. `php artisan files:clean-orphans --dry-run` again (the selection must be what you checked),
+   then immediately `php artisan files:clean-orphans --approve=<fingerprint>`. Any change in
+   between (a new orphan, a changed file) rejects the stale fingerprint
+   (`approval_mismatch`): repeat step 4.
+5. From then on the scheduler runs it daily at **02:30 UTC** (`withoutOverlapping`, after the
+   notification commands) with every check. A candidate anomaly is resolved the same way:
+   dry-run, review, `--approve=<fingerprint>` (one run only; repeat as needed).
+
+To stop it: `ORPHAN_CLEANUP_ENABLED=false` + `php artisan config:cache`. Disable it before any
+backup restore and run a dry-run afterwards.
+
+**Restore** (works while disabled; never overwrites, never deletes):
+
+```bash
+php artisan files:restore-quarantine <batch> --dry-run
+php artisan files:restore-quarantine <batch> --path=product_images/x.jpg
+php artisan files:restore-quarantine <batch>            # the whole batch
+```
+
+Batches are the `{Ymd}-{His}-{hex}` directories under `storage/app/private/orphan-quarantine`;
+each `manifest.json` lists the original paths. A restored file nobody references becomes a
+candidate again after 24 h.
+
+- No overwrite: the file is hard-linked to its original path (`link()` fails atomically when
+  the path exists, even if it appeared a moment earlier), then removed from the quarantine.
+  An existing file is left as it is (`exists`). If PHP's `link()` is disabled
+  (`disable_functions`) or the filesystem has no hard links, nothing is moved
+  (`no_clobber_unavailable`): restore by hand with `mv -n <batch>/<path> storage/app/public/<path>`
+  and verify the result. `restored_copy_kept` means the quarantine name could not be removed
+  (both names are the same file; a later purge only removes the quarantine name).
+- Every destination directory is verified to be a real directory inside
+  `storage/app/public` before anything is created (a symlink or junction is refused: `unsafe`).
+- The command exits non-zero when any entry was not restored.
+
+Runs from the single `schedule:run` cron entry below; do **not** add a separate cron entry for
+it. Locally, `php artisan schedule:work` runs the scheduler in the foreground.
 
 ```cron
 * * * * * cd /path/to/project && php artisan schedule:run >> /dev/null 2>&1
 ```
-
-The scheduler then runs `files:clean-orphans` once a day. Locally, `php artisan schedule:work`
-does the same in the foreground. Without the scheduler nothing breaks; unreferenced files
-simply accumulate. The command can also be run manually at any time.
 
 ## Notification sync (scheduler, every minute)
 
@@ -178,7 +276,8 @@ Checks to do on the server before relying on it (nothing here is assumed about H
    `<php-path> -v` in SSH.
 3. `CACHE_STORE` in production is a shared store (`database` or `file`), **not** `array`:
    `withoutOverlapping` keeps its lock in the cache.
-4. `php artisan schedule:list` shows both `files:clean-orphans` and `notifications:sync`.
+4. `php artisan schedule:list` shows `notifications:sync`, `notifications:push` and
+   `files:clean-orphans` (02:30 UTC; it only runs once `ORPHAN_CLEANUP_ENABLED=true`).
 5. Run `php artisan notifications:sync` once by hand. It prints
    `Notifications recorded: N, published: M.`
 
