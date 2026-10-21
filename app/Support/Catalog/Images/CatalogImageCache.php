@@ -83,7 +83,10 @@ class CatalogImageCache
             throw new RuntimeException('Catalog image cache directory is not writable.');
         }
 
-        $tmp = $final.'.tmp-'.getmypid().'-'.bin2hex(random_bytes(6));
+        // 128 random bits make concurrent writers' names distinct; no getmypid() (often disabled
+        // on shared hosting, where calling a disabled function throws in PHP 8). prune() keys on
+        // the `.tmp-` marker, unchanged.
+        $tmp = $final.'.tmp-'.bin2hex(random_bytes(16));
         try {
             if (@file_put_contents($tmp, $bytes) !== strlen($bytes)) {
                 throw new RuntimeException('Could not write a catalog image cache entry.');

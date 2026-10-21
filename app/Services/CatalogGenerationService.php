@@ -12,6 +12,7 @@ use App\Support\Catalog\Generation\CatalogClaim;
 use App\Support\Catalog\Generation\CatalogRenderBudget;
 use App\Support\Catalog\Html\CatalogHtmlBuilder;
 use App\Support\Catalog\Html\CatalogPayloadTooLargeException;
+use App\Support\Catalog\Images\GdCapabilities;
 use App\Support\Catalog\Images\ImagePreparationException;
 use App\Support\Catalog\Pdf\CatalogPdfInspector;
 use App\Support\Catalog\Pdf\CatalogPdfRenderer;
@@ -77,6 +78,9 @@ class CatalogGenerationService
 {
     public const WORKER_LOCK = 'catalog-pdf-worker';
 
+    /** blockedReason() / processNext() status when GD cannot prepare catalog images. */
+    public const IMAGE_LIBRARY_UNAVAILABLE = 'image_library_unavailable';
+
     /** Lease time a render request must still have left: request timeout + this margin. */
     private const LEASE_MARGIN_SECONDS = 60;
 
@@ -101,6 +105,7 @@ class CatalogGenerationService
         private readonly CatalogPdfValidator $validator,
         private readonly CatalogPdfStorage $storage,
         private readonly CatalogRenderBudget $budget,
+        private readonly GdCapabilities $gd = new GdCapabilities,
     ) {}
 
     /**
@@ -162,12 +167,17 @@ class CatalogGenerationService
         return config('mr_ashraf.catalog.enabled') ? $this->missingDependency() : 'disabled';
     }
 
-    /** Renderer credentials or the PDF parser missing: nothing may be claimed or rendered. */
+    /**
+     * Renderer credentials, the PDF parser or the GD image library (JPEG + PNG) missing: nothing
+     * may be claimed or rendered. Publicly this is the existing temporarily_unavailable reason
+     * (CatalogEligibility::generationBlocked); no attempt is consumed.
+     */
     private function missingDependency(): ?string
     {
         return match (true) {
             ! $this->renderer->configured() => 'renderer_not_configured',
             ! $this->inspector->available() => PdfValidationException::VALIDATOR_UNAVAILABLE,
+            ! $this->gd->available() => self::IMAGE_LIBRARY_UNAVAILABLE,
             default => null,
         };
     }

@@ -550,6 +550,36 @@ class OrphanImageCleanerTest extends TestCase
         Storage::disk('public')->assertExists($orphans);
     }
 
+    public function test_a_disabled_disk_free_space_means_unknown_free_space_not_a_crash(): void
+    {
+        config(['mr_ashraf.orphan_cleanup.min_free_bytes' => PHP_INT_MAX]);   // would block if it were measured
+        $this->references(9);
+        $this->initialize();
+        $orphans = $this->orphans(1);
+        $this->travel(25)->hours();
+
+        $cleaner = new class(app(OrphanQuarantine::class)) extends OrphanImageCleaner
+        {
+            /** @var list<string> */
+            public array $asked = [];
+
+            protected function functionAvailable(string $function): bool
+            {
+                $this->asked[] = $function;
+
+                return $function !== 'disk_free_space';   // disabled by the host
+            }
+        };
+
+        $report = $cleaner->run();
+
+        $this->assertContains('disk_free_space', $cleaner->asked);
+        $this->assertSame('ok', $report['status']);
+        $this->assertSame($orphans, $report['quarantine']['moved']);
+        // Every other protection still applied: manifest written, recheck done, file contained.
+        $this->assertSame($orphans, $this->quarantined());
+    }
+
     public function test_no_move_starts_after_the_deadline(): void
     {
         config(['mr_ashraf.orphan_cleanup.deadline_seconds' => 1]);

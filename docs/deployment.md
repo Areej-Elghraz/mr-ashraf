@@ -579,8 +579,10 @@ machine: `docs/catalog-api.md`); the PDF is generated on demand by a cron-driven
 through Cloudflare Browser Run and stored privately. Nothing is generated on Admin edits, and
 no queue worker, WebSocket, Redis or long-running process is involved.
 
-**Cron (Hostinger Custom Cron, two separate entries — not through `schedule:run`; leave the
-existing notification `schedule:run` entry unchanged):**
+**Cron (Hostinger Custom Cron, two separate entries — not through `schedule:run`).** They are
+independent of the Laravel scheduler: `schedule:run` is currently **not** configured on
+Hostinger (see "Maintenance and resource hygiene"), and adding it back — or changing any cron
+entry — is a separate, explicit decision.
 
 ```cron
 * * * * *  /path/to/php /path/to/project/artisan catalogs:generate >> /dev/null 2>&1
@@ -592,7 +594,10 @@ existing notification `schedule:run` entry unchanged):**
   minute. With N different catalogs requested at once, the last one waits about N minutes; the
   public status reports waits known to exceed the 10-minute polling window as `delayed` and
   generation continues. It exits non-zero
-  on `retry` / `failed` / `lease_lost` / missing renderer or parser.
+  on `retry` / `failed` / `lease_lost` / missing renderer, parser or image library
+  (`image_library_unavailable`: GD without JPEG + PNG support; nothing is claimed, the public
+  status is the existing `temporarily_unavailable`). A GD build without WebP or GIF only
+  affects images of that type (they fail explicitly as `unsupported`).
 - `catalogs:clean` deletes only private files no row references any more and older than
   `CATALOG_CLEAN_GRACE_MINUTES` (default 60), so a download in progress is never cut off.
 - Both skip new runs while the application is in maintenance mode (exit 0); a run already in
@@ -636,7 +641,10 @@ web PHP and the CLI PHP user.
 **Before enabling in production (S8 checks, nothing here is assumed about the host):**
 
 1. The CLI PHP verifies TLS: it has a CA bundle (`curl.cainfo` / `openssl.cafile` or the
-   system default). Without one every render fails with cURL error 60.
+   system default). Without one every render fails with cURL error 60. The CLI PHP has GD with
+   JPEG, PNG, GIF and WebP support (`php -r 'var_dump(gd_info());'`), and `disable_functions`
+   is known (`php -i | grep disable_functions`): `link` is needed for the no-overwrite quarantine
+   restore; `disk_free_space` is optional (free space is then treated as unknown).
 2. `memory_limit` and real process memory for `catalogs:generate` with a large catalog; the
    web PHP `max_execution_time` and LiteSpeed buffering with a large PDF download (streamed in
    64 KB chunks through PHP).

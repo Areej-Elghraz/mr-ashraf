@@ -48,7 +48,10 @@ class CatalogImagePreparer
     /** PHP overhead and allocator granularity on top of every estimate. */
     private const MEMORY_MARGIN = 8 * 1024 * 1024;
 
-    public function __construct(private readonly CatalogImageCache $cache) {}
+    public function __construct(
+        private readonly CatalogImageCache $cache,
+        private readonly GdCapabilities $gd = new GdCapabilities,
+    ) {}
 
     public function prepare(ImageRef $ref, ImageRole $role): PreparedImage
     {
@@ -79,6 +82,10 @@ class CatalogImagePreparer
         [$width, $height, $type] = $info;
         if (! in_array($type, self::SUPPORTED, true)) {
             throw new ImagePreparationException(ImagePreparationException::UNSUPPORTED, $ref->path, image_type_to_mime_type($type));
+        }
+        // e.g. a GD build without WebP: explicit `unsupported` instead of a generic decode error.
+        if (! $this->gd->decodes($type)) {
+            throw new ImagePreparationException(ImagePreparationException::UNSUPPORTED, $ref->path, image_type_to_mime_type($type).' decoding is not available in this PHP GD build');
         }
         if ($type === IMAGETYPE_JPEG && ($info['channels'] ?? 3) === 4) {
             throw new ImagePreparationException(ImagePreparationException::UNSUPPORTED_COLORSPACE, $ref->path, 'CMYK');

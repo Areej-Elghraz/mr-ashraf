@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Support\Catalog\ImageRef;
 use App\Support\Catalog\Images\CatalogImageCache;
 use App\Support\Catalog\Images\CatalogImagePreparer;
+use App\Support\Catalog\Images\GdCapabilities;
 use App\Support\Catalog\Images\ImagePreparationException;
 use App\Support\Catalog\Images\ImageRole;
 use App\Support\Catalog\Images\SourceIdentity;
@@ -133,6 +134,40 @@ class CatalogImagePreparerTest extends TestCase
 
         $this->image('product_images/logo.jpg', 400, 100);
         $this->assertSame('image/jpeg', $this->preparer()->prepare($this->ref('product_images/logo.jpg'), ImageRole::SupplierLogo)->mime);
+    }
+
+    public function test_a_source_type_this_gd_cannot_decode_fails_explicitly_as_unsupported(): void
+    {
+        $this->image('product_images/a.webp', 800, 600, 'webp');
+        $this->image('product_images/a.jpg', 800, 600);
+        // A GD build with JPEG + PNG only (no WebP / GIF).
+        $preparer = new CatalogImagePreparer(new CatalogImageCache, new class extends GdCapabilities
+        {
+            protected function types(): int
+            {
+                return IMG_JPG | IMG_PNG;
+            }
+        });
+
+        try {
+            $preparer->prepare($this->ref('product_images/a.webp'), ImageRole::GridCard);
+            $this->fail('expected unsupported');
+        } catch (ImagePreparationException $e) {
+            $this->assertSame(ImagePreparationException::UNSUPPORTED, $e->reason);
+            $this->assertStringContainsString('image/webp decoding is not available', $e->getMessage());
+        }
+        $this->assertSame(646, $preparer->prepare($this->ref('product_images/a.jpg'), ImageRole::GridCard)->width);
+    }
+
+    public function test_the_gd_of_this_php_decodes_every_supported_type(): void
+    {
+        $gd = new GdCapabilities;
+
+        $this->assertTrue($gd->available());
+        foreach ([IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_GIF, IMAGETYPE_WEBP] as $type) {
+            $this->assertTrue($gd->decodes($type), image_type_to_mime_type($type));
+        }
+        $this->assertFalse($gd->decodes(IMAGETYPE_BMP));
     }
 
     public function test_webp_and_gif_sources_are_supported(): void

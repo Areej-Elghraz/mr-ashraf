@@ -89,6 +89,39 @@ class CatalogImageCacheTest extends TestCase
         $this->assertSame([], glob($this->cache->directory().'/*/*.tmp-*'), 'no temp files left');
     }
 
+    public function test_temp_names_are_random_and_independent_of_the_process_id(): void
+    {
+        $recording = new class extends CatalogImageCache
+        {
+            /** @var list<string> */
+            public array $temporary = [];
+
+            protected function publish(string $tmp, string $final): bool
+            {
+                $this->temporary[] = basename($tmp);
+
+                return parent::publish($tmp, $final);
+            }
+        };
+
+        $this->assertTrue($recording->put($this->key('a'), 'jpg', 'one'));
+        $this->assertTrue($recording->put($this->key('b'), 'jpg', 'two'));
+
+        foreach ($recording->temporary as $name) {
+            $this->assertMatchesRegularExpression('/\.jpg\.tmp-[0-9a-f]{32}$/', $name);
+            $this->assertStringNotContainsString('-'.getmypid().'-', $name);
+        }
+        $this->assertNotSame(substr($recording->temporary[0], -32), substr($recording->temporary[1], -32));
+        $this->assertSame([], glob($recording->directory().'/*/*.tmp-*'), 'no temp file left');
+
+        // prune() still recognizes a leftover temp file of the new form.
+        $leftover = $recording->directory().'/ab/x.jpg.tmp-'.str_repeat('0', 32);
+        @mkdir(dirname($leftover), 0775, true);
+        file_put_contents($leftover, 'tmp');
+        touch($leftover, time() - 3 * 3600);
+        $this->assertSame(1, $recording->prune()['deleted_tmp']);
+    }
+
     public function test_temp_file_is_removed_when_publishing_fails(): void
     {
         $failing = new class extends CatalogImageCache

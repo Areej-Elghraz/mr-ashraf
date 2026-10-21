@@ -32,7 +32,7 @@ class GenerateCatalogs extends Command
 
         $this->info('Catalog generation: '.json_encode($summary, JSON_UNESCAPED_SLASHES));
 
-        return in_array($summary['status'], ['retry', 'failed', 'lease_lost', 'renderer_not_configured', 'pdf_validator_unavailable'], true)
+        return in_array($summary['status'], ['retry', 'failed', 'lease_lost', 'renderer_not_configured', 'pdf_validator_unavailable', CatalogGenerationService::IMAGE_LIBRARY_UNAVAILABLE], true)
             ? self::FAILURE
             : self::SUCCESS;
     }

@@ -387,8 +387,8 @@ class OrphanImageCleaner
         if (! $candidatesOk && ! $report['approved']) {
             $reason = 'candidate_ratio_exceeded';
         } elseif ($selection !== []) {
-            $free = @disk_free_space($this->quarantine->deviceAnchor());
-            if (is_float($free) && $free < $this->config['min_free_bytes']) {
+            $free = $this->freeBytes($this->quarantine->deviceAnchor());
+            if ($free !== null && $free < $this->config['min_free_bytes']) {
                 $reason = 'low_disk_space';
             } elseif ($this->deadlineReached()) {
                 return $this->finish($report, 'stopped', 'deadline_reached');
@@ -791,6 +791,29 @@ class OrphanImageCleaner
         $quarantine = @stat($this->quarantine->deviceAnchor());
 
         return $public !== false && $quarantine !== false && $public['dev'] === $quarantine['dev'];
+    }
+
+    /**
+     * Free bytes on the quarantine device, or null when unknown: disk_free_space() disabled
+     * (disable_functions — in PHP 8 a disabled function does not exist and calling it throws) or
+     * failing. Unknown free space only skips this pre-check; the manifest is still written
+     * atomically before any move, and a failed write stops the moves (quarantine_unavailable).
+     */
+    protected function freeBytes(string $directory): ?float
+    {
+        if (! $this->functionAvailable('disk_free_space')) {
+            return null;
+        }
+
+        $free = @disk_free_space($directory);
+
+        return is_float($free) ? $free : null;
+    }
+
+    /** Protected so a test can simulate a function disabled by the host. */
+    protected function functionAvailable(string $function): bool
+    {
+        return function_exists($function);
     }
 
     /** Protected so a test can expire the deadline at a precise point of the run. */

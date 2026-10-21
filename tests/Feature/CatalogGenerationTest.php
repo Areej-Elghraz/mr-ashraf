@@ -17,6 +17,7 @@ use App\Support\Catalog\Html\CatalogAssets;
 use App\Support\Catalog\Html\CatalogHtml;
 use App\Support\Catalog\Html\CatalogHtmlBuilder;
 use App\Support\Catalog\Images\CatalogImagePreparer;
+use App\Support\Catalog\Images\GdCapabilities;
 use App\Support\Catalog\Images\ImagePreparationException;
 use App\Support\Catalog\Pdf\CatalogPdfInspector;
 use App\Support\Catalog\Pdf\CatalogPdfRenderer;
@@ -27,6 +28,8 @@ use App\Support\Catalog\Pdf\PdfRenderResult;
 use App\Support\Catalog\Pdf\PdfStructure;
 use App\Support\Catalog\Pdf\PdfValidationException;
 use App\Support\Catalog\Plan\CatalogPlan;
+use App\Support\CatalogDelivery\CatalogEligibility;
+use App\Support\CatalogDelivery\CatalogPublicState;
 use ArrayObject;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -310,6 +313,46 @@ class CatalogGenerationTest extends TestCase
         Http::assertNothingSent();
         $this->assertSame(SupplierCatalog::STATUS_QUEUED, $this->row($supplier)->status);
         $this->assertSame(0, $this->row($supplier)->attempts);
+    }
+
+    /**
+     * GD without JPEG + PNG (or disabled GD functions): a missing dependency like the renderer /
+     * parser — nothing claimed, no request, no attempt consumed, and publicly the EXISTING
+     * temporarily_unavailable reason (no new API value).
+     */
+    public function test_nothing_runs_without_a_usable_gd_image_library(): void
+    {
+        [$supplier] = $this->catalog();
+        $this->service()->request($supplier->id);
+        $this->app->instance(GdCapabilities::class, new class extends GdCapabilities
+        {
+            protected function types(): int
+            {
+                return IMG_GIF;   // no JPEG / PNG
+            }
+        });
+
+        $this->assertSame(CatalogGenerationService::IMAGE_LIBRARY_UNAVAILABLE, $this->service()->blockedReason());
+        $this->assertSame(['status' => CatalogGenerationService::IMAGE_LIBRARY_UNAVAILABLE, 'recovered' => 0], $this->service()->processNext());
+        $this->artisan('catalogs:generate')->assertFailed();
+        $this->assertSame(CatalogPublicState::REASON_TEMPORARILY_UNAVAILABLE, app(CatalogEligibility::class)->check($supplier));
+
+        Http::assertNothingSent();
+        $this->assertSame(SupplierCatalog::STATUS_QUEUED, $this->row($supplier)->status);
+        $this->assertSame(0, $this->row($supplier)->attempts);
+
+        // A disabled GD function is detected through function_exists, never called.
+        $this->app->instance(GdCapabilities::class, new class extends GdCapabilities
+        {
+            protected function functionExists(string $function): bool
+            {
+                return $function !== 'imagecreatefromstring';
+            }
+        });
+        $this->assertSame(CatalogGenerationService::IMAGE_LIBRARY_UNAVAILABLE, $this->service()->blockedReason());
+
+        $this->app->forgetInstance(GdCapabilities::class);
+        $this->assertNull($this->service()->blockedReason(), 'the real GD of this PHP is usable');
     }
 
     public function test_the_fpdi_parser_is_bound_by_default(): void
