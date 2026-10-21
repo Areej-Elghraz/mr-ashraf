@@ -6,6 +6,7 @@ use App\Traits\PaginatesCollections;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use LogicException;
 
 /**
  * One immutable feed entry per qualifying activation event (see the
@@ -51,6 +52,41 @@ class PlatformNotification extends Model
 
     /** States from which a push may still be attempted. */
     public const PUSH_OPEN_STATES = [self::PUSH_PENDING, self::PUSH_RETRY];
+
+    /** Each type's subject column; the other subject column is always NULL. */
+    public const SUBJECT_COLUMNS = [
+        self::TYPE_PRODUCT_FEATURED => 'product_id',
+        self::TYPE_SUPPLIER_VERIFIED => 'supplier_id',
+    ];
+
+    /**
+     * Type / subject guard (the database CHECK covers only the type; see the
+     * create_platform_notifications_table migration). A row is created with a known type and
+     * only that type's subject; type and subject never change afterwards. A force delete nulls
+     * the subject through the foreign key (ON DELETE SET NULL), not through this model, so the
+     * historical row stays consistent and can still be saved.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (self $notification) {
+            $column = self::SUBJECT_COLUMNS[$notification->type] ?? null;
+
+            if ($column === null) {
+                throw new LogicException("Unknown notification type [{$notification->type}].");
+            }
+
+            if ($notification->exists && $notification->isDirty(['type', 'product_id', 'supplier_id'])) {
+                throw new LogicException('A notification\'s type and subject cannot change.');
+            }
+
+            $other = $column === 'product_id' ? 'supplier_id' : 'product_id';
+
+            if ($notification->getAttribute($other) !== null
+                || (! $notification->exists && $notification->getAttribute($column) === null)) {
+                throw new LogicException("A {$notification->type} notification references only its {$column}.");
+            }
+        });
+    }
 
     protected function casts(): array
     {

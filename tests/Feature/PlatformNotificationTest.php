@@ -895,23 +895,116 @@ class PlatformNotificationTest extends TestCase
         } catch (UniqueConstraintViolationException) {
         }
 
-        // Subject column not matching the type, or an unknown type (CHECK / trigger).
-        foreach ([
-            $row(['activation' => 2, 'supplier_id' => $this->supplier->id]),
-            $row(['type' => 'supplier_verified', 'supplier_id' => $this->supplier->id]),
-            $row(['type' => 'something_else']),
-        ] as $invalid) {
-            try {
-                DB::table('platform_notifications')->insert($invalid);
-                $this->fail('An invalid type/subject combination must be rejected: '.json_encode($invalid));
-            } catch (QueryException $e) {
-                $this->assertNotInstanceOf(UniqueConstraintViolationException::class, $e);
-            }
+        // Unknown type (CHECK / trigger, the same condition on every driver). The type/subject
+        // pairing is not a database rule (MariaDB refuses a CHECK on the nullOnDelete foreign
+        // keys); the model enforces it, see the next test.
+        try {
+            DB::table('platform_notifications')->insert($row(['activation' => 2, 'type' => 'something_else']));
+            $this->fail('An unknown type must be rejected.');
+        } catch (QueryException $e) {
+            $this->assertNotInstanceOf(UniqueConstraintViolationException::class, $e);
         }
 
         $existing = $this->productEvents($product)->sole();
         $this->expectException(QueryException::class);
-        DB::table('platform_notifications')->where('id', $existing->id)->update(['supplier_id' => $this->supplier->id]);
+        DB::table('platform_notifications')->where('id', $existing->id)->update(['type' => 'something_else']);
+    }
+
+    public function test_the_model_keeps_type_and_subject_consistent(): void
+    {
+        $product = $this->featured();
+        $this->admin('POST', "suppliers/{$this->supplier->id}/verify")->assertOk();
+        $productEvent = $this->productEvents($product)->sole();
+        $supplierEvent = $this->supplierEvents($this->supplier)->sole();
+
+        // The service writes only the type's own subject column.
+        $this->assertSame([$product->id, null], [$productEvent->product_id, $productEvent->supplier_id]);
+        $this->assertSame([null, $this->supplier->id], [$supplierEvent->product_id, $supplierEvent->supplier_id]);
+
+        $base = ['activation' => 7, 'title' => 't', 'body' => 'b'];
+        foreach ([
+            ['type' => 'product_featured', 'product_id' => $product->id, 'supplier_id' => $this->supplier->id],
+            ['type' => 'product_featured', 'supplier_id' => $this->supplier->id],
+            ['type' => 'product_featured'],
+            ['type' => 'supplier_verified', 'supplier_id' => $this->supplier->id, 'product_id' => $product->id],
+            ['type' => 'supplier_verified', 'product_id' => $product->id],
+            ['type' => 'supplier_verified'],
+            ['type' => 'something_else', 'product_id' => $product->id],
+        ] as $invalid) {
+            try {
+                PlatformNotification::create($base + $invalid);
+                $this->fail('An inconsistent notification must be rejected: '.json_encode($invalid));
+            } catch (\LogicException) {
+            }
+        }
+
+        // Type and subject never change after recording.
+        foreach ([
+            ['supplier_id' => $this->supplier->id],
+            ['product_id' => null],
+            ['product_id' => $this->product()->id],
+            ['type' => 'supplier_verified', 'product_id' => null, 'supplier_id' => $this->supplier->id],
+        ] as $change) {
+            try {
+                $productEvent->fresh()->forceFill($change)->save();
+                $this->fail('Changing the type or subject must be rejected: '.json_encode($change));
+            } catch (\LogicException) {
+            }
+        }
+
+        $this->assertSame(2, PlatformNotification::count());
+        $this->assertSame(
+            ['product_featured', $product->id, null],
+            [$productEvent->fresh()->type, $productEvent->fresh()->product_id, $productEvent->fresh()->supplier_id],
+        );
+
+        // Other columns can still be written.
+        $productEvent->fresh()->forceFill(['push_attempts' => 1])->save();
+        $this->assertSame(1, $productEvent->fresh()->push_attempts);
+    }
+
+    public function test_force_deleted_subjects_leave_consistent_rows_that_are_never_published(): void
+    {
+        // Published: a Product, a verified Supplier and that Supplier's Featured Product.
+        $product = $this->featured();
+        $otherSupplier = Supplier::factory()->create(['is_verified' => false]);
+        $cascaded = $this->featured($this->product(['supplier_id' => $otherSupplier->id]));
+        $this->admin('POST', "suppliers/{$otherSupplier->id}/verify")->assertOk();
+
+        // Recorded only (hidden at activation), then force-deleted before it becomes visible.
+        $hidden = $this->product();
+        $this->admin('POST', "products/{$hidden->id}/hide")->assertOk();
+        $this->schedule($hidden, -1, 48);
+        $pending = $this->productEvents($hidden)->sole();
+        $this->assertNull($pending->published_seq);
+
+        $events = PlatformNotification::orderBy('id')->get();
+        $this->assertCount(4, $events);
+        $latest = $this->latestId();
+
+        $this->admin('DELETE', "products/{$product->id}/force", ['confirm' => true])->assertOk();
+        $this->admin('DELETE', "products/{$hidden->id}/force", ['confirm' => true])->assertOk();
+        // The Supplier force delete also force-deletes its Products (both foreign keys null).
+        $this->admin('DELETE', "suppliers/{$otherSupplier->id}/force", ['confirm' => true])->assertOk();
+        $this->assertNull(Product::withTrashed()->find($cascaded->id));
+
+        foreach ($events as $event) {
+            $row = $event->fresh();
+            $this->assertSame($event->type, $row->type, 'The type is kept.');
+            $this->assertSame([null, null], [$row->product_id, $row->supplier_id]);
+            $this->assertSame($event->published_seq, $row->published_seq);
+        }
+
+        // Never shown, counted, published or recorded again.
+        $this->assertSame([], $this->feedIds());
+        $this->assertSame(['new_count' => 0, 'latest_id' => $latest], $this->newCount(0));
+        $this->assertSame(0, PlatformNotification::query()->withCurrentVisibleSubject()->count());
+        $this->assertSame(['recorded' => 0, 'published' => 0], $this->sync());
+        $this->assertNull($pending->fresh()->published_seq);
+
+        // The historical rows stay writable for bookkeeping (the guard accepts NULL subjects).
+        $pending->fresh()->forceFill(['push_attempts' => 2])->save();
+        $this->assertSame(2, $pending->fresh()->push_attempts);
     }
 
     /**

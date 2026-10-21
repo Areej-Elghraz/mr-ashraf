@@ -25,8 +25,11 @@ use Illuminate\Support\Facades\Schema;
  * - `pushed_at` / `push_attempts` / `push_last_attempted_at` are push-delivery bookkeeping
  *   for a later FCM integration (no push is sent yet).
  * - Guard (CHECK on MySQL/MariaDB, BEFORE INSERT/UPDATE triggers on SQLite): the type is
- *   known and only that type's subject column may hold a value (it may be NULL after a force
- *   delete).
+ *   known. The same condition on every driver. It cannot also say "only that type's subject
+ *   column holds a value": MariaDB / MySQL refuse a CHECK on a column whose foreign key has
+ *   an ON DELETE action (error 1901 / 3823), and nullOnDelete() is required for the
+ *   force-delete rule above. That pairing is enforced by PlatformNotification (saving guard);
+ *   NotificationService is the only writer.
  */
 return new class extends Migration
 {
@@ -79,7 +82,7 @@ return new class extends Migration
                     CREATE TRIGGER %s BEFORE %s ON platform_notifications
                     FOR EACH ROW WHEN NOT (%s)
                     BEGIN
-                        SELECT RAISE(ABORT, 'platform_notifications: invalid type or subject column');
+                        SELECT RAISE(ABORT, 'platform_notifications: invalid type');
                     END
                     SQL, $trigger, $event, $this->guardCondition('NEW.')));
             }
@@ -92,7 +95,6 @@ return new class extends Migration
 
     private function guardCondition(string $row = ''): string
     {
-        return "({$row}type = 'product_featured' AND {$row}supplier_id IS NULL)"
-            ." OR ({$row}type = 'supplier_verified' AND {$row}product_id IS NULL)";
+        return "{$row}type IN ('product_featured', 'supplier_verified')";
     }
 };
