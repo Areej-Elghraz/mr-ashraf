@@ -24,3 +24,17 @@ Schedule::command('files:clean-orphans')
     ->timezone('UTC')
     ->withoutOverlapping(15)
     ->when(fn () => (bool) config('mr_ashraf.orphan_cleanup.enabled'));
+
+// Deletes only EXPIRED database-cache rows (rate limiters, cooldowns, locks); bounded, never
+// cache:clear. Away from :00 (catalogs:clean) and the 02:30 orphan cleanup.
+Schedule::command('maintenance:prune-cache')
+    ->dailyAt('03:15')
+    ->timezone('UTC')
+    ->withoutOverlapping(30);
+
+// Built-in Sanctum prune: tokens whose expires_at passed more than 24 hours ago (valid access /
+// refresh tokens are never touched; expiry rules are unchanged).
+Schedule::command('sanctum:prune-expired --hours=24')
+    ->dailyAt('03:25')
+    ->timezone('UTC')
+    ->withoutOverlapping(30);

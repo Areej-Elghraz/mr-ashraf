@@ -276,8 +276,10 @@ Checks to do on the server before relying on it (nothing here is assumed about H
    `<php-path> -v` in SSH.
 3. `CACHE_STORE` in production is a shared store (`database` or `file`), **not** `array`:
    `withoutOverlapping` keeps its lock in the cache.
-4. `php artisan schedule:list` shows `notifications:sync`, `notifications:push` and
-   `files:clean-orphans` (02:30 UTC; it only runs once `ORPHAN_CLEANUP_ENABLED=true`).
+4. `php artisan schedule:list` shows `notifications:sync`, `notifications:push`,
+   `files:clean-orphans` (02:30 UTC; it only runs once `ORPHAN_CLEANUP_ENABLED=true`),
+   `maintenance:prune-cache` (03:15 UTC) and `sanctum:prune-expired --hours=24` (03:25 UTC); see
+   "Maintenance and resource hygiene".
 5. Run `php artisan notifications:sync` once by hand. It prints
    `Notifications recorded: N, published: M.`
 
@@ -450,6 +452,110 @@ Use such SAPIs for local development only.
 Keep SMTP fast and reliable (the change-email/phone requests wait for it, and PHP's
 `max_execution_time` also bounds the after-response delivery).
 
+## Maintenance and resource hygiene (S8.4)
+
+**Schedule (`routes/console.php`, all times UTC).** Nothing here runs until the single
+`schedule:run` cron entry exists on the server — it is currently **not** configured on
+Hostinger, and reactivating it is a separate, explicit decision (without it, notification
+sync/push and every task below stay inactive).
+
+| Task | When (UTC) | Overlap protection |
+|---|---|---|
+| `notifications:sync` / `notifications:push` | every minute | `withoutOverlapping(5)` / `(10)` |
+| `files:clean-orphans` | 02:30 daily (only with `ORPHAN_CLEANUP_ENABLED=true`) | `withoutOverlapping(15)` |
+| `maintenance:prune-cache` | 03:15 daily | `withoutOverlapping(30)` + its own cache lock |
+| `sanctum:prune-expired --hours=24` | 03:25 daily | `withoutOverlapping(30)` |
+
+Direct cron entries (unchanged, not through the scheduler): `catalogs:generate` every minute,
+`catalogs:clean` hourly at `:00`.
+
+**`maintenance:prune-cache`** deletes only **expired** rows of the database cache store
+(`cache` and `cache_locks`, `expiration <= now` — exactly the rows Laravel already treats as
+absent / free). Laravel's database store removes an expired row only when the same key is read
+again, so one-off keys (catalog rate limiters per IP and per IP + Supplier, login / OTP
+throttles, forgot-password cooldowns per identifier) otherwise accumulate forever. Unexpired
+entries — OTP codes and grants, cooldowns, active throttles, render budget / pause keys, held
+locks, scheduler mutexes, `forever` values — are never touched. Batches of 500 keys (each
+delete re-checks the expiry, so a key rewritten meanwhile is kept), at most 200 batches / 60 s
+per run, no transaction, no table lock; a larger backlog continues on the next run. It does
+nothing when the cache store is not `database`, and is skipped in maintenance mode.
+`php artisan maintenance:prune-cache --dry-run` only counts the expired rows. **Never use
+`php artisan cache:clear` for this** (it would delete valid OTPs, cooldowns, locks and budgets).
+
+**Sanctum:** the built-in `sanctum:prune-expired --hours=24` deletes tokens whose `expires_at`
+passed more than 24 hours ago. Valid access (2 h) and refresh (14 days) tokens are never touched;
+token lifetimes and authentication are unchanged. Its warning about `sanctum.expiration` not
+being set is expected (tokens carry their own `expires_at`).
+
+**Production logs (`.env` only, no code change).** Today `LOG_STACK=single` writes one
+`storage/logs/laravel.log` that is never rotated (catalog downloads alone add one line each).
+Set in the production `.env`:
+
+```dotenv
+LOG_CHANNEL=stack
+LOG_STACK=daily
+LOG_DAILY_DAYS=14
+LOG_LEVEL=info
+```
+
+then `php artisan config:cache`. Logs go to `storage/logs/laravel-YYYY-MM-DD.log`; files older
+than 14 days are removed automatically. `info` keeps the catalog, cleanup and maintenance
+summary lines that are needed for troubleshooting (`warning` would drop them; the application
+writes no `debug` lines). The existing `laravel.log` is **not** touched by the rotation:
+download / archive it when convenient and remove it by hand only after that. The web PHP and the
+CLI PHP must run as the same user so either can create the day's file.
+
+**Maintenance mode and deploys.** Scheduler tasks never run in maintenance mode.
+`catalogs:generate` and `catalogs:clean` (direct cron) skip new runs too (exit 0,
+`catalog.skipped_maintenance` in the log), and a real `files:clean-orphans` run is refused
+(`maintenance_mode`; `--dry-run` still works). A run that **already started** before
+`php artisan down` is not interrupted: a catalog worker holds the `catalog-pdf-worker` lock for
+the whole attempt (up to `CATALOG_WORKER_LOCK_SECONDS`, 900 s) and its row lease (up to
+`CATALOG_LEASE_SECONDS`, 600 s); a normal attempt ends well before (image preparation ≤ 240 s,
+render ≤ 120 s). **Elapsed time is not proof that a process has finished**, and a row's
+`status = 'generating'` alone is not a gate either: a worker that died leaves its row
+`generating` until the next `catalogs:generate` run recovers it — and that run is skipped in
+maintenance mode.
+
+**Deploy gate (all checks must pass; nothing here changes data):**
+
+1. `php artisan down`.
+2. **No application process is running** (the definitive check). In SSH, as the site's user:
+
+   ```bash
+   ps -eo pid,etime,args | grep -E 'artisan (catalogs:|files:clean-orphans|files:restore-quarantine|maintenance:prune-cache|sanctum:prune-expired|notifications:|schedule:run)' | grep -v grep
+   ```
+
+   It must print nothing. If it lists a process, do not deploy; check again later.
+3. **No active catalog worker lock and no active generation lease** (read-only SQL):
+
+   ```sql
+   SELECT COUNT(*) FROM cache_locks
+    WHERE `key` LIKE '%catalog-pdf-worker' AND expiration > UNIX_TIMESTAMP();
+   SELECT COUNT(*) FROM supplier_catalogs
+    WHERE status = 'generating' AND lease_expires_at > UTC_TIMESTAMP();
+   ```
+
+   Both must be 0. The lock key carries the cache prefix (`CACHE_PREFIX`, by default
+   `{APP_NAME slug}-cache-`), hence the `LIKE`. `lease_expires_at` is stored in UTC.
+4. A row that is `generating` with an **expired** lease while no process is running (step 2) is
+   a worker that ended abnormally. It does **not** block the deploy: after `php artisan up`, the
+   next `catalogs:generate` run recovers it through the existing lease rules (retry with backoff,
+   or failed after the maximum attempts).
+5. **A process that does not finish** (still listed long after its expected end, e.g. beyond the
+   15-minute worker lock): stay in maintenance mode and **investigate manually** (its log lines,
+   what it is waiting for, database and network state) before deciding anything. Do not kill it
+   as a routine step, and do not deploy around it.
+6. Only then: update the code, `composer install --no-dev`, `php artisan migrate --force`,
+   `php artisan config:cache` (and `route:cache` / `view:cache` as usual).
+7. `php artisan up`. Leases, retries, the worker lock and every cleanup rule continue unchanged.
+
+**Verify on Hostinger staging before relying on this gate:** that `ps` (with `-eo pid,etime,args`)
+lists the account's own CLI processes started by hPanel cron in SSH, that the exact
+`cache_locks.key` value of the worker lock matches the `LIKE` pattern (inspect it once while a
+worker runs), and that `lease_expires_at` compares correctly with `UTC_TIMESTAMP()` on the
+production MariaDB session time zone.
+
 ## Admin seed credentials
 
 `php artisan db:seed` creates the single Admin from `ADMIN_SEED_EMAIL`, `ADMIN_SEED_PHONE`
@@ -489,6 +595,8 @@ existing notification `schedule:run` entry unchanged):**
   on `retry` / `failed` / `lease_lost` / missing renderer or parser.
 - `catalogs:clean` deletes only private files no row references any more and older than
   `CATALOG_CLEAN_GRACE_MINUTES` (default 60), so a download in progress is never cut off.
+- Both skip new runs while the application is in maintenance mode (exit 0); a run already in
+  progress finishes under its lease — see "Maintenance and resource hygiene" for the deploy order.
 - Uses the full path of the PHP **CLI** binary matching the site's PHP (8.4.1 or later; the
   locked dependencies need it). No subprocess is used (`proc_open` may stay disabled).
 

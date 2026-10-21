@@ -21,6 +21,15 @@ class CleanCatalogs extends Command
 
     public function handle(CatalogPdfStorage $storage, CatalogImageCache $images): int
     {
+        // Direct cron entry: never clean while in maintenance mode (a migration may be changing
+        // supplier_catalogs, so the referenced set could be incomplete).
+        if (app()->isDownForMaintenance()) {
+            Log::info('catalog.skipped_maintenance', ['command' => $this->getName()]);
+            $this->info('Catalog cleanup skipped: maintenance mode.');
+
+            return self::SUCCESS;
+        }
+
         // Read before listing the files: a file published after this read is younger than the grace period.
         $referenced = array_fill_keys(
             DB::table('supplier_catalogs')->whereNotNull('pdf_path')->pluck('pdf_path')->all(),

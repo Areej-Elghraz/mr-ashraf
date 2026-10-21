@@ -60,6 +60,10 @@ class OrphanImageCleaner
         if (! $dryRun && ! $this->config['enabled']) {
             return $this->finish($report, 'disabled', 'cleanup_disabled');
         }
+        // The scheduler already skips it in maintenance mode; a manual real run is refused too.
+        if (! $dryRun && app()->isDownForMaintenance()) {
+            return $this->finish($report, 'stopped', 'maintenance_mode');
+        }
 
         $lock = null;
         if (! $dryRun) {

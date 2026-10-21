@@ -240,6 +240,18 @@ return [
     ],
 
     /*
+    | maintenance:prune-cache (App\Console\Commands\PruneExpiredCache): deletes only EXPIRED rows of
+    | the database cache store, in bounded batches (scheduled 03:15 UTC once schedule:run runs).
+    */
+    'maintenance' => [
+        'cache_prune' => [
+            'batch' => 500,
+            'max_batches' => 200,
+            'deadline_seconds' => 60,
+        ],
+    ],
+
+    /*
     | notifications:push (App\Services\NotificationPushService); FCM credentials are in
     | config/services.php `fcm`. A published notification is pushed at most once, within
     | `max_age_minutes` of its publication; ambiguous outcomes are never retried.
