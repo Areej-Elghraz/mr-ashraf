@@ -144,7 +144,7 @@ GET /api/v1/public/products?search=دولاب%20زان
 
 **Admin / Trash:** زي ما هو: المميّز حالياً الأول ← الأحدث ← `id` (حتى مع `new=1` أو `search`).
 
-**Cursor:** ابعت `links.next` / `next_cursor` مع **نفس** الـ params. لو قلبت البحث (شغّلته/شيلته) أو عندك cursor من قبل تغيير الترتيب ⇒ **422** `errors.code: "INVALID_CURSOR"` ⇒ ابدأ من الصفحة الأولى (من غير `cursor`). التفاصيل في [08](08-errors-and-shared-rules.md#invalid_cursor).
+**Cursor:** ابعت `links.next` / `next_cursor` مع **نفس** الـ params. لو قلبت البحث (شغّلته/شيلته) أو عندك cursor من قبل تغيير الترتيب ⇒ **422** `errors.code: "INVALID_CURSOR"` ⇒ ابدأ من الصفحة الأولى (من غير `cursor` ومن غير `featured_reference_time`، بنفس باقي الفلاتر؛ الصفحة الأولى بترجع `featured_reference_time` جديد). التفاصيل في [08](08-errors-and-shared-rules.md#invalid_cursor).
 
 ### `featured_reference_time` (مهم للـ cursor)
 - الصفحة الأولى (من غير `cursor`) ⇒ السيرفر بيولّد وقت ويرجّعه في `meta.featured_reference_time` (unix seconds int).
