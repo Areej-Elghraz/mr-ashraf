@@ -18,7 +18,9 @@ eligibility, retry permission or generation policy itself.
 | Download | `GET /api/v1/public/suppliers/{supplier}/catalog/download` | computes the catalog content, streams the PDF | 10 / 30 |
 
 `{supplier}` is the numeric Supplier id. Both limits apply: the first per client IP **and**
-supplier, the second per client IP across all suppliers.
+supplier, the second per client IP across all suppliers. These four routes have **only** these
+limits: they do not use or consume the general public read budget (120 requests per minute per
+client IP, shared by the other public routes — `docs/frontend-api/08-errors-and-shared-rules.md`).
 
 ## Common rules
 

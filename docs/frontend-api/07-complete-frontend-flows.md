@@ -236,8 +236,12 @@ state = { search, category_ids[], supplier_ids[], price_ranges[], featured, new 
    وقف لما links.next === null
 ```
 - الـ search: ابعت اللي المستخدم كتبه زي ما هو (debounce ~300ms). السيرفر بيعمل الـ matching.
+- **حد الـ search 100 حرف:** اعمل العدّ بـ `[...value].length` (Unicode code points — زي السيرفر)، مش `value.length` ولا `maxlength` في HTML (بيعدّوا UTF-16 units)، ومتعملش `normalize()` للنص. أكتر من 100 ⇒ 422 `errors.search`. نفس الحد في بحث الموردين والتصنيفات.
+- كل فلتر array (`category_ids[]`, `supplier_ids[]`, `price_ranges[]`) **max 50 عنصر** ⇒ غير كده 422 ([08](08-errors-and-shared-rules.md#filter_limits)).
 - اختيار تصنيف رئيسي بيشمل أبناؤه أوتوماتيك.
 - Price ranges: `price_ranges[0][min]=0&price_ranges[0][max]=5000&price_ranges[1][min]=10000`.
+- **422 `INVALID_CURSOR`** وانت بتعمل scroll (`errors.code === "INVALID_CURSOR"`) ⇒ ابدأ من الصفحة الأولى مرة واحدة بنفس الفلاتر من غير `cursor` ومن غير `featured_reference_time` — الخطوات بالتفصيل في [08 — INVALID_CURSOR](08-errors-and-shared-rules.md#invalid_cursor).
+- **429:** كل الـ public routes (ما عدا الكتالوج) بتتشارك **120 طلب/دقيقة لكل IP**. لو جه 429 ⇒ وقّف الـ scroll/الطلبات الجديدة، اقرا `errors.retry_after_seconds` (مفيش header `Retry-After`)، استنى المدة دي وبعدين كمّل؛ متعملش retry أوتوماتيك في loop. الهوم فوق = ~6 طلبات، فالاستخدام العادي بعيد عن الحد ([08](08-errors-and-shared-rules.md#rate_limits)).
 
 **صفحة التصنيف:**
 ```
@@ -278,3 +282,11 @@ state = { search, category_ids[], supplier_ids[], price_ranges[], featured, new 
 ⇐ 200 { title, description, image }
 ⇐ 422 ⇒ title ≤ 30، description ≤ 70، image ≤ 2MB، null مرفوض
 ```
+
+---
+
+## 11) Notifications و Catalog PDF
+
+- **الإشعارات (Flutter):** الـ flow كامل (أول تشغيل، الـ badge بـ `new-count`، الـ feed، والـ FCM) في [12-notifications.md](12-notifications.md). `notifications` و`new-count` بيتحسبوا من رصيد الـ 120 طلب/دقيقة — خلّي الـ polling بتاع `new-count` على فترات معقولة (مثلاً لما التطبيق يفتح أو كل دقيقة أو أكتر)، مش كل ثانية.
+- **إشعارات التمييز المستقبلي:** منتج تمييزه بيبدأ في وقت مستقبلي، أو منتج/مورد كان مخفي وقت التفعيل واتظهر بعدين، بيتنشر إشعاره من الـ scheduler بتاع السيرفر بس. طول ما الـ cron بتاع السيرفر مش شغال، الإشعارات دي **مش مضمون تتنشر** (التمييز نفسه وعلامة `is_featured` شغالين عادي). الإشعار اللي بيتنشر وقت الحفظ (منتج ظاهر تمييزه بدأ دلوقتي، أو مورد ظاهر اتوثّق) مش محتاج الـ scheduler.
+- **كتالوج المورد PDF:** الـ flow (eligibility ⇒ request ⇒ polling بالـ status ⇒ download) والحالات والأخطاء في [catalog-api.md](../catalog-api.md). routes الكتالوج ليها حدودها الخاصة وبتبعت `Retry-After`، ومش بتسحب من رصيد الـ 120.

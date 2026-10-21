@@ -1,5 +1,7 @@
 # 09 — Route Coverage & Open Questions
 
+> 🕰️ **سجل تاريخي — 2026-10-08 (commit `ed79528`).** الملف ده محفوظ زي ما هو كجرد وقتها: الأرقام (89 route) وجملة "Catalog / Notifications مفيش endpoint" كانت صح **ساعتها** بس. الجرد الحالي: **96** route (12 auth + 24 public + 60 admin)، ومنهم الإشعارات ([12](12-notifications.md)) والكتالوج ([catalog-api.md](../catalog-api.md)) — شوف [00-overview.md](00-overview.md). الـ rate limits وحدود البحث والفلاتر الحالية في [08](08-errors-and-shared-rules.md#rate_limits).
+
 ## مصدر الجرد
 
 ```

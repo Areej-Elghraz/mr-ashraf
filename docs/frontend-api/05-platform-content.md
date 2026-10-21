@@ -1,4 +1,4 @@
-# 05 — Platform Content + Admin Utilities (22 endpoint)
+# 05 — Platform Content + Admin Utilities (23 endpoint)
 
 | # | Method | Path | Auth |
 |---|---|---|---|
@@ -24,8 +24,10 @@
 | 20 | GET | `/api/v1/admin/dashboard/statistics` | access |
 | 21 | GET | `/api/v1/admin/governorates` | access |
 | 22 | GET | `/api/v1/admin/trashed-counts` | access |
+| 23 | GET | `/api/v1/admin/validation-limits` | access |
 
 > الـ Hero في [06-hero.md](06-hero.md).
+> الـ public endpoints (1–6) بتتحسب من رصيد الـ public API: 120 طلب/دقيقة لكل IP ([08](08-errors-and-shared-rules.md#rate_limits)). اعمل cache للمحتوى الثابت (contact / social / app links).
 > كل الـ endpoints دي **مش paginated** — `data` object أو array مباشرة، **مفيش `meta`/`links`**.
 
 ---

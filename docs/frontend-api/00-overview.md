@@ -13,14 +13,19 @@
 | [02-categories.md](02-categories.md) | التصنيفات Public + Admin (15 endpoint) |
 | [03-products.md](03-products.md) | المنتجات Public + Admin + الصور (20 endpoint) |
 | [04-suppliers.md](04-suppliers.md) | الموردين Public + Admin، ومعاهم منتجات/تصنيفات المورد (17 endpoint) |
-| [05-platform-content.md](05-platform-content.md) | About, Contact, Social links, App links, FAQs, Statistics, Dashboard, Governorates, Trashed counts (22 endpoint) |
+| [05-platform-content.md](05-platform-content.md) | About, Contact, Social links, App links, FAQs, Statistics, Dashboard, Governorates, Trashed counts, Validation limits (23 endpoint) |
 | [06-hero.md](06-hero.md) | الـ Hero (الواجهة الرئيسية) Public + Admin (3 endpoint) |
 | [07-complete-frontend-flows.md](07-complete-frontend-flows.md) | السيناريوهات الكاملة خطوة بخطوة |
-| [08-errors-and-shared-rules.md](08-errors-and-shared-rules.md) | شكل الـ response، الأخطاء، الـ pagination، الملفات، التواريخ … |
-| [09-route-coverage-and-open-questions.md](09-route-coverage-and-open-questions.md) | جرد كل الـ routes (89)، المعطّل، الملاحظات والأسئلة المفتوحة |
-| [12-notifications.md](12-notifications.md) | الإشعارات العامة: الـ feed وعدد الجديد (2 endpoint) |
+| [08-errors-and-shared-rules.md](08-errors-and-shared-rules.md) | شكل الـ response، الأخطاء، الـ pagination، حدود البحث والفلاتر، الـ rate limits، الملفات، التواريخ … |
+| [12-notifications.md](12-notifications.md) | الإشعارات العامة: الـ feed وعدد الجديد + FCM (2 endpoint) |
+| [../catalog-api.md](../catalog-api.md) | كتالوج المورد PDF: eligibility / request / status / download (4 endpoint، بالإنجليزي) |
+| [09-route-coverage-and-open-questions.md](09-route-coverage-and-open-questions.md) | 🕰️ **سجل تاريخي** (2026-10-08، 89 route وقتها): جرد الـ routes والأسئلة المفتوحة |
+| [10-contract-review-and-ui-mapping.md](10-contract-review-and-ui-mapping.md) | 🕰️ **سجل تاريخي** (2026-10-09): مراجعة الـ contract وربطه بالـ UI |
+| [11-final-verification-report.md](11-final-verification-report.md) | 🕰️ **سجل تاريخي** (2026-10-09): تقرير التحقق وقت التسليم |
 
-**إجمالي الـ endpoints الشغالة: 91** (12 auth + 20 public + 59 admin) — مطابق لـ `php artisan route:list --path=api --except-vendor` ("Showing [91] routes").
+**إجمالي الـ endpoints الشغالة: 96** (12 auth + 24 public + 60 admin) — مطابق لـ `php artisan route:list --path=api/v1`. الـ 24 public = 20 route عامة (بتتشارك رصيد 120 طلب/دقيقة لكل IP) + 4 routes للكتالوج (ليها حدودها الخاصة) — [08](08-errors-and-shared-rules.md#rate_limits). التوزيع: 01 (12) + 02 (15) + 03 (20) + 04 (17) + 05 (23) + 06 (3) + 12 (2) + الكتالوج (4).
+
+الملفات 09–11 تقارير اتعملت يومي 8–9 أكتوبر 2026 ومحفوظة كسجل؛ أرقامها (89 route، عدد التستات) وقتها. المرجع الحالي هو 00–08 و12 وcatalog-api.md.
 
 ## Base URL
 
@@ -85,10 +90,10 @@
 
 ## اللي **مش موجود** في الـ API (متدورش عليه)
 
-- **Catalog** — مش متنفذ. مفيش أي endpoint.
-- **Notifications** — مش متنفذ. مفيش أي endpoint.
 - مفيش cart / checkout / orders / payments / حسابات عملاء / رسائل.
-- 5 routes **متعطلة عن قصد** (موجودة كـ comments في `routes/api.php`) — بترجع 404 لو اتطلبت:
+- مفيش device tokens ولا endpoint لتسجيل الأجهزة للإشعارات (الـ push بيتبعت لـ FCM topic — [12](12-notifications.md)).
+- (الكتالوج PDF والإشعارات **متنفذين**: [catalog-api.md](../catalog-api.md) و[12-notifications.md](12-notifications.md).)
+- 5 routes **متعطلة عن قصد** (موجودة كـ comments في `routes/api.php`) — مش من الـ 96، وبترجع 404 لو اتطلبت:
   - `GET /api/v1/public/categories/{category}/products`
   - `GET /api/v1/public/categories/{category}/suppliers`
   - `GET /api/v1/admin/categories/trashed/{id}`

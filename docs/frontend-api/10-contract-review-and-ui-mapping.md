@@ -1,5 +1,7 @@
 # 10 — Contract Review & UI Mapping (Read-only review)
 
+> 🕰️ **سجل تاريخي — 2026-10-09 (commit `ed79528`).** النتائج تحت محفوظة زي ما اتسجلت وقتها. للسلوك الحالي ارجع لـ 00–08 و12 و[catalog-api.md](../catalog-api.md). أهم اللي اتغير بعدها: الإشعارات والكتالوج اتنفذوا، والـ public API بقى ليها rate limit (120 طلب/دقيقة لكل IP) وحدود للبحث (100 حرف) والفلاتر (50 عنصر) — [08](08-errors-and-shared-rules.md#rate_limits).
+
 > **نوع المراجعة:** قراءة فقط. مفيش أي تعديل في الكود أو التستات أو الداتابيز أو باقي ملفات الدليل.
 > **الأساس:** commit `ed79528` + قراءة الكود + تجارب حقيقية على نسخة test (in-memory SQLite، ملف probe مؤقت برّه الريبو).
 > **التاريخ:** 2026-10-09.
@@ -496,7 +498,7 @@ $includes = array_values(array_intersect($request->includes, ['supplier','catego
 | Route فرونت مش موجود | الفرونت | صفحة 404 |
 | Show رجع 404 (`غير موجود.` / `القسم غير متاح.` / `المورد غير متاح.`) | API | صفحة 404 (ممكن تعرض الـ `message`) |
 | 422 في public list | API | غالباً bug في الـ params — log + اعرض القايمة فاضية/رسالة عامة |
-| 429 | API (مش متوقع في الـ public) | رسالة + retry بعد `errors.retry_after_seconds` |
+| 429 | API — **تحديث:** بقى متوقع في الـ public (رصيد 120 طلب/دقيقة لكل IP — [08](08-errors-and-shared-rules.md#rate_limits)) | رسالة + retry بعد `errors.retry_after_seconds` |
 | 500 | API | صفحة خطأ عامة + "حاول تاني" |
 | Network/timeout | الفرونت | صفحة خطأ عامة |
 

@@ -10,7 +10,7 @@
 | 4 | POST | `/api/v1/auth/logout` | access | — |
 | 5 | POST | `/api/v1/auth/forgot-password` | none | 3 / دقيقة |
 | 6 | POST | `/api/v1/auth/verify-otp` | none | 5 / دقيقة |
-| 7 | POST | `/api/v1/auth/reset-password` | none | — |
+| 7 | POST | `/api/v1/auth/reset-password` | none | 5 / دقيقة |
 | 8 | POST | `/api/v1/auth/change-password` | access | — |
 | 9 | POST | `/api/v1/auth/change-email` | access | cooldown OTP |
 | 10 | POST | `/api/v1/auth/change-email/verify` | access | — |
@@ -266,6 +266,7 @@
 |---|---|---|
 | 422 | باسورد قصير / مش متطابق | `errors.password: ["يجب أن يكون طول كلمة المرور على الأقل 8 حرفًا.", "تأكيد كلمة المرور غير متطابق."]` |
 | 400 | token غلط / منتهي / اتستخدم | `message: "رمز استعادة كلمة المرور غير صحيح أو منتهي الصلاحية."` |
+| 429 | أكتر من 5 requests في الدقيقة (لكل IP) | رسالة الـ throttle + `retry_after_seconds` (مفيش header `Retry-After`) |
 
 **F.** بعد النجاح ⇒ صفحة الدخول. كل الـ sessions القديمة اتلغت.
 

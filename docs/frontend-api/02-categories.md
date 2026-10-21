@@ -75,7 +75,7 @@
 
 | Param | Type | Rules | الافتراضي |
 |---|---|---|---|
-| `search` | string | nullable — بيدور في اسم التصنيف **و** اسم الأب **و** أسماء الأبناء (literal, contains) | — |
+| `search` | string | nullable، **max 100 حرف** (Unicode code points) — بيدور في اسم التصنيف **و** اسم الأب **و** أسماء الأبناء (literal, contains). أطول ⇒ 422 `errors.search` ([08](08-errors-and-shared-rules.md#filter_limits)) | — |
 | `parent_only` | boolean | `1` ⇒ Parents بس. لو مش مبعوت ⇒ كل التصنيفات (Parents + Children) | — |
 | `parent_id` | integer | لازم يكون id موجود ⇒ أبناء الـ Parent ده بس | — |
 | `includes[]` | array | `children`, `parent`, `products` — أي حاجة تانية ⇒ 422 | — |
@@ -86,6 +86,8 @@
 | `cursor` | string | من `meta.next_cursor` | — |
 
 ⚠️ مفيش "هات الكل": `paginate=0` بيرجع أول `limit` عنصر (default 4، max 16). لو محتاج أكتر، امشي بالـ cursor.
+
+نفس الـ params دي (ومنها حد الـ `search`) على `GET /api/v1/public/suppliers/{id}/categories` (شوف [04](04-suppliers.md)). الـ public routes بتتحسب من رصيد الـ 120 طلب/دقيقة لكل IP ([08](08-errors-and-shared-rules.md#rate_limits)).
 
 ### الترتيب
 | السياق | الترتيب |

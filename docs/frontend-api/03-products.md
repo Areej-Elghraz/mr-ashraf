@@ -104,10 +104,10 @@
 
 | Param | Type | Rules | المعنى |
 |---|---|---|---|
-| `search` | string | nullable | بيدور (contains، literal) في: اسم المنتج، اسم المورد، مسؤول المورد (`manager`)، اسم التصنيف، واسم التصنيف الأب. **مش** في الوصف |
-| `category_ids[]` | int[] | | OR. Parent ⇒ هو + أبناؤه المباشرين. Child ⇒ هو بس |
-| `supplier_ids[]` | int[] | | OR |
-| `price_ranges[i][min]` / `price_ranges[i][max]` | number ≥ 0 | `max ≥ min` | كل range: `min ≤ price ≤ max`؛ الـ ranges بينهم OR. ينفع range بـ min بس أو max بس |
+| `search` | string | nullable، **max 100 حرف** (Unicode code points) | بيدور (contains، literal) في: اسم المنتج، اسم المورد، مسؤول المورد (`manager`)، اسم التصنيف، واسم التصنيف الأب. **مش** في الوصف |
+| `category_ids[]` | int[] | **max 50 عنصر** | OR. Parent ⇒ هو + أبناؤه المباشرين. Child ⇒ هو بس |
+| `supplier_ids[]` | int[] | **max 50 عنصر** | OR |
+| `price_ranges[i][min]` / `price_ranges[i][max]` | number ≥ 0 | `max ≥ min`، **max 50 range** | كل range: `min ≤ price ≤ max`؛ الـ ranges بينهم OR. ينفع range بـ min بس أو max بس |
 | `new` | boolean | | `1` جديد بس، `0` غير الجديد بس |
 | `featured` | boolean | | `1` المميز حالياً بس، `0` غير المميز بس |
 | `includes[]` | | `supplier`, `category`, `images`, `mainImage`, `galleryImages`, `deliveryAreas` | |
@@ -117,6 +117,8 @@
 | `featured_reference_time` | int (unix seconds) | **required لو `cursor` موجود** | راجع تحت |
 
 الفلاتر كلها **AND** بين بعض (وجوه كل فلتر array = OR).
+
+الحدود دي (`search` ≤ 100 حرف، وكل array ≤ 50) على كل collections المنتجات: Public index و`suppliers/{id}/products` و`similar-products` و`supplier-other-products`، والـ Admin index و`trashed`. تخطيها ⇒ 422 على مفتاح الـ param (`errors.search`, `errors.category_ids` …) — التفاصيل والرسائل في [08](08-errors-and-shared-rules.md#filter_limits). الـ public routes بتتحسب من رصيد الـ 120 طلب/دقيقة لكل IP ([08](08-errors-and-shared-rules.md#rate_limits)).
 
 **أمثلة**
 ```

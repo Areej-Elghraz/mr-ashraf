@@ -94,6 +94,11 @@ Product, Supplier, and Category COLLECTION endpoints:
 - Trash collections: `meta.total_trashed` = total distinct currently soft-deleted records of that module, before optional narrowing filters.
 - Aggregate admin trash counts: `GET /api/v1/admin/trashed-counts`.
 
+### Request bounds and rate limits
+
+- Index request bounds (`App\Support\LimitPolicy`, `config('mr_ashraf.index_filters')`): `search` max 100 characters (`LimitPolicy::searchRules()`) and `supplier_ids[]` / `category_ids[]` / `price_ranges[]` max 50 items (`LimitPolicy::filterArrayRules()`) in `ProductIndexRequest`, `SupplierIndexRequest` and `CategoryIndexRequest` — shared by the Public, Admin and nested collections. Reuse these helpers for any new index filter; never hardcode the numbers. Exceeding them is a standard 422 on the param key. `SupplierIndexRequest` checks `category_ids.*` existence with ONE query for the whole array (same key and message as `exists:categories,id`).
+- Public read API: the 20 non-catalog `public/*` routes share the named limiter `public-api` (per client IP, `config('mr_ashraf.public_api.rate_limit_per_minute')`, env `PUBLIC_API_RATE_LIMIT_PER_MINUTE`, default 120; `AppServiceProvider`). The 4 catalog routes keep only their own limiters (`catalog-*`) and must never be added to `public-api`. Auth throttles (login 5, forgot-password 3, verify-otp 5, reset-password 5 per minute) are in `routes/api.php`; Admin routes are not throttled. A 429 uses the standard envelope with `errors.retry_after_seconds` (a `Retry-After` header only on catalog routes). Limits key on the connection IP; trusted proxies are not configured (changing that needs a separate review).
+
 ### Foreign-key response rule
 
 Requests and filters may accept FK IDs. Responses must NOT expose raw relationship FK fields (`supplier_id`, `category_id`, `parent_id`). Each resource's own `id` stays. Represent relationships via Resources/relationship objects.
@@ -166,6 +171,12 @@ Requests and filters may accept FK IDs. Responses must NOT expose raw relationsh
 - `parent_categories_count` uses the same conceptual distinct mapped Parent set.
 - Public derived categories/counts use canonical publicly eligible Products. Admin active derived categories/counts use non-soft-deleted Products, including hidden ones. Trashed derivation follows section 10.1.
 - Category Resources serialized inside Supplier categories carry GLOBAL Category counts for the current context (Public/Admin/Trashed) — never counts restricted to that Supplier.
+
+### 7.1 Supplier catalog PDF
+
+- Public, account-free API (contract: `docs/catalog-api.md`): `GET /public/suppliers/{supplier}/catalog/eligibility`, `POST` / `GET /public/suppliers/{supplier}/catalog` (request / Smart Polling status) and `GET …/catalog/download`. `{supplier}` is a numeric id (no model binding). Every response is `Cache-Control: private, no-store`; each route has two limits (per IP + Supplier and per IP; `config('mr_ashraf.catalog.public')`).
+- Readiness (`App\Support\Catalog\CatalogReadiness`, evaluated on one consistent snapshot): feature enabled, a public Supplier with at least `catalog.min_products` (8) publicly eligible Products, a Supplier `catalog_cover`, a `catalog_cover` on every Parent Category in its catalog, and every mandatory image present with a valid path (see the class for the full list).
+- Generation is on demand only (never on Admin edits): the request records it in `supplier_catalogs`; the direct-cron worker `catalogs:generate` (`App\Services\CatalogGenerationService`) makes at most one attempt per run under a global cache lock and fenced row leases, renders through Cloudflare Browser Run, and stores the PDF on the private `catalogs` disk. `catalogs:clean` removes superseded PDFs and image-cache entries. Delivery (`App\Services\CatalogDeliveryService`) recomputes the content key before serving a download. The whole feature is off unless `CATALOG_ENABLED=true`. No queue worker, WebSocket or long-running process.
 
 ## 8. Product domain
 
@@ -306,6 +317,14 @@ All platform content is Admin-managed. Do not turn any of it into a page builder
 - Terms of Service: managed platform content (required). Inspect the current implementation before working on it; do not invent its structure — ask if it is undefined.
 - Platform statistics (public): counts follow the public listing eligibility — `products_count` = publicly eligible Products (`Product::publiclyEligible()`); `categories_count` = publicly eligible NON-EMPTY Categories, Parents AND Children (`Category::publiclyEligible()->withPublicProducts()`, a Child requires an eligible Parent; same set as the public Category listings); `suppliers_count` = ALL public Suppliers (`Supplier::public()`), including Suppliers with zero Products (verification is not a condition). Hidden / soft-deleted / ineligible records are never counted. Years of experience derive from the About start information as established.
 
+### 13.1 Notification feed
+
+- Public feed `GET /public/notifications` (cursor collection, newest publication first) and `GET /public/notifications/new-count` (`after_id` → `new_count`, `latest_id`); contract in `docs/frontend-api/12-notifications.md`. Types: `product_featured` (subject `product_id`) and `supplier_verified` (subject `supplier_id`).
+- `App\Services\NotificationService` is the ONLY writer: it records one immutable row per activation (`products.featured_activation_seq` / `suppliers.verification_seq`) inside the subject's write transaction, and publishes it (`published_seq`, allocated under the `platform_notification_locks` row) when the subject is publicly visible and the activation is still current. Write-time recording happens in `ProductService` / `SupplierService`; `notifications:sync` (scheduler, every minute) publishes future Featured starts and subjects shown later — without the scheduler those are not published.
+- Type / subject consistency: the database CHECK restricts only `type` (MariaDB refuses a CHECK on the `nullOnDelete()` foreign-key columns); the `PlatformNotification` saving guard requires a known type, only that type's subject column on create, and forbids changing `type` / `product_id` / `supplier_id` later. Bulk updates (publication, push bookkeeping) never touch those columns.
+- Force delete: the foreign key nulls the subject; the row stays as history (type kept), never reappears in the feed or `new_count`, is never published or recorded again, and an open push expires as `subject_deleted`. A reused id is a new subject.
+- FCM push (`notifications:push`, `App\Services\NotificationPushService`, `App\Support\Fcm`) sends each published, visible notification at most once to a topic; off unless `FCM_ENABLED=true`.
+
 ## 14. Canonical code map (verify names at task time)
 
 These are the intended sources of truth. Inspect them before changing related behavior; extend them rather than creating parallel logic.
@@ -324,6 +343,11 @@ These are the intended sources of truth. Inspect them before changing related be
 | Expired database-cache pruning (never `cache:clear`), Sanctum token pruning, maintenance-mode guards for the direct-cron catalog commands and destructive orphan runs | `App\Console\Commands\PruneExpiredCache` (`maintenance:prune-cache`), `routes/console.php`, `GenerateCatalogs` / `CleanCatalogs`; schedule and production log settings in `docs/deployment.md` |
 | Orphan public-image cleanup (quarantine, purge, restore; off by default; hard stops, ratio checks, first-run approval, APP_KEY-keyed owner hash; no-clobber restore) | `App\Services\OrphanImageCleaner`, `App\Support\Storage\OrphanQuarantine`, `ImageStorage::referenceColumns()` (every image column; add new ones here), `files:clean-orphans`, `files:restore-quarantine`; procedure in `docs/deployment.md` |
 | Public search relevance / literal LIKE matching | `App\Support\SearchRelevance`, `App\Support\LikeSearch` |
+| Index request bounds (search length, filter-array size, collection / preview limits) | `App\Support\LimitPolicy`; `config('mr_ashraf.index_filters')` (search and filter-array bounds), `config('mr_ashraf.collection_limit')` / `config('mr_ashraf.relationship_preview_limit')` (collection and preview limits) |
+| Public read rate limiter (`public-api`) and catalog limiters | `App\Providers\AppServiceProvider`, `routes/api.php` |
+| Notification recording / publication (only writer), feed model and guard | `App\Services\NotificationService`, `App\Models\PlatformNotification`, `notifications:sync` |
+| FCM push delivery | `App\Services\NotificationPushService`, `App\Support\Fcm`, `notifications:push` |
+| Catalog PDF readiness, generation worker, delivery and status | `App\Support\Catalog\CatalogReadiness`, `App\Services\CatalogGenerationService` (`catalogs:generate`, `catalogs:clean`), `App\Services\CatalogDeliveryService`, `App\Support\CatalogDelivery`; procedure in `docs/deployment.md` |
 | Response envelope & collection formatting | `App\Traits\ApiResponseTrait` (`successResponse`, `errorResponse`, `formatCollectionResponse`), `ProductResource::formatCollectionData` |
 | API error mapping | `bootstrap/app.php` (`withExceptions`) |
 | Morph map, resource wrapping | `App\Providers\AppServiceProvider` |
@@ -360,6 +384,7 @@ These are the intended sources of truth. Inspect them before changing related be
   - cover `paginate=false` when collection formatting is affected;
   - cover overlapping provenance when lifecycle behavior is affected.
 - Tests using `actingAs()` bypass Sanctum ability checks; use real tokens when token abilities are what's being tested.
+- Optional MariaDB verification (never against a real database): `CatalogGenerationMariaDbTest` runs only with `MARIADB_VERIFY=1` and passes `Tests\Support\MariaDbGate` (expected port / database / user / datadir / version, an isolated `127.0.0.1` scratch database, only its grants) before `migrate:fresh`. Other suites run against MariaDB only with the same verified environment and without the tests that run DDL (MariaDB commits DDL implicitly); see `docs/deployment.md` → Platform requirements. Write SQL assertions and `DB::listen` hooks so they work with both SQLite `"x"` and MariaDB `` `x` `` quoting, and never hardcode auto-increment ids.
 - Never weaken tests just to make them pass. Never treat `.phpunit.result.cache` as current test status.
 
 ## 17. Completion report

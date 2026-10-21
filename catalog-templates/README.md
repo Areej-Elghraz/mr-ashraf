@@ -107,7 +107,7 @@ Placeholders below show the Arabic sample text currently in the files.
 | `.cover__desc` | اكتشف مجموعة مختارة… | static |
 | `.cover__year` | 2026 | placeholder — its source (static vs. generation year) is decided in P6 |
 | `.cover__presented-name` | معرض النخبة للأثاث | `supplier.name` (wraps) |
-| `.bleed__bg` background | `assets/images/cover.jpg` (preview only) | **`supplier.catalog_cover`**, set inline: `<div class="bleed__bg" style="background-image: url('…')">` |
+| `.bleed__bg` background | `assets/images/preview/cover.jpg` (preview only) | **`supplier.catalog_cover`**, set inline: `<div class="bleed__bg" style="background-image: url('…')">` |
 
 ### P2 — Table of Contents (`toc.html`)
 - `.catalog-section-title` = **محتويات الكتالوج** (static, repeated on every TOC page).
@@ -235,7 +235,8 @@ long one may not fit its page.
 
 - `logo.png` = platform logo (Mr Ashraf) used by all headers — a 480×112 (4×) raster of the
   original `logo.svg`, visually identical at the 120×28 display size (the SVG wrapped a 1.1 MB
-  PNG). `logo.svg` stays in the folder as the original source.
+  PNG). The original `logo.svg` is a frontend handoff file and is not committed (see
+  `assets/README.md`); `logo.png` is the only logo in the repository.
 - `assets/images/preview/` holds the **preview placeholders**, replaced at render time:
   `cover.jpg` (P1 background / P5 hero demo), `category-cover.jpg` (P3), `thumb-01…05.jpg`
   (product and category thumbnails). They are lightweight copies of the frontend's demo artwork

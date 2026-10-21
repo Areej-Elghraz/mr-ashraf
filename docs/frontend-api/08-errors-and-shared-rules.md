@@ -92,7 +92,7 @@ Content-Type: multipart/form-data        ← ملفات (سيبه للـ browser
 | 413 | `حجم البيانات المرفوعة يتجاوز الحد المسموح به.` | `{}` | الـ request كله أكبر من حد السيرفر (`post_max_size`) | قلل حجم/عدد الصور |
 | 419 | `انتهت صلاحية الجلسة. يرجى إعادة المحاولة.` | `{}` | (نظرياً — مش متوقع مع Bearer) | |
 | 422 | `البيانات المدخلة غير صحيحة.` | `{ field: [msgs] }` | validation | اعرض تحت الحقول |
-| 429 | `تم إرسال عدد كبير من الطلبات. يرجى المحاولة مرة أخرى لاحقًا.` **أو** `يرجى الانتظار قبل طلب رمز تحقق جديد.` | `{ retry_after_seconds: N }` | throttle أو OTP cooldown | عداد N ثانية |
+| 429 | `تم إرسال عدد كبير من الطلبات. يرجى المحاولة مرة أخرى لاحقًا.` **أو** `يرجى الانتظار قبل طلب رمز تحقق جديد.` | `{ retry_after_seconds: N }` | throttle (auth، الـ public read API، الكتالوج) أو OTP cooldown — [تحت](#rate_limits) | عداد N ثانية |
 | 500 | `حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى لاحقًا.` | `{}` | خطأ سيرفر | رسالة عامة + retry |
 
 ### 422 — Validation
@@ -111,14 +111,43 @@ Content-Type: multipart/form-data        ← ملفات (سيبه للـ browser
 - مفاتيح الـ arrays بالنقطة: `images.0.file`, `price_ranges.0.max`, `includes.0`, `category_ids.1`.
 - فيه أخطاء على مفاتيح **مش حقول فورم**: `featured` (جدول التمييز)، `image` (عمليات الصور)، `identifier` (login غلط).
 
+<a id="filter_limits"></a>
+### حدود البحث والفلاتر (422)
+| Param | الحد | الـ endpoints |
+|---|---|---|
+| `search` | **100 حرف** بالظبط كحد أقصى (Unicode code points — نفس عدّ `[...value].length`، شوف [05 — validation-limits](05-platform-content.md)) | Public: `products` و`suppliers` و`categories` و`categories/{id}/children` و`suppliers/{id}/categories` و`suppliers/{id}/products` و`products/{id}/similar-products` و`products/{id}/supplier-other-products`. Admin: index و`trashed` للمنتجات والموردين والتصنيفات، و`categories/{id}/children` |
+| `category_ids[]` | **50 عنصر** كحد أقصى | المنتجات (Public + Admin + الـ nested products) والموردين (Public + Admin) |
+| `supplier_ids[]` | **50 عنصر** | المنتجات (Public + Admin + الـ nested products) |
+| `price_ranges[]` | **50 range** | المنتجات (Public + Admin + الـ nested products) |
+
+```json
+{
+  "success": false,
+  "message": "البيانات المدخلة غير صحيحة.",
+  "errors": {
+    "search": ["يجب ألا يكون طول البحث أكبر من 100 حرفًا."],
+    "category_ids": ["يجب ألا يحتوي التصنيفات على أكثر من 50 عناصر."]
+  }
+}
+```
+- الخطأ على مفتاح الـ param نفسه (`search`, `category_ids`, `supplier_ids`, `price_ranges`)؛ الرسائل: `يجب ألا يحتوي الموردون على أكثر من 50 عناصر.` / `يجب ألا يحتوي نطاقات السعر على أكثر من 50 عناصر.`
+- قيمة غلط في عنصر جوه الـ array بتفضل على مفتاح العنصر: `category_ids.3`، `supplier_ids.0`، `price_ranges.0.max`. في الموردين، `category_ids.N` لتصنيف مش موجود بترجع `إن التصنيف المحدد غير صالح.` (التصنيف المحذوف soft-delete بيعدّي).
+- param شكله غلط (string مكان array، أو array مكان `search`) ⇒ نفس الـ 422.
+- **الفرونت:** اقفل حقل البحث عند 100 بعدّ `[...value].length` (مش `value.length` ولا `maxlength`)، ومتسمحش باختيار أكتر من 50 في أي فلتر.
+
+<a id="rate_limits"></a>
 ### 429
 ```json
 { "success": false, "message": "يرجى الانتظار قبل طلب رمز تحقق جديد.", "errors": { "retry_after_seconds": 90 } }
 ```
 - `retry_after_seconds` = الوقت **الباقي فعلاً** (int ≥ 0). ممكن يكون غايب لو غير معروف.
-- ⚠️ الـ 429 **مفيهوش header `Retry-After`** (الـ exception handler بيبني response جديد) — اعتمد على `errors.retry_after_seconds` من الـ body بس.
+- ⚠️ الـ 429 بتاع الـ auth والـ public read API **مفيهوش header `Retry-After`** (الـ exception handler بيبني response جديد) — اعتمد على `errors.retry_after_seconds` من الـ body بس. **استثناء:** routes الكتالوج الأربعة بتبعت `Retry-After` كمان (نفس القيمة) — [catalog-api.md](../catalog-api.md).
 - الـ cooldown بتاع forgot-password مفتاحه الـ **identifier** (بعد trim + lowercase) مش الحساب، فـ identifier موجود ومجهول بياخدوا **نفس** الـ 200 ونفس الـ 429 بالظبط.
-- Throttles: login 5/دقيقة، forgot-password 3/دقيقة، verify-otp 5/دقيقة. Cooldown الـ OTP (forgot, change-email, change-phone): 120 ثانية افتراضياً.
+- Throttles (كلها لكل IP): login 5/دقيقة، forgot-password 3/دقيقة، verify-otp 5/دقيقة، **reset-password 5/دقيقة**. Cooldown الـ OTP (forgot, change-email, change-phone): 120 ثانية افتراضياً.
+- **الـ public read API:** الـ 20 route العامة (`public/platform/*`، `public/suppliers` و`{id}` و`{id}/products` و`{id}/categories`، `public/categories/*`، `public/products/*`، `public/notifications/*`) بتتشارك **رصيد واحد: 120 طلب في الدقيقة لكل IP** (افتراضياً؛ قابل للتغيير من السيرفر). أي طلب من دول بيتحسب من نفس الرصيد. الرسالة: `تم إرسال عدد كبير من الطلبات. يرجى المحاولة مرة أخرى لاحقًا.`
+- **الكتالوج:** الـ 4 routes بتاعة `public/suppliers/{id}/catalog…` ليها حدودها الخاصة ([catalog-api.md](../catalog-api.md)) و**مش** بتسحب من رصيد الـ 120.
+- الـ Admin routes ملهاش throttle.
+- **الفرونت:** متعيدش الطلب أوتوماتيك قبل `retry_after_seconds`؛ اقفل الزرار/الـ load more واعرض عداد، وبعدها كمّل عادي. الـ IP بيتحسب من اتصال السيرفر (مستخدمين كتير ورا نفس الـ IP، زي شبكات الموبايل، بيتشاركوا نفس الرصيد).
 
 ### 409 — visibility blocked
 ```json

@@ -4,6 +4,183 @@ The application enforces the image policy (`config/mr_ashraf.php` → `images`, 
 `App\Support\ImagePolicy`), but the limits and headers below live **outside** the
 application and must be configured on every server.
 
+## Target environment and data policy
+
+- **Target:** the existing Hostinger (Premium shared hosting) **development domain**. There is
+  no separate staging environment; checks that need a real server are done there.
+- **Database strategy (selected): fresh initialization.** A new, empty database is created
+  from the current migrations (see [Fresh database initialization](#fresh-database-initialization)).
+  The old development database (32 migrations, schema of `origin/main` `bb40c28`) is **not**
+  upgraded in place.
+- **Development data is disposable.** No export or backup of the existing Hostinger
+  development database is required before the fresh initialization.
+- **Production is different.** Once real production data exists, its retention and backup
+  policy is decided before go-live; the destructive-operation warnings in this document
+  (rollbacks, owner resets, purges, restores) keep applying there.
+
+## Platform requirements
+
+**PHP.** `composer.json` declares `^8.3`, but the locked dependencies (Symfony 8 components in
+`composer.lock`) require **PHP >= 8.4.1**. Verified on Hostinger: PHP CLI **8.5.11**. The web
+PHP and the CLI PHP used by cron must be the same version and run as the same user.
+
+**PHP extensions.** From `composer.lock`: `ctype`, `dom`, `fileinfo`, `filter`, `hash`, `iconv`,
+`json`, `libxml`, `mbstring`, `openssl`, `pcre`, `session`, `tokenizer`, `zlib`. From the
+application: `pdo_mysql` (database), `gd` with JPEG and PNG (catalog image derivatives; WebP
+and GIF only affect images of that type), `curl` for outbound HTTPS (Cloudflare Browser Run,
+FCM; see the checks in those sections). Check with `php -m` (CLI) and a `phpinfo()` page
+removed right after use (web).
+
+**MariaDB 11.8.9 (verified).** On an isolated local MariaDB 11.8.9 instance (2026-10-21) all
+**39 migrations** ran on a clean database, and the MariaDB test groups passed under both
+REPEATABLE-READ and READ-COMMITTED.
+
+- Observed on Hostinger: `11.8.9-MariaDB-log`, `@@tx_isolation = READ-COMMITTED`,
+  `@@innodb_snapshot_isolation = 1`, `utf8mb4_unicode_ci`. The application does not set an
+  isolation level (it uses the server default); only the catalog snapshot read uses an explicit
+  `REPEATABLE READ, READ ONLY` transaction, which never updates. Under REPEATABLE READ with
+  snapshot isolation, an update of a row changed after the transaction's snapshot fails with
+  error 1020; Laravel treats it as a retryable concurrency error.
+- Notification guard: MariaDB refuses a `CHECK` on a column whose foreign key has an
+  `ON DELETE` action (error 1901). The `platform_notifications` CHECK therefore only restricts
+  `type`; the type/subject pairing is enforced by the `PlatformNotification` model, and the
+  `nullOnDelete()` foreign keys keep the force-delete behavior (history kept, subject `NULL`).
+
+**Optional MariaDB verification tests (never against a real database).**
+`tests/Feature/CatalogGenerationMariaDbTest.php` (and its worker
+`tests/Fixtures/catalog-mariadb-worker.php`) run only with `MARIADB_VERIFY=1` and pass
+`Tests\Support\MariaDbGate` before `migrate:fresh`. The gate requires
+`MARIADB_EXPECTED_{PORT,DATABASE,USER,DATADIR,VERSION}` to match the live server and refuses
+port 3306, a database name without `scratch`, any host other than `127.0.0.1`, a URL or socket,
+real mail or external services, extra grants, and any visible database other than the scratch
+one. Every test command must receive the complete scratch environment. Only that test class
+asserts the gate itself: run another suite against MariaDB only with the same verified
+environment, and exclude tests that run DDL inside the test transaction (MariaDB commits DDL
+implicitly): `ContactLocationTest`, `GovernorateArabicNamesTest`, `HeroTest`,
+`NotificationPushTest`, `ProductColorSizeTest`, `ProductNewFeaturedTest`,
+`SupplierDescriptionTest`, `MaintenanceHygieneTest::test_a_database_failure_fails_the_command`
+and `OrphanImageCleanerTest::test_database_failure_is_a_hard_stop`
+(`PlatformNotificationTest` skips its DDL tests itself on MariaDB).
+
+## Fresh database initialization
+
+Selected strategy for the Hostinger development domain. **Nothing here runs without explicit
+deployment approval**; the order matters.
+
+**Prepare in advance (no server or database change):**
+
+- The commit to deploy, and `php -v` / `php -m` of the CLI and web PHP (see
+  [Platform requirements](#platform-requirements)).
+- The credentials of a **new, empty** MariaDB database. Do not point the new code at the old
+  32-migration database: `php artisan migrate` would then try an in-place upgrade, which is not
+  the selected approach.
+- The production `.env` values: `APP_ENV=production`, `APP_DEBUG=false`, the final `APP_URL`,
+  `DB_*`, `CACHE_STORE=database`, `MAIL_*`, the log settings of
+  [Maintenance and resource hygiene](#maintenance-and-resource-hygiene-s84), `ADMIN_SEED_*`
+  ([Admin seed credentials](#admin-seed-credentials)), and the feature flags left off
+  (`CATALOG_ENABLED=false`, `ORPHAN_CLEANUP_ENABLED=false`, `FCM_ENABLED=false`) until their own
+  checks pass. Leave `DB_TIMEZONE` unset for now.
+- An inventory of the hPanel cron entries (read only). Every application cron entry stays
+  **off** during the initialization (see [Cron and scheduler](#cron-and-scheduler)).
+
+**During the approved deployment:**
+
+1. Upload the code, then `composer install --no-dev --optimize-autoloader`.
+2. Write `.env`. On the first install only, `php artisan key:generate --force` (never
+   regenerate `APP_KEY` afterwards: OTP and grant HMACs, the orphan-cleanup owner marker and
+   encrypted values depend on it).
+3. `php artisan migrate --force` on the empty database, then `php artisan migrate:status`:
+   all 39 migrations `Ran`. `DB_TIMEZONE` stays **unset** for the whole run. The only dated row
+   the TIMESTAMP → DATETIME migration (`2026_10_16_100000_convert_timestamp_columns_to_datetime`)
+   converts is the `heroes` row (id 1) that the earlier migration
+   `2026_10_09_000000_rename_hero_banners_to_heroes` inserted into its then-`TIMESTAMP` columns;
+   it is converted correctly because it was written and is converted in the same (server
+   default) time zone. The supplier-description check finds no supplier, and no notification is
+   created.
+4. Set `DB_TIMEZONE=+00:00` and run `php artisan config:clear`. Every date column is
+   `DATETIME` at this point, so the "never while still `TIMESTAMP`" rule of
+   [Dates](#dates-datetime-columns-and-a-utc-database-session) is satisfied; verify the
+   session zone as described there.
+5. `php artisan db:seed --force` (`DatabaseSeeder`: the single Admin from `ADMIN_SEED_*`, then
+   `GovernorateSeeder` and `PlatformContentSeeder`). Then remove `ADMIN_SEED_PASSWORD` from
+   `.env`.
+6. Storage link: the web root must expose `storage` → `storage/app/public`.
+   `php artisan storage:link` creates `public/storage`; where the web root is
+   `public_html/api`, verify (or create) the `storage` link there instead. `storage/` itself
+   stays outside the web root.
+7. `php artisan config:cache`, `php artisan route:cache`, `php artisan view:cache` (repeat
+   `config:cache` after every later `.env` change).
+8. Smoke checks: `GET /up`, a public collection (`/api/v1/public/products`), Admin login.
+9. Cron stays off. Turning on `schedule:run` (and, separately, the catalog cron entries) is a
+   later, explicit step: [Cron and scheduler](#cron-and-scheduler).
+
+## Cron and scheduler
+
+**Current state:** the Hostinger `schedule:run` cron entry is **disabled** (removed in hPanel).
+It stays **off** until (1) the new code is deployed, (2) the
+[deploy gate](#maintenance-and-resource-hygiene-s84) passes, and (3)
+`php artisan schedule:list` has been inspected and shows exactly the tasks in the schedule
+table of [Maintenance and resource hygiene](#maintenance-and-resource-hygiene-s84). Enabling it
+is a separate, explicit decision.
+
+Then add **one** entry, using the full path of the CLI PHP that matches the site
+(PHP >= 8.4.1, check with `<php-path> -v`):
+
+```cron
+* * * * * /path/to/php /path/to/project/artisan schedule:run >> /dev/null 2>&1
+```
+
+Never add separate cron entries for scheduled commands (`notifications:sync`,
+`notifications:push`, `files:clean-orphans`, `maintenance:prune-cache`,
+`sanctum:prune-expired`). Requirements: the panel allows an every-minute entry (a larger
+interval only delays notifications; record it), and `CACHE_STORE` is a shared store (not
+`array`) because `withoutOverlapping` keeps its locks in the cache. Locally,
+`php artisan schedule:work` runs the scheduler in the foreground.
+
+Without the scheduler: notifications recorded at write time still publish, but future Featured
+schedules and subjects shown after being hidden are never published; expired cache rows and
+tokens are not pruned; orphan cleanup never runs. The two catalog commands are **separate**
+direct cron entries ([Supplier catalog PDF](#supplier-catalog-pdf-s6-worker-s7-public-api)),
+also a separate decision.
+
+## Public API rate limits
+
+- All 20 public read routes (`public/platform/*`, `public/suppliers` and
+  `public/suppliers/{id}`, `/products`, `/categories`, `public/categories/*`,
+  `public/products/*`, `public/notifications/*`) share one budget per client IP: the named
+  limiter `public-api`, default **120 requests per minute**
+  (`PUBLIC_API_RATE_LIMIT_PER_MINUTE`; change it in `.env`, then `php artisan config:cache`).
+- The 4 catalog routes keep only their own limits (`config/mr_ashraf.php` →
+  `catalog.public.rate_limits` / `client_rate_limits`) and do not consume that budget.
+- Auth: login 5, forgot-password 3, verify-otp 5, reset-password 5 requests per minute per IP
+  (fixed in `routes/api.php`). Admin routes are not throttled.
+- Index validation (code, not env): `search` at most 100 characters, `category_ids[]` /
+  `supplier_ids[]` / `price_ranges[]` at most 50 items (`config/mr_ashraf.php` →
+  `index_filters`, `App\Support\LimitPolicy`).
+- All limits key on the connection's address (no trusted proxies): many users behind one
+  address (mobile carrier NAT, a CDN or proxy) share one bucket. See check 4 of
+  [Supplier catalog PDF](#supplier-catalog-pdf-s6-worker-s7-public-api) before putting a proxy in
+  front. Rate-limiter keys live in the database cache and are removed by
+  `maintenance:prune-cache` once the scheduler runs.
+
+## Environment variables not listed in `.env.example`
+
+All have safe defaults (features off); set them only when the feature is enabled.
+
+| Key | Default | Purpose |
+|---|---|---|
+| `PUBLIC_API_RATE_LIMIT_PER_MINUTE` | `120` | [Public API rate limits](#public-api-rate-limits) |
+| `ORPHAN_CLEANUP_ENABLED` | `false` | [Orphan file cleanup](#orphan-file-cleanup) |
+| `CATALOG_ENABLED` | `false` | Catalog PDF feature ([Supplier catalog PDF](#supplier-catalog-pdf-s6-worker-s7-public-api)) |
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_BROWSER_RUN_TOKEN` | none | Catalog renderer credentials (secret; never commit) |
+| `CATALOG_*` tuning keys | see the catalog section | Worker, lease, retry, memory and render budget overrides |
+| `PUSH_MAX_AGE_MINUTES` | `60` | A notification is pushed only within this time after publication |
+| `PUSH_MAX_ATTEMPTS` | `5` | Maximum attempts per notification (retried only after a definite, not-sent failure) |
+| `PUSH_BATCH_SIZE` | `20` | Notifications per `notifications:push` run |
+| `PUSH_STALE_SENDING_MINUTES` | `5` | A `sending` claim older than this becomes `unknown` (never retried) |
+| `PUSH_RUN_DEADLINE_SECONDS` | `45` | Run deadline (capped at 50) |
+| `PUSH_BREAKER_FAILURES` | `3` | Consecutive failures that stop the current run |
+
 ## Canonical image policy
 
 - Formats: `jpeg`, `jpg`, `png`, `gif`, `webp` (MIME-aware: the real content type is checked, not only the extension). **SVG is not accepted** (client decision): it is rejected with the standard 422 whatever its file name or browser-sent MIME type.
@@ -160,7 +337,8 @@ unexpected names are never touched.
   deadline is checked throughout the scan and before every destructive phase and operation:
   when it is reached during the scan or before a phase, the run stops (`deadline_reached`)
   without starting anything destructive; reached during moves or purge, no further operation
-  starts and the completed ones are reported (provisional limits until staging measurements).
+  starts and the completed ones are reported (provisional limits until measured on the Hostinger
+  development domain).
 - Each move and each purge re-checks references and the file identity (inode / size) just
   before acting. A corrupt, incomplete or unexpected batch is never purged (reported in
   `purge.invalid_batches`); an interrupted batch is reconciled on the next run with what was
@@ -190,10 +368,13 @@ after a reset **does not reconcile or purge** existing quarantine batches (the d
 following, fully checked runs. Deleting only `state.json` keeps the marker check; deleting only
 the marker stops the run.
 
-**Dry-run and first activation (staging first, then production; never skip a step):**
+**Dry-run and first activation (on the Hostinger development domain first, then production;
+never skip a step):**
 
-1. Backups of the database and of `storage/app/public` exist (keep file backups longer than
-   the 7-day quarantine).
+1. Data copies: none needed for the disposable development data
+   ([Target environment and data policy](#target-environment-and-data-policy)). With real
+   production data, follow the production retention policy first (copies of
+   `storage/app/public` kept longer than the 7-day quarantine).
 2. With cleanup still disabled: `php artisan files:clean-orphans --dry-run`. Check `status`,
    `reason`, `scan`, `references` (`missing_samples`), `checks`, every `would quarantine:`
    line and every `referenced but missing:` line. Investigate anything unexpected.
@@ -203,7 +384,8 @@ the marker stops the run.
    then immediately `php artisan files:clean-orphans --approve=<fingerprint>`. Any change in
    between (a new orphan, a changed file) rejects the stale fingerprint
    (`approval_mismatch`): repeat step 4.
-5. From then on the scheduler runs it daily at **02:30 UTC** (`withoutOverlapping`, after the
+5. From then on (once the scheduler is enabled — [Cron and scheduler](#cron-and-scheduler)) the
+   scheduler runs it daily at **02:30 UTC** (`withoutOverlapping`, after the
    notification commands) with every check. A candidate anomaly is resolved the same way:
    dry-run, review, `--approve=<fingerprint>` (one run only; repeat as needed).
 
@@ -233,12 +415,8 @@ candidate again after 24 h.
   `storage/app/public` before anything is created (a symlink or junction is refused: `unsafe`).
 - The command exits non-zero when any entry was not restored.
 
-Runs from the single `schedule:run` cron entry below; do **not** add a separate cron entry for
-it. Locally, `php artisan schedule:work` runs the scheduler in the foreground.
-
-```cron
-* * * * * cd /path/to/project && php artisan schedule:run >> /dev/null 2>&1
-```
+Runs from the single `schedule:run` cron entry ([Cron and scheduler](#cron-and-scheduler));
+do **not** add a separate cron entry for it.
 
 ## Notification sync (scheduler, every minute)
 
@@ -246,8 +424,10 @@ it. Locally, `php artisan schedule:work` runs the scheduler in the foreground.
 verifications that have no notification yet, and publishes recorded notifications whose
 subject has become publicly visible. It is idempotent and safe to run concurrently. It is
 **already scheduled** in `routes/console.php`
-(`Schedule::command('notifications:sync')->everyMinute()->withoutOverlapping(5)`). The same
-single `schedule:run` cron entry above runs it; do **not** add a separate cron entry for it.
+(`Schedule::command('notifications:sync')->everyMinute()->withoutOverlapping(5)`). The single
+`schedule:run` cron entry ([Cron and scheduler](#cron-and-scheduler)) runs it; do **not** add a
+separate cron entry for it. While that entry is disabled on Hostinger, the cases below are not
+published.
 
 Without the scheduler, writes still notify immediately (featuring a product now, verifying a
 visible supplier), but a **future** Featured schedule is never notified when it starts, and
@@ -268,19 +448,14 @@ about a minute while the scheduler runs. `published_at` is that publication time
 
 Checks to do on the server before relying on it (nothing here is assumed about Hostinger):
 
-1. The hosting panel allows a cron entry **every minute**. If the smallest interval is
-   larger, notifications for started schedules / newly shown subjects are delayed by up to
-   that interval. That is acceptable, but record the actual interval.
-2. The cron entry uses the full path of the PHP **CLI** binary that matches the site's PHP
-   version (PHP >= 8.4.1), e.g. `/usr/bin/php` or `/opt/alt/php84/usr/bin/php`; check it with
-   `<php-path> -v` in SSH.
-3. `CACHE_STORE` in production is a shared store (`database` or `file`), **not** `array`:
-   `withoutOverlapping` keeps its lock in the cache.
-4. `php artisan schedule:list` shows `notifications:sync`, `notifications:push`,
+1. The cron requirements of [Cron and scheduler](#cron-and-scheduler) are met (every-minute
+   entry or a recorded larger interval, the CLI PHP path matching the site, e.g. `/usr/bin/php`
+   or `/opt/alt/php85/usr/bin/php`, and a shared `CACHE_STORE`).
+2. `php artisan schedule:list` shows `notifications:sync`, `notifications:push`,
    `files:clean-orphans` (02:30 UTC; it only runs once `ORPHAN_CLEANUP_ENABLED=true`),
    `maintenance:prune-cache` (03:15 UTC) and `sanctum:prune-expired --hours=24` (03:25 UTC); see
    "Maintenance and resource hygiene".
-5. Run `php artisan notifications:sync` once by hand. It prints
+3. Run `php artisan notifications:sync` once by hand. It prints
    `Notifications recorded: N, published: M.`
 
 Migrations (`2026_10_15_100000_create_platform_notifications_table`,
@@ -294,8 +469,8 @@ Rollback: while `platform_notifications` has rows, rolling back
 `--step=1`, or as part of its batch) is **refused and changes nothing**: resetting the
 activation numbers could make obsolete notifications current again. Rolling the feature
 back with data present means discarding the notification history. If that is the
-decision, empty `platform_notifications` deliberately first (after a backup), then roll
-back. Never re-run the activation migration on its own while notifications exist.
+decision, empty `platform_notifications` deliberately first (export it first if the history
+must be kept, e.g. with production data), then roll back. Never re-run the activation migration on its own while notifications exist.
 
 ## Push notifications (Firebase Cloud Messaging)
 
@@ -402,11 +577,21 @@ session conversion, range up to 9999) since
 `TIMESTAMP`: converted through the connection's session time zone and limited to 2038 (a
 featured date after 2038 returned 500).
 
-**Order on every existing database (local, staging, production) — do not change it:**
+**Fresh (empty) database — the selected Hostinger approach:** the ordering still matters.
+The earlier migration `2026_10_09_000000_rename_hero_banners_to_heroes` inserts the `heroes`
+row (id 1) while its date columns are still `TIMESTAMP`, and the conversion migration converts
+that row under the server's global time zone. Keep `DB_TIMEZONE` **unset throughout
+`php artisan migrate`**, and set `DB_TIMEZONE=+00:00` only after all migrations have completed
+(step 4 of [Fresh database initialization](#fresh-database-initialization)). Setting it earlier
+on a server whose global zone is not UTC would shift that row's `created_at` / `updated_at` by
+the offset. No export is needed for the disposable development database.
 
-1. Full backup: `mysqldump --single-transaction --routines --triggers --events --hex-blob
-   --databases <db> > backup.sql` (`--tz-utc` is the default and keeps `TIMESTAMP` instants
-   portable). Check it restores into a scratch database.
+**In-place upgrade of an existing database that still has `TIMESTAMP` columns (for example a
+local copy; not the Hostinger approach) — do not change this order:**
+
+1. If its data must be kept, export it first: `mysqldump --single-transaction --routines
+   --triggers --events --hex-blob --databases <db> > backup.sql` (`--tz-utc` is the default and
+   keeps `TIMESTAMP` instants portable), and check it restores into a scratch database.
 2. Deploy the code and run `php artisan migrate` **while `DB_TIMEZONE` is still unset**. The
    migration converts the 50 `TIMESTAMP` columns of 20 tables under the server's global time
    zone (the zone the data was written in, because the connection never set one), keeps
@@ -422,7 +607,8 @@ every existing value shifted by the server offset (−3 h on an Asia/Riyadh serv
 key absent (not an empty value) to keep the server default.
 
 - Rollback (`migrate:rollback`) converts back to `TIMESTAMP` and refuses while any value is
-  outside 1970–2038; unset `DB_TIMEZONE` before rolling back. Otherwise, restore the backup.
+  outside 1970–2038; unset `DB_TIMEZONE` before rolling back. Otherwise, restore the export (if
+  one was taken).
 - New migrations must use `dateTime()` / `datetimes()` / `softDeletesDatetime()` instead of
   `timestamp()` / `timestamps()` / `softDeletes()`. `tests/Feature/DateTimeStorageTest.php`
   (MySQL / MariaDB runs) fails if a `TIMESTAMP` column appears.
@@ -457,7 +643,8 @@ Keep SMTP fast and reliable (the change-email/phone requests wait for it, and PH
 **Schedule (`routes/console.php`, all times UTC).** Nothing here runs until the single
 `schedule:run` cron entry exists on the server — it is currently **not** configured on
 Hostinger, and reactivating it is a separate, explicit decision (without it, notification
-sync/push and every task below stay inactive).
+sync/push and every task below stay inactive). Procedure and preconditions:
+[Cron and scheduler](#cron-and-scheduler).
 
 | Task | When (UTC) | Overlap protection |
 |---|---|---|
@@ -517,7 +704,10 @@ render ≤ 120 s). **Elapsed time is not proof that a process has finished**, an
 `generating` until the next `catalogs:generate` run recovers it — and that run is skipped in
 maintenance mode.
 
-**Deploy gate (all checks must pass; nothing here changes data):**
+**Deploy gate (all checks must pass; nothing here changes data).** It applies to every deploy
+onto a running installation and must pass before the scheduler is enabled. The first fresh
+initialization follows [Fresh database initialization](#fresh-database-initialization) (with
+every cron entry off, steps 2–3 below are expected to find nothing):
 
 1. `php artisan down`.
 2. **No application process is running** (the definitive check). In SSH, as the site's user:
@@ -550,7 +740,7 @@ maintenance mode.
    `php artisan config:cache` (and `route:cache` / `view:cache` as usual).
 7. `php artisan up`. Leases, retries, the worker lock and every cleanup rule continue unchanged.
 
-**Verify on Hostinger staging before relying on this gate:** that `ps` (with `-eo pid,etime,args`)
+**Verify on the Hostinger development domain before relying on this gate:** that `ps` (with `-eo pid,etime,args`)
 lists the account's own CLI processes started by hPanel cron in SSH, that the exact
 `cache_locks.key` value of the worker lock matches the `LIKE` pattern (inspect it once while a
 worker runs), and that `lease_expires_at` compares correctly with `UTC_TIMESTAMP()` on the

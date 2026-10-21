@@ -71,14 +71,16 @@
 
 | Param | Rules | المعنى |
 |---|---|---|
-| `search` | string | contains في: `name`، `manager`، وأسماء التصنيفات (والأب) لمنتجات المورد |
-| `category_ids[]` | int[], كل id لازم موجود | موردين عندهم منتجات في التصنيفات دي (Parent ⇒ + أبناؤه) |
+| `search` | string، **max 100 حرف** (Unicode code points) | contains في: `name`، `manager`، وأسماء التصنيفات (والأب) لمنتجات المورد |
+| `category_ids[]` | int[]، **max 50 عنصر**، كل id لازم موجود (تصنيف محذوف soft-delete بيعدّي) | موردين عندهم منتجات في التصنيفات دي (Parent ⇒ + أبناؤه). id مش موجود ⇒ 422 `errors["category_ids.N"]: ["إن التصنيف المحدد غير صالح."]` |
 | `includes[]` | `categories`, `products` | |
 | `categories_limit` / `products_limit` | 1..16 (default 4) | حجم الـ preview جوه كل مورد |
 | `limit` | 1..16 (default 4) | |
 | `paginate` | boolean | default cursor |
 | `cursor` | | |
 | `verified` | boolean (`1`/`0`) — **Public index بس** | `1` ⇒ الموثّقين بس (بنفس الترتيب، و`total_count` بيحسب الفلتر). `0` أو من غيره ⇒ من غير فلتر. أي قيمة تانية ⇒ 422. مفيش فلتر لغير الموثّقين. الأدمن مالوش الـ param ده |
+
+حدود `search` و`category_ids[]` على الـ Public والـ Admin (index و`trashed`)؛ تخطيها ⇒ 422 ([08](08-errors-and-shared-rules.md#filter_limits)). `suppliers/{id}/products` بياخد params المنتجات وحدودها ([03](03-products.md))، و`suppliers/{id}/categories` params التصنيفات ([02](02-categories.md)). الـ public routes بتتحسب من رصيد الـ 120 طلب/دقيقة لكل IP، ما عدا routes الكتالوج ([08](08-errors-and-shared-rules.md#rate_limits)).
 
 ---
 
