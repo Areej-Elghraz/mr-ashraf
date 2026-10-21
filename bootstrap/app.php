@@ -1,5 +1,6 @@
 <?php
 
+use App\Exceptions\InvalidCursorException;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -51,6 +52,11 @@ return Application::configure(basePath: dirname(__DIR__))
                     $status = 422;
                     $message = 'البيانات المدخلة غير صحيحة.';
                     $errors = $e->errors();
+
+                    // Machine-readable marker so the client restarts the collection from page 1.
+                    if ($e instanceof InvalidCursorException) {
+                        $errors['code'] = InvalidCursorException::CODE;
+                    }
                 } elseif ($e instanceof AuthenticationException) {
                     $status = 401;
                     $message = 'يجب تسجيل الدخول أولاً.';

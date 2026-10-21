@@ -352,12 +352,17 @@ class ResponseContractTest extends TestCase
         ]);
         $newer = Product::factory()->create();
 
+        // Public order is newest first; is_featured is serialized at the reference instant.
         $response = $this->getJson('/api/v1/public/products?featured_reference_time='.$referenceTime->timestamp)->assertOk();
         $response->assertJsonPath('meta.featured_reference_time', $referenceTime->timestamp)
-            ->assertJsonPath('data.0.id', $wasFeatured->id)   // ordered first at the reference instant
-            ->assertJsonPath('data.0.is_featured', true)      // and serialized consistently
-            ->assertJsonPath('data.1.id', $newer->id)
-            ->assertJsonPath('data.1.is_featured', false);
+            ->assertJsonPath('data.0.id', $newer->id)
+            ->assertJsonPath('data.0.is_featured', false)
+            ->assertJsonPath('data.1.id', $wasFeatured->id)
+            ->assertJsonPath('data.1.is_featured', true);
+
+        // The Featured filter uses the same reference instant.
+        $this->getJson('/api/v1/public/products?featured=1&featured_reference_time='.$referenceTime->timestamp)
+            ->assertOk()->assertJsonPath('data.*.id', [$wasFeatured->id]);
 
         // Fresh traversal (reference = now): not featured.
         $fresh = collect($this->getJson('/api/v1/public/products')->json('data'))->firstWhere('id', $wasFeatured->id);

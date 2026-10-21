@@ -45,7 +45,7 @@ class NestedProductController extends Controller
 
     public function similarProducts(ProductIndexRequest $request, $productId): JsonResponse
     {
-        foreach (['search','supplier_ids','category_ids','price_ranges','new','featured',] as $filter) {
+        foreach (['search', 'supplier_ids', 'category_ids', 'price_ranges', 'new', 'featured'] as $filter) {
             $request->query->remove($filter);
         }
 
@@ -59,7 +59,7 @@ class NestedProductController extends Controller
             ->applyIndexFilters($request, 'public', $referenceTime);
 
         $totalCount = (clone $query)->distinct()->count('products.id');
-        $query->applyIndexSort($request, $referenceTime);
+        $query->applyIndexSort($request, $referenceTime, 'public');
 
         $products = $query->paginateOrLimit($request);
         $data = ProductResource::formatCollectionData($products, $products instanceof CursorPaginator ? $referenceTime : null);
@@ -73,7 +73,7 @@ class NestedProductController extends Controller
 
     public function supplierOtherProducts(ProductIndexRequest $request, $productId): JsonResponse
     {
-        foreach (['search','supplier_ids','category_ids','price_ranges','new','featured',] as $filter) {
+        foreach (['search', 'supplier_ids', 'category_ids', 'price_ranges', 'new', 'featured'] as $filter) {
             $request->query->remove($filter);
         }
 
@@ -87,7 +87,7 @@ class NestedProductController extends Controller
             ->applyIndexFilters($request, 'public', $referenceTime);
 
         $totalCount = (clone $query)->distinct()->count('products.id');
-        $query->applyIndexSort($request, $referenceTime);
+        $query->applyIndexSort($request, $referenceTime, 'public');
 
         $products = $query->paginateOrLimit($request);
         $data = ProductResource::formatCollectionData($products, $products instanceof CursorPaginator ? $referenceTime : null);
@@ -161,7 +161,7 @@ class NestedProductController extends Controller
         // Apply shared filters/sort
         $query->applyIndexFilters($request, 'public');
         $totalCount = (clone $query)->distinct()->count('suppliers.id');
-        $query->applyIndexSort(true);
+        $query->applyIndexSort(true, $request);
         $suppliers = $query->paginateOrLimit($request);
 
         if ($request->has('includes') && in_array('categories', $request->includes, true)) {
@@ -188,7 +188,7 @@ class NestedProductController extends Controller
         $request->merge(['supplier_id' => $supplierId]);
         $query = Category::publiclyEligible()->applyIndexFilters($request, 'public');
         $totalCount = (clone $query)->distinct()->count('categories.id');
-        $query->applyIndexSort('public');
+        $query->applyIndexSort('public', $request);
         $categories = $query->paginateOrLimit($request);
 
         $data = $this->formatCollectionResponse(

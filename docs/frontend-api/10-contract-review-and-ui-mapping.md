@@ -401,7 +401,7 @@ $includes = array_values(array_intersect($request->includes, ['supplier','catego
 
 - **Empty:** `data: []` + `total_count: 0` ⇒ "لا توجد منتجات" + زرار مسح الفلاتر.
 - **Error:** 422 (مثلاً `price_ranges.0.max` أقل من min) ⇒ ده bug في الفلتر عندك؛ امنعه في الـ UI.
-- **مش مدعوم:** ⚠️ **Sort selector** (السعر ↑↓، الأحدث، الاسم) — الترتيب **ثابت** (المميز ← الأحدث ← id). ⚠️ **Numbered pagination**. Facet counts (عدد المنتجات لكل فلتر) — جزئياً: `products_count` بتاع التصنيف عام مش بيتأثر بباقي الفلاتر. فلتر محافظة/توصيل، فلتر خامة/لون (المواصفات نص حر). Min/max price slider bounds (مفيش endpoint يرجع أقل/أعلى سعر) — 🎨 لو الـ slider محتاج bounds يبقى static أو قرار.
+- **مش مدعوم:** ⚠️ **Sort selector** (السعر ↑↓، الأحدث، الاسم) — الترتيب **ثابت** (الأحدث ← id؛ مع `search`: الأقرب للبحث أولاً — [03](03-products.md#الترتيب)). ⚠️ **Numbered pagination**. Facet counts (عدد المنتجات لكل فلتر) — جزئياً: `products_count` بتاع التصنيف عام مش بيتأثر بباقي الفلاتر. فلتر محافظة/توصيل، فلتر خامة/لون (المواصفات نص حر). Min/max price slider bounds (مفيش endpoint يرجع أقل/أعلى سعر) — 🎨 لو الـ slider محتاج bounds يبقى static أو قرار.
 - **Static 🎨:** شرائح الأسعار الجاهزة (مثلاً "أقل من 5000") — تتعرف في الفرونت.
 
 ### 2.3 Product Details

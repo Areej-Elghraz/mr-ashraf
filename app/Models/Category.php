@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Support\LimitPolicy;
 use App\Support\QueryContext;
+use App\Support\SearchRelevance;
 use App\Traits\PaginatesCollections;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -258,8 +259,9 @@ class Category extends Model
      *            definition; a trashed row uses deletion provenance (direct Products caused by
      *            this Category or its Parent; Children and their Products caused by this Category).
      *
-     * Canonical Product order (currently Featured, created_at DESC, id DESC) evaluated at one
-     * internal reference time (not exposed), limited per Category with ROW_NUMBER() in ONE query.
+     * Canonical Product order evaluated at one internal reference time (not exposed), limited per
+     * Category with ROW_NUMBER() in ONE query: Public created_at DESC, id DESC; Admin/Trashed
+     * currently Featured, created_at DESC, id DESC.
      */
     public static function loadProductsPreview(EloquentCollection $categories, string $context, int $limit): void
     {
@@ -295,6 +297,10 @@ class Category extends Model
 
         $referenceTime = now();
         $featured = Product::CURRENTLY_FEATURED_SQL;
+        // Public previews follow the public Product order (no Featured priority).
+        [$featuredOrder, $featuredOrderBindings] = $context === QueryContext::PUBLIC
+            ? ['', []]
+            : ["{$featured} DESC, ", [$referenceTime, $referenceTime]];
 
         $ranked = Product::query()
             ->withTrashed()
@@ -304,8 +310,8 @@ class Category extends Model
             ->selectRaw("{$featured} as current_featured_sort", [$referenceTime, $referenceTime])
             ->withAllGovernoratesFlag()
             ->selectRaw(
-                "ROW_NUMBER() OVER (PARTITION BY preview_candidates.preview_owner_id ORDER BY {$featured} DESC, products.created_at DESC, products.id DESC) as preview_rank",
-                [$referenceTime, $referenceTime]
+                "ROW_NUMBER() OVER (PARTITION BY preview_candidates.preview_owner_id ORDER BY {$featuredOrder}products.created_at DESC, products.id DESC) as preview_rank",
+                $featuredOrderBindings
             );
 
         $previews = Product::query()
@@ -479,8 +485,7 @@ class Category extends Model
             $query->withPublicProducts();
         }
 
-        if ($request->has('search') && $request->search) {
-            $search = $request->search;
+        if (($search = self::activeSearchTerm($request)) !== null) {
             $query->where(function ($q) use ($search, $context) {
                 $q->whereContains('categories.name', $search)
                     ->orWhereHas('parent', function ($pq) use ($search, $context) {
@@ -540,6 +545,14 @@ class Category extends Model
     }
 
     /**
+     * The search term the index filter applies (present and truthy), else null.
+     */
+    private static function activeSearchTerm($request): ?string
+    {
+        return $request !== null && $request->has('search') && $request->search ? (string) $request->search : null;
+    }
+
+    /**
      * Public ordering: greatest EFFECTIVE public Product count, then id DESC.
      * Admin active ordering: id ASC (explicit, so cursor and paginate=0 agree).
      * Trashed collections apply their own ordering and do not use this scope.
@@ -547,8 +560,11 @@ class Category extends Model
      * The effective count is derived from the same prepared aggregates CategoryResource uses
      * (products_count + children_products_count; the latter is 0 for Child rows). The query is
      * wrapped so the sum becomes a plain column, keeping cursor pagination on real columns.
+     *
+     * Public with an active search term (pass the index request): search_relevance DESC first,
+     * 4 exact name, 3 name prefix, 2 name contains, 1 the remaining matches (Parent / Child name).
      */
-    public function scopeApplyIndexSort($query, string $context)
+    public function scopeApplyIndexSort($query, string $context, $request = null)
     {
         QueryContext::ensureValid($context);
 
@@ -561,6 +577,14 @@ class Category extends Model
         }
 
         $baseQuery = $query->getQuery();
+        $search = self::activeSearchTerm($request);
+
+        if ($search !== null) {
+            [$sql, $bindings] = SearchRelevance::expression(SearchRelevance::nameConditions('categories.name', $search));
+
+            // Selected below the wrappers, so the cursor compares a real column.
+            $baseQuery->selectRaw("{$sql} as ".SearchRelevance::COLUMN, $bindings);
+        }
 
         $withEffectiveCount = self::withEffectiveProductsCount($baseQuery);
 
@@ -569,6 +593,10 @@ class Category extends Model
                 ->fromSub($withEffectiveCount, 'categories')
                 ->select('categories.*')
         );
+
+        if ($search !== null) {
+            $query->orderByDesc(SearchRelevance::COLUMN);
+        }
 
         return $query->orderByDesc('effective_products_count')->orderByDesc('id');
     }

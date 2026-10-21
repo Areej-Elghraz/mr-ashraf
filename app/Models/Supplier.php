@@ -3,8 +3,10 @@
 namespace App\Models;
 
 use App\Services\CategoryService;
+use App\Support\LikeSearch;
 use App\Support\LimitPolicy;
 use App\Support\QueryContext;
+use App\Support\SearchRelevance;
 use App\Traits\PaginatesCollections;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -69,8 +71,7 @@ class Supplier extends Model
 
         $isTrashed = $context === 'trashed';
 
-        if ($request->has('search') && $request->search) {
-            $search = $request->search;
+        if (($search = self::activeSearchTerm($request)) !== null) {
             $query->where(function ($q) use ($search, $context, $isTrashed) {
                 $q->whereContains('name', $search)
                     ->orWhereContains('manager', $search)
@@ -149,7 +150,7 @@ class Supplier extends Model
                     ->select('products.*')
                     ->selectRaw(Product::CURRENTLY_FEATURED_SQL.' as current_featured_sort', [$referenceTime, $referenceTime])
                     ->withAllGovernoratesFlag()
-                    ->orderByCanonicalListing($referenceTime)
+                    ->orderByCanonicalListing($referenceTime, $context !== QueryContext::PUBLIC)
                     ->limit($productsLimit);
             }]);
         }
@@ -180,21 +181,48 @@ class Supplier extends Model
     }
 
     /**
+     * The search term the index filter applies (present and truthy), else null.
+     */
+    private static function activeSearchTerm($request): ?string
+    {
+        return $request !== null && $request->has('search') && $request->search ? (string) $request->search : null;
+    }
+
+    /**
      * Public ordering: publicly eligible products_count DESC, created_at DESC, id DESC
      * (verification does not affect the order). The query must already carry the prepared
      * products_count (prepareResourceContext); it is wrapped so the count becomes a plain
      * column, keeping cursor pagination on real columns (as Category::scopeApplyIndexSort).
+     *
+     * With an active search term (pass the index request), search_relevance DESC comes first:
+     * 5 exact name, 4 name prefix, 3 name contains, 2 manager contains, 1 the remaining matches
+     * (Category / Parent Category names through Products).
      */
-    public function scopeApplyIndexSort($query, $isPublic = true)
+    public function scopeApplyIndexSort($query, $isPublic = true, $request = null)
     {
         if ($isPublic) {
             $baseQuery = $query->getQuery();
+            $search = self::activeSearchTerm($request);
+
+            if ($search !== null) {
+                [$sql, $bindings] = SearchRelevance::expression([
+                    ...SearchRelevance::nameConditions('suppliers.name', $search),
+                    [LikeSearch::condition('suppliers.manager'), LikeSearch::containsPattern($search)],
+                ]);
+
+                // Selected below the wrapper, so the cursor compares a real column.
+                $baseQuery->selectRaw("{$sql} as ".SearchRelevance::COLUMN, $bindings);
+            }
 
             $query->setQuery(
                 $baseQuery->newQuery()
                     ->fromSub($baseQuery, 'suppliers')
                     ->select('suppliers.*')
             );
+
+            if ($search !== null) {
+                $query->orderByDesc(SearchRelevance::COLUMN);
+            }
 
             return $query->orderByDesc('products_count')
                 ->orderByDesc('created_at')

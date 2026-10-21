@@ -54,7 +54,7 @@ class CategoryController extends Controller
     {
         $query = Category::publiclyEligible()->applyIndexFilters($request, 'public');
         $totalCount = (clone $query)->distinct()->count('categories.id');
-        $query->applyIndexSort('public');
+        $query->applyIndexSort('public', $request);
 
         $categories = $query->paginateOrLimit($request);
 

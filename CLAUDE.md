@@ -88,6 +88,7 @@ Product, Supplier, and Category COLLECTION endpoints:
 - No module wrappers (`data.products`, `data.suppliers`, `data.categories`).
 - `meta` and `links` are top-level, never inside `data`. Preserve the established top-level collection envelope consistently across Product/Supplier/Category collections.
 - For `paginate=false/0`: do not invent fake cursor-pagination values. Where the shared response formatter defines the empty `links`/`meta` representation, reuse it rather than creating endpoint-specific variants.
+- Cursor guard (`PaginatesCollections`, every cursor-paginated collection, Public and Admin): a decodable `cursor` must carry exactly the query's actual ORDER BY columns, each with a scalar value; otherwise 422 with `errors.cursor` and `errors.code = "INVALID_CURSOR"` (`App\Exceptions\InvalidCursorException`; the client restarts from the first page). This covers cursors from a former ordering, search toggled on/off between pages, and missing/extra/non-scalar keys. Unchanged: valid cursors, undecodable cursors (first page, 200), `paginate=0` (cursor ignored). Not detected: a cursor reused with other filter/search values but the same sort columns. Live data may shift between pages (no snapshot); only a row whose sort value changes mid-traversal (e.g. a count) can repeat or be skipped. Do not add custom cursor encoding or snapshots.
 - `meta.count` = number of top-level resources in the current response/page.
 - `meta.total_count` = total DISTINCT top-level resources matching the full current query/filters, before cursor/limit, computed efficiently in SQL (never by fetching all rows).
 - Trash collections: `meta.total_trashed` = total distinct currently soft-deleted records of that module, before optional narrowing filters.
@@ -131,6 +132,7 @@ Requests and filters may accept FK IDs. Responses must NOT expose raw relationsh
   - Selecting a Child → that Child only.
   - Arbitrary OR combinations are supported (children of one parent, children across parents, multiple parents, mixed parent+child). Deduplicate expanded IDs.
 - Public Category ordering: greatest EFFECTIVE applicable product count, then stable `id` tie-break.
+  - With an active public `search` (all public Category collections): `search_relevance` first — exact name > name prefix > name contains > the remaining matches (Parent / Child name) — then effective count DESC, `id` DESC. Membership is unchanged.
 - Public Category COLLECTIONS and TREES never return an empty Category (`Category::scopeWithPublicProducts`):
   - Child: returned only with ≥1 publicly eligible Product assigned directly to it.
   - Parent: returned only with ≥1 publicly eligible Product on itself OR on one of its direct Children.
@@ -154,8 +156,9 @@ Requests and filters may accept FK IDs. Responses must NOT expose raw relationsh
 - Membership duration = completed, non-negative full years since created/joined time.
 - Verification is NOT part of public eligibility.
 - Ordering — Public: `products_count DESC` (publicly eligible Products, the same prepared count the Resource returns), then `created_at DESC`, then `id DESC`; verification does not affect the order (`Supplier::scopeApplyIndexSort` wraps the query with `fromSub` so cursor pagination runs on real columns). Admin: `created_at DESC, id DESC`.
+  - With an active public `search`: `search_relevance` first — exact name > name prefix > name contains > manager contains > the remaining matches (Category / Parent Category names through Products) — then the public order above. Membership is unchanged.
 - Public index filter `verified` (`App\Http\Requests\Supplier\PublicSupplierIndexRequest`, public only — the shared `SupplierIndexRequest` is unchanged): `1` ⇒ verified Suppliers only (applied before `total_count` and pagination); `0` or omitted ⇒ no filter; invalid ⇒ 422. No unverified-only filter in V1.
-- A decodable public Supplier cursor lacking `products_count` / `created_at` / `id` (e.g. from the former verified-first order) is rejected with 422 on `cursor` so the client restarts from the first page; undecodable cursors keep the paginator default (first page). Live data may shift between page requests (accepted for V1).
+- A decodable public Supplier cursor not matching the current ordering (e.g. from the former verified-first order, or search toggled) is rejected by the shared cursor guard (section 4: 422, `INVALID_CURSOR`) so the client restarts from the first page; undecodable cursors keep the paginator default (first page). Live data may shift between page requests (accepted for V1).
 - Supplier categories are DERIVED THROUGH PRODUCTS (no Supplier–Category pivot):
   - Product on a Parent → that Parent; Product on a Child → the Child's Parent.
   - Return DISTINCT Parent Categories.
@@ -176,11 +179,14 @@ Requests and filters may accept FK IDs. Responses must NOT expose raw relationsh
 - Each of the six specification VALUES (`Product::SPECIFICATION_FIELDS`: `base_material`, `color`, `size`, `style_pattern`, `pieces_count`, `manufacturing_origin_country`) is max 40 characters on Create and Update (`config('mr_ashraf.content_limits.product_specification_value')`, env `PRODUCT_SPECIFICATION_VALUE_MAX_LENGTH`). Not applied to the Product name or description (they have their own limits) or to specification labels; column types/lengths unchanged; never truncated. On Update an unchanged legacy value longer than the limit passes (`MaxLengthUnlessUnchanged`); omitted ⇒ untouched, `null` ⇒ cleared. See section 15.1.
 - "New": computed automatically, 3 days (72 hours) from `created_at`. Admin does not control it. No `new_until` field.
 - Featured: Admin sets start/end date-times; can be cancelled early. Currently Featured = schedule contains the evaluation time AND not cancelled.
-- Default collection ordering: currently Featured → latest `created_at` → `id` tie-break.
-  - Exception: a PUBLIC `new=1` listing orders by `created_at` DESC → `id` DESC with no Featured priority (Featured fields/badges unchanged). Admin/Trashed `new=1` keep the default order.
+- Collection ordering:
+  - PUBLIC (every public Product collection: index and filters, Supplier Products, Category filter, Similar, Supplier Other, Supplier and Category `products` previews): `created_at` DESC → `id` DESC. Featured Products do NOT lead (an approved change of the former Featured-first rule); Featured filters, `is_featured` and `featured_reference_time` are unchanged. `new=1` keeps its eligibility (`new_started_at`) and still sorts by `created_at`.
+  - ADMIN/TRASHED: currently Featured → latest `created_at` → `id` tie-break (also for `new=1` and search).
+  - The PDF catalog keeps its own order (`CatalogSnapshotLoader`), unaffected.
 - Search is a BACKEND responsibility (frontend sends raw input; no frontend tokenization). Matches:
   Product name, Supplier name, Supplier manager, assigned Category name, and Parent Category name when assigned to a Child.
   Do NOT search Product description unless the requirement changes.
+  - Public relevance (non-empty `search`): `search_relevance` DESC — exact name > name prefix > name contains > assigned Category name > Parent Category name > Supplier name > Supplier manager — then `created_at` DESC → `id` DESC. Ranking only orders the matched rows (membership, LIKE escaping and collation unchanged); `App\Support\SearchRelevance` builds it inside the wrapped query so the cursor uses a real column. Admin search order is unchanged.
 - Filters compose together: `category_ids[]`, `supplier_ids[]`, `price_ranges[]`, `search`, `featured`, `new`.
 
 ## 9. Public eligibility
@@ -266,7 +272,7 @@ Restore guards:
 
 Time-derived Featured state must stay stable across one cursor traversal.
 
-For cursor-paginated Product collections whose filtering or ordering depends on Featured state:
+For cursor-paginated Product collections whose filtering, serialization (`is_featured`) or ordering depends on Featured state (Public ordering no longer does; the Featured filter and `is_featured` still do; Admin ordering does):
 - First request: if `featured_reference_time` is absent, the backend generates one timestamp.
 - The SAME resolved timestamp is used for Featured filtering AND Featured sorting.
 - Response returns `meta.featured_reference_time`.
@@ -314,6 +320,8 @@ These are the intended sources of truth. Inspect them before changing related be
 | Featured scope / reference time | `Product::scopeFeatured`, `Product::resolveFeaturedReferenceTime` |
 | Per-context counts & eager loads (`public` / `admin` / `trashed`) | `Category::scopePrepareResourceContext`, `Supplier::scopePrepareResourceContext`, `Product::scopeWithResourceRelations` |
 | Index filtering / sorting / pagination | `applyIndexFilters`, `applyIndexSort`, `paginateOrLimit` scopes on `Category`, `Supplier`, `Product` |
+| Cursor compatibility guard (422 `INVALID_CURSOR`) | `App\Traits\PaginatesCollections`, `App\Exceptions\InvalidCursorException` |
+| Public search relevance / literal LIKE matching | `App\Support\SearchRelevance`, `App\Support\LikeSearch` |
 | Response envelope & collection formatting | `App\Traits\ApiResponseTrait` (`successResponse`, `errorResponse`, `formatCollectionResponse`), `ProductResource::formatCollectionData` |
 | API error mapping | `bootstrap/app.php` (`withExceptions`) |
 | Morph map, resource wrapping | `App\Providers\AppServiceProvider` |

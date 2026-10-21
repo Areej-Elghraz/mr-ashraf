@@ -434,10 +434,11 @@ class ProductAllGovernoratesTest extends TestCase
             'featured_until' => now()->addDay(),
         ]);
 
+        // Public order is newest first (the older Featured Product does not lead).
         $data = $this->getJson('/api/v1/public/products')->assertOk()->json('data');
-        $this->assertSame([$featured->id, $plain->id], array_column($data, 'id'));
-        $this->assertSame([true, false], array_column($data, 'is_featured'));
-        $this->assertSame([false, true], array_column(array_column($data, 'delivery'), 'all_governorates'));
+        $this->assertSame([$plain->id, $featured->id], array_column($data, 'id'));
+        $this->assertSame([false, true], array_column($data, 'is_featured'));
+        $this->assertSame([true, false], array_column(array_column($data, 'delivery'), 'all_governorates'));
 
         $onlyFeatured = $this->getJson('/api/v1/public/products?featured=1')->assertOk();
         $this->assertSame([$featured->id], array_column($onlyFeatured->json('data'), 'id'));

@@ -19,13 +19,37 @@ class LikeSearch
 
     public static function containsPattern(?string $term): string
     {
-        $escaped = str_replace(
+        return '%'.self::escape($term).'%';
+    }
+
+    /**
+     * The whole value equals the term (same collation semantics as the contains match).
+     */
+    public static function exactPattern(?string $term): string
+    {
+        return self::escape($term);
+    }
+
+    public static function prefixPattern(?string $term): string
+    {
+        return self::escape($term).'%';
+    }
+
+    /**
+     * SQL condition "<column> like ? escape '!'" for one bound pattern (trusted column name).
+     */
+    public static function condition(string $column): string
+    {
+        return $column.' like ? escape \''.self::ESCAPE.'\'';
+    }
+
+    private static function escape(?string $term): string
+    {
+        return str_replace(
             [self::ESCAPE, '%', '_'],
             [self::ESCAPE.self::ESCAPE, self::ESCAPE.'%', self::ESCAPE.'_'],
             (string) $term
         );
-
-        return "%{$escaped}%";
     }
 
     /**

@@ -133,8 +133,12 @@ class CollectionLimitsAndPreviewsTest extends TestCase
             $this->assertSame(6, $row['products_count']);
             $this->assertNotContains($hidden[$supplier->id], collect($row['products'])->pluck('id'));
 
-            // Canonical Product order: currently Featured first (despite being the oldest).
-            $this->assertSame($featured[$supplier->id], $row['products'][0]['id']);
+            // Public Product order: newest first; the (oldest) Featured Product does not lead.
+            $this->assertSame(
+                Product::publiclyEligible()->where('supplier_id', $supplier->id)->orderByDesc('created_at')->orderByDesc('id')->limit(3)->pluck('id')->all(),
+                collect($row['products'])->pluck('id')->all()
+            );
+            $this->assertNotContains($featured[$supplier->id], collect($row['products'])->pluck('id'));
         }
 
         $withoutInclude = $this->getJson('/api/v1/public/suppliers')->assertOk()->json('data.0');

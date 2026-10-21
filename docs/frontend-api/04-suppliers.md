@@ -65,6 +65,8 @@
 
 **الترتيب:** Public: `products_count` (المنتجات المؤهلة — نفس الرقم اللي في الـ response) الأكبر ← `created_at` الأحدث ← `id` الأكبر. التوثيق **مش** بيأثر على الترتيب؛ والمورد اللي ملوش منتجات مؤهلة بيظهر في الآخر. Admin: الأحدث ← `id`.
 
+**Public مع `search` (مش فاضي):** الأقرب الأول: الاسم = الكلمة بالظبط ← الاسم بيبدأ بيها ← الاسم فيه الكلمة ← `manager` فيه الكلمة ← المطابقة عن طريق أسماء تصنيفات منتجاته. ولو متساويين: نفس الترتيب العادي (`products_count` ← `created_at` ← `id`). اللي بيطابق ما اتغيرش. الـ Admin بحثه بترتيبه العادي.
+
 ## Query params (index / trashed)
 
 | Param | Rules | المعنى |
@@ -96,10 +98,10 @@
 ```
 - الموردين المخفيين/المحذوفين مش بيظهروا. مفيش `featured_reference_time` هنا.
 - `GET /api/v1/public/suppliers?verified=1&limit=12` ⇒ الموثّقين بس، بنفس الترتيب.
-- الـ cursor: ابعت `next_cursor`/`prev_cursor` زي ما هو مع نفس الـ params. الترتيب بيتحسب على البيانات الحالية وقت كل طلب.
-- cursor اتعمل بالترتيب القديم (الموثّق الأول) أو مش فيه `products_count` و`created_at` و`id` ⇒ **422** على `cursor` (`مؤشر الصفحة لم يعد صالحًا بعد تغيير ترتيب الموردين، ابدأ من الصفحة الأولى.`) — ابدأ من غير `cursor`.
+- الـ cursor: ابعت `next_cursor`/`prev_cursor` زي ما هو مع نفس الـ params. الترتيب بيتحسب على البيانات الحالية وقت كل طلب (لو عدد منتجات مورد اتغير وانت بتقلّب، المورد ده بالذات ممكن يتكرر أو يتخطّى — اتجاهل الـ `id` المكرر).
+- cursor اتعمل بترتيب تاني (الموثّق الأول القديم، أو البحث اتشغّل/اتشال بين الصفحات) ⇒ **422** `errors.code: "INVALID_CURSOR"` و `errors.cursor: ["مؤشر الصفحة لم يعد صالحًا، ابدأ من الصفحة الأولى."]` — ابدأ من غير `cursor` ([08](08-errors-and-shared-rules.md#invalid_cursor)).
 
-**E.** 422 (limit، include، `category_ids.0` مش موجود، `verified` غلط، `cursor` قديم).
+**E.** 422 (limit، include، `category_ids.0` مش موجود، `verified` غلط، `cursor` قديم ⇒ `INVALID_CURSOR`).
 
 ## 2) GET `/api/v1/public/suppliers/{supplier}`
 

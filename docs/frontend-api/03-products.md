@@ -129,9 +129,22 @@ GET /api/v1/public/products?search=دولاب%20زان
 ```
 
 ### الترتيب
-المميّز حالياً الأول ← الأحدث (`created_at`) ← `id`. (نفس الترتيب في Admin.)
+**Public (كل قوائم المنتجات العامة):** الأحدث إنشاءً (`created_at` تنازلي) ← `id` تنازلي. ده بيطبق على `/public/products` بكل الفلاتر، و `/public/suppliers/{id}/products`، وفلتر `category_ids[]`، و `similar-products`، و `supplier-other-products`، و الـ `products` preview جوه المورد والتصنيف. المميّز **مش** بيطلع الأول؛ بيفضل `is_featured: true` عادي. `featured=1` بيرجع المميّز بس (الأحدث الأول)، و `new=1` نفس شروطه (72 ساعة من `new_started_at`) والترتيب بـ `created_at`. `meta.featured_reference_time` بيرجع زي ما هو (ابعته مع الـ cursor زي العادة) — لسه بيحدد `featured` و `is_featured` على مدار الصفحات.
 
-**استثناء `new=1` في الـ Public** (`/public/products` و `/public/suppliers/{id}/products`): الترتيب بيبقى الأحدث إنشاءً (`created_at` تنازلي) ← `id` تنازلي بس، **من غير** أولوية للمميّز. المنتج المميّز بيفضل `is_featured: true` عادي، بس مش بيطلع الأول. `new=1&featured=1` نفس الترتيب. الـ Admin مع `new=1` لسه المميّز الأول. `meta.featured_reference_time` بيرجع زي ما هو (ابعته مع الـ cursor زي العادة).
+**Public مع `search` (مش فاضي):** الأقرب للبحث الأول، ثم الأحدث ← `id`:
+1. اسم المنتج = كلمة البحث بالظبط
+2. اسم المنتج بيبدأ بيها
+3. اسم المنتج فيه الكلمة
+4. اسم التصنيف بتاع المنتج
+5. اسم التصنيف الرئيسي (لو المنتج على Child)
+6. اسم المورد
+7. اسم المسؤول (`manager`)
+
+اللي بيطابق البحث **نفسه** ما اتغيرش (نفس الحقول، `%` و `_` حرفية، ونفس حساسية الحروف) — الترتيب بس اللي اتغير. بيشتغل مع كل الفلاتر.
+
+**Admin / Trash:** زي ما هو: المميّز حالياً الأول ← الأحدث ← `id` (حتى مع `new=1` أو `search`).
+
+**Cursor:** ابعت `links.next` / `next_cursor` مع **نفس** الـ params. لو قلبت البحث (شغّلته/شيلته) أو عندك cursor من قبل تغيير الترتيب ⇒ **422** `errors.code: "INVALID_CURSOR"` ⇒ ابدأ من الصفحة الأولى (من غير `cursor`). التفاصيل في [08](08-errors-and-shared-rules.md#invalid_cursor).
 
 ### `featured_reference_time` (مهم للـ cursor)
 - الصفحة الأولى (من غير `cursor`) ⇒ السيرفر بيولّد وقت ويرجّعه في `meta.featured_reference_time` (unix seconds int).

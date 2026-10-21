@@ -112,7 +112,8 @@ class IncludePreviewConsistencyTest extends TestCase
 
         // Dedicated full-list endpoint = the reference order and eligibility.
         $dedicated = collect($this->getJson("/api/v1/public/suppliers/{$supplier->id}/products?paginate=0&limit=16")->assertOk()->json('data'))->pluck('id')->all();
-        $this->assertSame($featured->id, $dedicated[0]);
+        // Public order is newest first: the oldest (Featured) Product is last.
+        $this->assertSame($featured->id, $dedicated[array_key_last($dedicated)]);
 
         // Show: default 4, custom limit, same first N as the dedicated endpoint.
         $show = $this->getJson("/api/v1/public/suppliers/{$supplier->id}?includes[]=products")->assertOk();
@@ -341,7 +342,7 @@ class IncludePreviewConsistencyTest extends TestCase
             ], $attributes));
         };
 
-        // Oldest but currently Featured: canonical order puts it first.
+        // Oldest but currently Featured: first in the Admin order, last in the public order.
         $featured = $make($parent, ['featured_from' => now()->subDay(), 'featured_until' => now()->addDay()]);
         $eligible = [$featured->id, $make($parent)->id, $make($childA)->id, $make($childA)->id, $make($childB)->id, $make($childB)->id];
 
@@ -384,7 +385,8 @@ class IncludePreviewConsistencyTest extends TestCase
         // canonical order; the disabled Category -> Products route delegates to it).
         $dedicated = collect($this->getJson("/api/v1/public/products?category_ids[]={$parent->id}&paginate=0&limit=16")->assertOk()->json('data'))->pluck('id')->all();
         $this->assertEqualsCanonicalizing($tree['public'], $dedicated);
-        $this->assertSame($tree['featured']->id, $dedicated[0]);
+        // Public order is newest first: the oldest (Featured) Product is last.
+        $this->assertSame($tree['featured']->id, $dedicated[array_key_last($dedicated)]);
 
         // Show: default 4, custom limit, products_count = FULL count.
         $show = $this->getJson("/api/v1/public/categories/{$parent->id}?includes[]=products")->assertOk();

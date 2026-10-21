@@ -72,7 +72,7 @@ Content-Type: multipart/form-data        ← ملفات (سيبه للـ browser
 ```json
 { "success": false, "message": "…", "errors": { } }
 ```
-- `errors` **دايماً object**: `{}` لو مفيش تفاصيل، أو `{ field: [messages] }` في الـ validation، أو مفاتيح خاصة (`retry_after_seconds`, `blocking_dependencies`).
+- `errors` **دايماً object**: `{}` لو مفيش تفاصيل، أو `{ field: [messages] }` في الـ validation، أو مفاتيح خاصة (`retry_after_seconds`, `blocking_dependencies`، و `code: "INVALID_CURSOR"` مع `cursor` — [تحت](#invalid_cursor)).
 - اعتمد على **HTTP status** + `success` — مش على نص الرسالة.
 
 ---
@@ -107,7 +107,7 @@ Content-Type: multipart/form-data        ← ملفات (سيبه للـ browser
   }
 }
 ```
-- كل حقل ⇒ **array** رسائل (ممكن أكتر من واحدة). اعرض `[0]` أو كلهم.
+- كل حقل ⇒ **array** رسائل (ممكن أكتر من واحدة). اعرض `[0]` أو كلهم. استثناء: `errors.code` (string، بيظهر مع `INVALID_CURSOR` بس — [تحت](#invalid_cursor)) مش حقل؛ اتخطّاه في عرض الأخطاء.
 - مفاتيح الـ arrays بالنقطة: `images.0.file`, `price_ranges.0.max`, `includes.0`, `category_ids.1`.
 - فيه أخطاء على مفاتيح **مش حقول فورم**: `featured` (جدول التمييز)، `image` (عمليات الصور)، `identifier` (login غلط).
 
@@ -140,6 +140,25 @@ Content-Type: multipart/form-data        ← ملفات (سيبه للـ browser
 - `links`: `first: null`, `last: null`, `prev`, `next` (URLs كاملة بكل الـ query params).
 - **مفيش page numbers** ولا `last_page` — الـ UI يبقى "تحميل المزيد"/infinite scroll.
 - `total_count` = إجمالي المطابق للفلتر (مش الصفحة).
+
+<a id="invalid_cursor"></a>
+### Cursor مش صالح — `INVALID_CURSOR` (كل الـ collections: Public و Admin)
+```json
+{
+  "success": false,
+  "message": "البيانات المدخلة غير صحيحة.",
+  "errors": {
+    "cursor": ["مؤشر الصفحة لم يعد صالحًا، ابدأ من الصفحة الأولى."],
+    "code": "INVALID_CURSOR"
+  }
+}
+```
+- **422** لما الـ `cursor` يتفك لكن مش تبع الترتيب الحالي: cursor من قبل تغيير الترتيب، البحث اتشغّل/اتشال بين الصفحات، أو cursor متعدّل.
+- **الفرونت:** لو `errors.code === "INVALID_CURSOR"` ⇒ اعمل reset للقايمة وابدأ من الصفحة الأولى **مرة واحدة**: نفس الفلاتر الشغالة (`search`, `category_ids[]`, `supplier_ids[]`, `price_ranges[]`, `featured`, `new`, `verified`, `limit`, `includes[]` …) **من غير `cursor` ومن غير `featured_reference_time`** (الصفحة الأولى بترجع `featured_reference_time` جديد تكمّل بيه). لو رجع `INVALID_CURSOR` تاني في نفس الـ restart ⇒ اعرض رسالة خطأ عامة ومتعيدش تاني. ده مختلف عن أي 422 تاني.
+- `errors.code` **string** (`"INVALID_CURSOR"`) — مش field ومش array رسائل زي باقي مفاتيح الـ validation. أي renderer بيعرض أخطاء الحقول من `errors` لازم **يتخطّاه** (زي `retry_after_seconds` و `blocking_dependencies`)؛ مكان الرسالة هو `errors.cursor`. أي 422 تاني ملوش `errors.code`، ولو الطلب فيه حقل تاني غلط مع cursor قديم، الـ 422 بيرجع على الحقل ده الأول من غير `code`.
+- مش بيتغير: الـ cursor اللي جه من `links.next` / `next_cursor` / `prev_cursor` بنفس الـ params شغال عادي؛ cursor مش متفكش (نص عشوائي) ⇒ 200 بالصفحة الأولى زي الأول؛ `paginate=0` بيتجاهل الـ `cursor`.
+- مش بيتكشف: نفس الـ cursor مع كلمة بحث **تانية** أو فلتر تاني (نفس نوع الترتيب) ⇒ 200 بس من مكان مش مظبوط. لما تغير البحث/الفلتر ابدأ دايماً من غير `cursor`.
+- البيانات بتتحسب وقت كل طلب (مفيش snapshot): ترتيب المنتجات (الأحدث) ثابت، لكن ترتيب الموردين والتصنيفات بالعدد — عنصر عدده اتغير وانت بتقلّب ممكن يتكرر أو يتخطّى هو بس. اتجاهل أي `id` اتعرض قبل كده.
 
 ### `paginate=0`
 - بيرجع أول `limit` عنصر (default 4، **max 16**) — **مش الكل**.
@@ -276,8 +295,9 @@ price_ranges[0][min]=1000&price_ranges[0][max]=5000
 | Social/App links | الظاهر بس، `{platform, url}` | الكل، `{id, platform, url, is_visible}` |
 | FAQs | الظاهر، `{id, question, answer}` | الكل + `is_visible` |
 | About | `years_of_experience` | `experience_start_year` |
-| ترتيب التصنيفات | الأكتر منتجات | `id` تصاعدي |
-| ترتيب الموردين | الموثّق أولاً | الأحدث |
+| ترتيب المنتجات | الأحدث ← `id` (مع `search`: الأقرب للبحث أولاً) | المميّز حالياً ← الأحدث ← `id` |
+| ترتيب التصنيفات | الأكتر منتجات ← `id` تنازلي (مع `search`: الأقرب أولاً) | `id` تصاعدي |
+| ترتيب الموردين | الأكتر منتجات ← الأحدث ← `id` (التوثيق مش بيأثر؛ مع `search`: الأقرب أولاً) | الأحدث ← `id` |
 
 ---
 

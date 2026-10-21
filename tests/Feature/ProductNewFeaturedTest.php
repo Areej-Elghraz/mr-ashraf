@@ -424,9 +424,10 @@ class ProductNewFeaturedTest extends TestCase
         $plain = $this->product(1);
         $expired = $this->product(1, ['featured_from' => $this->t0->copy()->subDays(3), 'featured_until' => $this->t0->copy()->subDays(2)]);
 
+        // Public order is newest first (same created_at => id DESC); Featured does not lead.
         $rows = collect($this->getJson('/api/v1/public/products?limit=16')->assertOk()->json('data'));
-        $this->assertSame($featured->id, $rows->first()['id']);
-        $this->assertSame([$featured->id], $rows->where('is_featured', true)->pluck('id')->all());
+        $this->assertSame([$expired->id, $plain->id, $featured->id], $rows->pluck('id')->all());
+        $this->assertSame([$featured->id], $rows->where('is_featured', true)->pluck('id')->values()->all());
 
         $featuredOnly = collect($this->getJson('/api/v1/public/products?featured=1&limit=16')->json('data'));
         $this->assertSame([$featured->id], $featuredOnly->pluck('id')->all());
@@ -447,13 +448,16 @@ class ProductNewFeaturedTest extends TestCase
         }
         $this->travelTo($this->t0->copy()->addSeconds(5));
 
+        // Newest first: the (oldest) Featured Product is on the last page.
         $page1 = $this->getJson('/api/v1/public/products?limit=2')->assertOk();
         $reference = $page1->json('meta.featured_reference_time');
         $this->assertIsInt($reference);
-        $this->assertSame($featured->id, $page1->json('data.0.id'));
-        $this->assertTrue($page1->json('data.0.is_featured'));
+        $this->assertNotContains($featured->id, collect($page1->json('data'))->pluck('id')->all());
         $cursor = $page1->json('meta.next_cursor');
         $this->assertNotNull($cursor);
+
+        $featuredPage1 = $this->getJson('/api/v1/public/products?featured=1&limit=1')->assertOk();
+        $featuredReference = $featuredPage1->json('meta.featured_reference_time');
 
         // Wall clock moves past featured_until; the traversal keeps its reference.
         $this->travelTo($this->t0->copy()->addHour());
@@ -462,14 +466,19 @@ class ProductNewFeaturedTest extends TestCase
         $this->assertSame($reference, $page2->json('meta.featured_reference_time'));
         $allIds = array_merge(collect($page1->json('data'))->pluck('id')->all(), collect($page2->json('data'))->pluck('id')->all());
         $this->assertCount(4, array_unique($allIds));
-        $this->assertNotContains($featured->id, collect($page2->json('data'))->pluck('id')->all());
+        $row = collect($page2->json('data'))->firstWhere('id', $featured->id);
+        $this->assertTrue($row['is_featured'], 'is_featured is serialized at the traversal reference time.');
+
+        // The Featured filter keeps its set across pages at the same reference.
+        $this->assertSame([$featured->id], collect($featuredPage1->json('data'))->pluck('id')->all());
+        $this->getJson("/api/v1/public/products?featured=1&featured_reference_time={$featuredReference}")
+            ->assertOk()->assertJsonPath('data.*.id', [$featured->id]);
 
         // A continuation without the reference is rejected (no silent re-evaluation).
         $this->getJson("/api/v1/public/products?limit=2&cursor={$cursor}")->assertUnprocessable()->assertJsonValidationErrors(['featured_reference_time']);
 
         // A fresh traversal at the new wall time sees the expired schedule.
-        $fresh = $this->getJson("/api/v1/public/products?limit=4&featured_reference_time={$reference}")->assertOk();
-        $this->assertTrue($fresh->json('data.0.is_featured'));
+        $this->assertSame([], $this->getJson('/api/v1/public/products?featured=1')->assertOk()->json('data'));
         $this->assertFalse(collect($this->getJson('/api/v1/public/products?limit=4')->json('data'))->contains('is_featured', true));
     }
 

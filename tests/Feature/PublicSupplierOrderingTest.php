@@ -196,14 +196,16 @@ class PublicSupplierOrderingTest extends TestCase
         $this->getJson(self::URL."?cursor={$legacy}")
             ->assertStatus(422)
             ->assertJsonPath('success', false)
-            ->assertJsonValidationErrors('cursor');
+            ->assertJsonValidationErrors('cursor')
+            ->assertJsonPath('errors.code', 'INVALID_CURSOR');
     }
 
     public function test_cursor_with_a_non_scalar_ordering_value_is_rejected_with_422(): void
     {
         $cursor = (new Cursor(['products_count' => 1, 'created_at' => null, 'id' => 1]))->encode();
 
-        $this->getJson(self::URL."?cursor={$cursor}")->assertStatus(422)->assertJsonValidationErrors('cursor');
+        $this->getJson(self::URL."?cursor={$cursor}")->assertStatus(422)->assertJsonValidationErrors('cursor')
+            ->assertJsonPath('errors.code', 'INVALID_CURSOR');
     }
 
     public function test_undecodable_cursor_keeps_returning_the_first_page(): void

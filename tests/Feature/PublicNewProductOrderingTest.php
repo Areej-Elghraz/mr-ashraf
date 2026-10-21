@@ -10,8 +10,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * Public `new=1` listings order by created_at DESC, id DESC (no Featured priority); every
- * other listing keeps currently Featured -> created_at DESC -> id DESC.
+ * Public listings (including `new=1`) order by created_at DESC, id DESC (no Featured priority);
+ * Admin listings keep currently Featured -> created_at DESC -> id DESC.
  */
 class PublicNewProductOrderingTest extends TestCase
 {
@@ -97,19 +97,24 @@ class PublicNewProductOrderingTest extends TestCase
         $this->assertTrue($row['is_new']);
     }
 
-    public function test_general_and_other_listings_keep_featured_first(): void
+    public function test_general_and_other_public_listings_are_newest_first_while_admin_keeps_featured_first(): void
     {
-        $featuredFirst = $this->idsOf('newFeatured', 'oldFeatured', 'newestPlain', 'twinB', 'twinA', 'oldestNewPlain', 'oldPlain');
+        $newestFirst = $this->idsOf('newestPlain', 'twinB', 'twinA', 'newFeatured', 'oldestNewPlain', 'oldPlain', 'oldFeatured');
 
-        $this->assertSame($featuredFirst, $this->ids('/api/v1/public/products?limit=16'));
-        $this->assertSame($featuredFirst, $this->ids('/api/v1/public/products?paginate=0&limit=16'));
-        $this->assertSame($this->idsOf('oldFeatured', 'oldPlain'), $this->ids('/api/v1/public/products?new=0&limit=16'));
+        $this->assertSame($newestFirst, $this->ids('/api/v1/public/products?limit=16'));
+        $this->assertSame($newestFirst, $this->ids('/api/v1/public/products?paginate=0&limit=16'));
+        $this->assertSame($this->idsOf('oldPlain', 'oldFeatured'), $this->ids('/api/v1/public/products?new=0&limit=16'));
 
-        // Admin is unchanged: new=1 keeps the Featured priority there.
+        // Admin is unchanged: currently Featured first, also with new=1.
         $token = User::factory()->create()->createToken('admin', ['access'])->plainTextToken;
+        $headers = ['Authorization' => "Bearer {$token}"];
+        $this->assertSame(
+            $this->idsOf('newFeatured', 'oldFeatured', 'newestPlain', 'twinB', 'twinA', 'oldestNewPlain', 'oldPlain'),
+            $this->ids('/api/v1/admin/products?limit=16', $headers)
+        );
         $this->assertSame(
             $this->idsOf('newFeatured', 'newestPlain', 'twinB', 'twinA', 'oldestNewPlain'),
-            $this->ids('/api/v1/admin/products?new=1&limit=16', ['Authorization' => "Bearer {$token}"])
+            $this->ids('/api/v1/admin/products?new=1&limit=16', $headers)
         );
     }
 
@@ -144,7 +149,7 @@ class PublicNewProductOrderingTest extends TestCase
         );
         $this->assertSame($this->newestFirst(), $this->ids("/api/v1/public/suppliers/{$this->supplier->id}/products?new=1&limit=16"));
         $this->assertSame(
-            $this->idsOf('newFeatured', 'oldFeatured', 'newestPlain', 'twinB', 'twinA', 'oldestNewPlain', 'oldPlain'),
+            $this->idsOf('newestPlain', 'twinB', 'twinA', 'newFeatured', 'oldestNewPlain', 'oldPlain', 'oldFeatured'),
             $this->ids("/api/v1/public/suppliers/{$this->supplier->id}/products?limit=16")
         );
     }

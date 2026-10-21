@@ -179,8 +179,12 @@ class CursorLinksContentTypeTest extends TestCase
             'includes' => ['mainImage'],
         ]);
 
-        // Featured ordering preserved: the two Featured Products come first.
-        $this->assertSame([true, true], array_column($pages[0]->json('data'), 'is_featured'));
+        // Public order is newest first: the two (older) Featured Products do not lead.
+        $this->assertSame([false, false], array_column($pages[0]->json('data'), 'is_featured'));
+        $this->assertSame(
+            Product::where('category_id', $this->category->id)->orderByDesc('created_at')->orderByDesc('id')->pluck('id')->all(),
+            collect($pages)->flatMap(fn (TestResponse $page) => array_column($page->json('data'), 'id'))->all()
+        );
     }
 
     #[DataProvider('headerVariants')]

@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Support\LikeSearch;
 use App\Support\QueryContext;
+use App\Support\SearchRelevance;
 use App\Traits\PaginatesCollections;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
@@ -364,13 +366,17 @@ class Product extends Model
     }
 
     /**
-     * Default order: currently Featured -> created_at DESC -> id DESC. A public `new=1` listing
-     * drops the Featured priority (created_at DESC -> id DESC); Featured fields are unaffected.
+     * Public order: created_at DESC -> id DESC (Featured does not lead); with an active search
+     * term, search_relevance DESC first (searchRelevance()). Admin/Trashed order: currently
+     * Featured -> created_at DESC -> id DESC (also for `new=1` and search).
+     *
+     * `current_featured_sort` is selected in every context: ProductResource serializes
+     * is_featured from it at the same reference time as the Featured filter.
      */
     public function scopeApplyIndexSort($query, $request, $referenceTime = null, string $context = 'admin')
     {
-        $featuredFirst = ! ($context === 'public' && $request->has('new')
-            && filter_var($request->new, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) === true);
+        $isPublic = $context === 'public';
+        [$relevanceSql, $relevanceBindings] = $isPublic ? self::searchRelevance($request) : [null, []];
 
         $referenceTime = $referenceTime ?? self::resolveFeaturedReferenceTime($request);
         $timeObj = Carbon::createFromTimestamp($referenceTime);
@@ -378,22 +384,57 @@ class Product extends Model
         // Extract the base query to preserve existing conditions (e.g. publiclyEligible, category filter, etc)
         $baseQuery = clone $query->getQuery();
 
-        // Wrap it in a subquery to make `current_featured_sort` a real column for CursorPaginator
+        // Wrap it in a subquery so the computed sort values are real columns for CursorPaginator
         $query->setQuery(
             $query->getQuery()->newQuery()
-                ->fromSub(function ($q) use ($baseQuery, $timeObj) {
+                ->fromSub(function ($q) use ($baseQuery, $timeObj, $relevanceSql, $relevanceBindings) {
+                    $relevance = $relevanceSql === null ? '' : ", {$relevanceSql} as ".SearchRelevance::COLUMN;
+
                     $q->from('products')
                         ->mergeWheres($baseQuery->wheres ?: [], $baseQuery->bindings['where'] ?? [])
-                        ->selectRaw('products.*, '.self::CURRENTLY_FEATURED_SQL.' as current_featured_sort, '.self::ALL_GOVERNORATES_SQL.' as '.self::ALL_GOVERNORATES_ATTRIBUTE, [$timeObj, $timeObj]);
+                        ->selectRaw('products.*, '.self::CURRENTLY_FEATURED_SQL.' as current_featured_sort, '.self::ALL_GOVERNORATES_SQL.' as '.self::ALL_GOVERNORATES_ATTRIBUTE.$relevance, [$timeObj, $timeObj, ...$relevanceBindings]);
                 }, 'products')
         );
 
-        if ($featuredFirst) {
+        if ($relevanceSql !== null) {
+            $query->orderByDesc(SearchRelevance::COLUMN);
+        }
+
+        if (! $isPublic) {
             $query->orderByDesc('current_featured_sort');
         }
 
         return $query->orderByDesc('created_at')
             ->orderByDesc('id');
+    }
+
+    /**
+     * Public search relevance over a `products` row, or [null, []] without an active term
+     * (absent, null or empty: the filter then matches every row and the default order applies).
+     *
+     * 7 exact name, 6 name prefix, 5 name contains, 4 assigned Category name, 3 Parent Category
+     * name, 2 Supplier name, 1 the remaining searched field (Supplier manager). In the public
+     * context an eligible Product always has an eligible Supplier, Category and Parent, so the
+     * lookups need no eligibility conditions to agree with applyIndexFilters().
+     *
+     * @return array{0: string|null, 1: array<int, string>}
+     */
+    private static function searchRelevance($request): array
+    {
+        $term = $request->input('search');
+
+        if (! is_string($term) || $term === '') {
+            return [null, []];
+        }
+
+        $contains = LikeSearch::containsPattern($term);
+
+        return SearchRelevance::expression([
+            ...SearchRelevance::nameConditions('products.name', $term),
+            ['exists (select 1 from categories as relevance_categories where relevance_categories.id = products.category_id and '.LikeSearch::condition('relevance_categories.name').')', $contains],
+            ['exists (select 1 from categories as relevance_categories inner join categories as relevance_parents on relevance_parents.id = relevance_categories.parent_id where relevance_categories.id = products.category_id and '.LikeSearch::condition('relevance_parents.name').')', $contains],
+            ['exists (select 1 from suppliers as relevance_suppliers where relevance_suppliers.id = products.supplier_id and '.LikeSearch::condition('relevance_suppliers.name').')', $contains],
+        ]);
     }
 
     /**
@@ -422,14 +463,18 @@ class Product extends Model
     }
 
     /**
-     * Canonical Product listing order as plain ORDER BY expressions (currently Featured,
-     * latest created_at, id) for queries that cannot be wrapped, e.g. per-parent eager-load
-     * previews. One consistent internal reference time is used; it is not exposed.
+     * Canonical Product listing order as plain ORDER BY expressions for queries that cannot be
+     * wrapped, e.g. per-parent eager-load previews: Admin/Trashed currently Featured, latest
+     * created_at, id; Public ($featuredFirst = false) latest created_at, id. One consistent
+     * internal reference time is used; it is not exposed.
      */
-    public function scopeOrderByCanonicalListing($query, Carbon $referenceTime)
+    public function scopeOrderByCanonicalListing($query, Carbon $referenceTime, bool $featuredFirst = true)
     {
-        return $query->orderByRaw(self::CURRENTLY_FEATURED_SQL.' desc', [$referenceTime, $referenceTime])
-            ->orderByDesc('products.created_at')
+        if ($featuredFirst) {
+            $query->orderByRaw(self::CURRENTLY_FEATURED_SQL.' desc', [$referenceTime, $referenceTime]);
+        }
+
+        return $query->orderByDesc('products.created_at')
             ->orderByDesc('products.id');
     }
 
