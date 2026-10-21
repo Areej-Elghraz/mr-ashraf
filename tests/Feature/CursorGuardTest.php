@@ -212,7 +212,9 @@ class CursorGuardTest extends TestCase
 
     public function test_the_guard_reads_the_query_order_not_a_fixed_list(): void
     {
-        $request = Request::create('/', 'GET', ['cursor' => $this->cursor(['name' => 'Sofa 3', 'id' => 3])]);
+        // The real id: auto-increment values are not reset between tests on MariaDB.
+        $sofa3 = Product::where('name', 'Sofa 3')->value('id');
+        $request = Request::create('/', 'GET', ['cursor' => $this->cursor(['name' => 'Sofa 3', 'id' => $sofa3])]);
         $this->app->instance('request', $request);
 
         $page = Product::query()->orderBy('name')->orderBy('id')->paginateOrLimit($request);

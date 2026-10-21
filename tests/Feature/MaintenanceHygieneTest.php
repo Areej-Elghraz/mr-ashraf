@@ -140,7 +140,7 @@ class MaintenanceHygieneTest extends TestCase
         $refreshed = false;
         DB::listen(function ($query) use (&$refreshed) {
             // Between the key selection and the delete: another request rewrites the key.
-            if (! $refreshed && str_contains($query->sql, 'select "key" from "cache"')) {
+            if (! $refreshed && str_contains(str_replace(['"', '`'], '', $query->sql), 'select key from cache')) { // SQLite "x" / MariaDB `x`
                 $refreshed = true;
                 DB::table('cache')->where('key', 'refreshed')->update(['expiration' => now()->getTimestamp() + 600]);
             }

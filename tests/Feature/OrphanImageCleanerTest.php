@@ -403,7 +403,8 @@ class OrphanImageCleanerTest extends TestCase
         $inserted = false;
         DB::listen(function ($query) use (&$inserted) {
             // Right after the last reference column was read (before the scan and the recheck).
-            if (! $inserted && str_contains($query->sql, '"heroes"') && str_contains($query->sql, 'distinct')) {
+            $sql = str_replace(['"', '`'], '', $query->sql); // SQLite "x" / MariaDB `x`
+            if (! $inserted && str_contains($sql, 'from heroes') && str_contains($sql, 'distinct')) {
                 $inserted = true;
                 DB::table('product_images')->insert(['product_id' => Product::factory()->create()->id, 'path' => 'product_images/o0.jpg', 'is_primary' => false, 'created_at' => now(), 'updated_at' => now()]);
             }
@@ -633,13 +634,17 @@ class OrphanImageCleanerTest extends TestCase
         $orphans = $this->orphans(1);
         $this->travel(25)->hours();
 
-        DB::listen(function ($query) {
-            if (str_contains($query->sql, '"heroes"') && str_contains($query->sql, 'distinct')) {
+        $slowed = false;
+        DB::listen(function ($query) use (&$slowed) {
+            $sql = str_replace(['"', '`'], '', $query->sql); // SQLite "x" / MariaDB `x`
+            if (str_contains($sql, 'from heroes') && str_contains($sql, 'distinct')) {
+                $slowed = true;
                 usleep(1_100_000);
             }
         });
 
         $this->assertSame('deadline_reached', $this->cleaner()->run()['reason']);
+        $this->assertTrue($slowed);
         Storage::disk('public')->assertExists($orphans);
     }
 

@@ -262,22 +262,61 @@ class CatalogGenerationMariaDbTest extends TestCase
         $this->travelTo($this->t);
         $supplier = Supplier::factory()->create();
         $this->service()->request($supplier->id);
-        $this->assertSame('REPEATABLE-READ', DB::selectOne('SELECT @@session.tx_isolation AS i')->i);
-
-        // A opens a snapshot in which the row is queued; B claims and commits.
         $a = $this->second();
-        $a->beginTransaction();
-        $this->assertSame('queued', $a->table('supplier_catalogs')->where('supplier_id', $supplier->id)->value('status'));
-        $claim = $this->claimNext();
-        $this->assertNotNull($claim);
-        // A's conditional UPDATE reads the committed row, not its snapshot: nothing is claimed twice.
-        $this->assertSame(0, $a->table('supplier_catalogs')->where('supplier_id', $supplier->id)->where('status', 'queued')
-            ->update(['status' => 'generating', 'lease_owner' => 'from-snapshot']));
-        $this->assertSame('queued', $a->table('supplier_catalogs')->where('supplier_id', $supplier->id)->value('status'), 'consistent read still sees the snapshot');
-        $a->rollBack();
-        $this->assertSame($claim->owner, $this->row($supplier->id)->lease_owner);
+        $snapshotIsolation = (int) $a->selectOne('SELECT @@innodb_snapshot_isolation AS s')->s;
+        $outcomes = [];
 
-        // A holds the row lock of an uncommitted claim: B waits, times out, then finds nothing claimable.
+        // A reads the queued row inside a transaction; B claims and commits; then A attempts
+        // the same conditional claim. Run under each isolation level explicitly (Hostinger:
+        // READ COMMITTED; the MariaDB default: REPEATABLE READ). Accepted outcomes only:
+        // - READ COMMITTED: the UPDATE matches 0 rows (it sees B's committed row);
+        // - REPEATABLE READ, innodb_snapshot_isolation=ON (11.6.2+ default): error 1020
+        //   (ER_CHECKREAD, the row changed after A's snapshot), which Laravel treats as a
+        //   retryable concurrency error;
+        // - REPEATABLE READ, innodb_snapshot_isolation=OFF: 0 rows, the snapshot still reads queued.
+        // Any other SQL error is rethrown. Either way exactly one claim is persisted.
+        foreach (['READ COMMITTED', 'REPEATABLE READ'] as $level) {
+            DB::table('supplier_catalogs')->update(['status' => 'queued', 'lease_owner' => null, 'lease_expires_at' => null]);
+            $before = $this->row($supplier->id);
+
+            $a->statement("SET SESSION TRANSACTION ISOLATION LEVEL {$level}");
+            $a->beginTransaction();
+            $this->assertSame('queued', $a->table('supplier_catalogs')->where('supplier_id', $supplier->id)->value('status'));
+            $claim = $this->claimNext();
+            $this->assertNotNull($claim);
+
+            try {
+                $updated = $a->table('supplier_catalogs')->where('supplier_id', $supplier->id)->where('status', 'queued')
+                    ->update(['status' => 'generating', 'lease_owner' => 'from-snapshot']);
+                $this->assertFalse($level === 'REPEATABLE READ' && $snapshotIsolation === 1, 'a stale-snapshot UPDATE must raise 1020');
+                $this->assertSame(0, $updated, "{$level}: the conditional claim matches nothing");
+                $this->assertSame(
+                    $level === 'READ COMMITTED' ? 'generating' : 'queued',
+                    $a->table('supplier_catalogs')->where('supplier_id', $supplier->id)->value('status'),
+                    "{$level}: what A's next read sees",
+                );
+                $outcomes[$level] = 'no_rows';
+            } catch (QueryException $e) {
+                if ($this->errorCode($e) !== 1020 || $level !== 'REPEATABLE READ' || $snapshotIsolation !== 1) {
+                    throw $e;
+                }
+                $outcomes[$level] = 'er_checkread_1020';
+            } finally {
+                $a->rollBack();
+            }
+
+            $row = $this->row($supplier->id);
+            $this->assertSame(
+                ['generating', $claim->owner, (int) $before->lease_token + 1, (int) $before->attempts + 1],
+                [$row->status, $row->lease_owner, (int) $row->lease_token, (int) $row->attempts],
+                "{$level}: exactly B's claim is persisted",
+            );
+        }
+        $this->recordResult('snapshot', ['innodb_snapshot_isolation' => $snapshotIsolation, 'outcomes' => $outcomes]);
+        $a->statement('SET SESSION tx_isolation = @@GLOBAL.tx_isolation');
+
+        // A holds the row lock of an uncommitted claim (server default isolation): B waits,
+        // times out, then finds nothing claimable.
         DB::table('supplier_catalogs')->update(['status' => 'queued', 'lease_owner' => null, 'lease_expires_at' => null]);
         $a->beginTransaction();
         $this->assertSame(1, $a->table('supplier_catalogs')->where('supplier_id', $supplier->id)->where('status', 'queued')
