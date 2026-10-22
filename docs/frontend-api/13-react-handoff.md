@@ -68,4 +68,4 @@ React مسؤول عن **الموقع العام** و**لوحة تحكم الأد
 - الفولدرات المفيدة لـ React: **01 Auth** (فحوصات آمنة)، **02 Public**، **03 Catalog read-only**، **04 Admin read-only** — كلهم read-only (غير الـ login).
 - ⚠️ **الـ Admin login في Postman بيلغي أي جلسة تانية** لنفس الأدمن (منها الداشبورد المفتوح).
 - فولدرات الكتابة (10–14، 20، 21، 90–92) **مقفولة بـ flags** في الـ environment وبتشتغل على fixtures مؤقتة بس — على قاعدة بيانات اختبار معزولة ([`postman/README.md`](../../postman/README.md#test-database-prerequisite--needs-separate-approval)).
-- الحالة: الـ static verification عدّت؛ الـ 608 request **ماتنفذتش runtime** لسه.
+- الحالة: الـ static verification عدّت، والـ 611 request اتنفذوا runtime على قاعدة بيانات اختبار معزولة (MariaDB 11.8.9) وعدّوا — التفاصيل في [`postman/README.md`](../../postman/README.md#runtime-verification-2026-10-22).

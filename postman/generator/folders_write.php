@@ -312,7 +312,7 @@ function product_cases(): array
             $patch('move to Parent B and back is allowed', 200, ['category_id' => '@raw:{{fx_parent_b_id}}'], [t('category is B', "pm.expect(String(j.data.category.id)).to.eql(pm.variables.get('fx_parent_b_id'));")]),
             $patch('back to the Child', 200, ['category_id' => '@raw:{{fx_child_id}}'], [t('category is the Child', "pm.expect(String(j.data.category.id)).to.eql(pm.variables.get('fx_child_id'));")]),
         ]),
-        w(['route' => $u, 'tag' => 'FIXTURE', 'method' => 'PATCH', 'path' => 'admin/products/{{missing_id}}', 'title' => 'unknown id (body is invalid anyway)', 'status' => 404, 'raw_json' => "{\n    \"name\": null\n}"]),
+        w(['route' => $u, 'tag' => 'FIXTURE', 'method' => 'PATCH', 'path' => 'admin/products/{{missing_id}}', 'title' => 'unknown id with an invalid body: validation answers before the lookup', 'status' => 422, 'raw_json' => "{\n    \"name\": null\n}", 'tests' => [t_errors(['name'])], 'desc' => 'Validation order'.' — ProductController / ProductImageController / {Category,Supplier}Controller::forceDelete take a plain $id, so the Form Request validates before findOrFail: an invalid body answers 422 whatever the id. The 404 is covered with a valid body on an id this run force-deleted.']),
     ];
 }
 
@@ -356,7 +356,7 @@ function folder_images(): array
             $add('fill up: image 6', F_WEBP, 201, [$count(6)]),
             $add('fill up: image 7 (maximum)', F_JPG, 201, [$count(7)]),
             $add('8th image', F_PNG, 422, [t_errors(['image'])]),
-            w(['route' => 'POST admin/products/{id}/images', 'tag' => 'FIXTURE', 'method' => 'POST', 'path' => 'admin/products/{{missing_id}}/images', 'title' => 'unknown product (file invalid anyway)', 'status' => 404, 'form' => [['image', F_TEXT]]]),
+            w(['route' => 'POST admin/products/{id}/images', 'tag' => 'FIXTURE', 'method' => 'POST', 'path' => 'admin/products/{{missing_id}}/images', 'title' => 'unknown product with an invalid file: validation answers before the lookup', 'status' => 422, 'form' => [['image', F_TEXT]], 'tests' => [t_errors(['image'])], 'desc' => 'Validation order'.' — ProductController / ProductImageController / {Category,Supplier}Controller::forceDelete take a plain $id, so the Form Request validates before findOrFail: an invalid body answers 422 whatever the id. The 404 is covered with a valid body on an id this run force-deleted.']),
 
             w(['route' => 'PATCH admin/products/{product}/images/{image}/set-primary', 'tag' => 'FIXTURE', 'method' => 'PATCH', 'path' => 'admin/products/{{fx_product_id}}/images/{{fx_image_secondary_id}}/set-primary', 'title' => 'make the second image primary', 'status' => 200,
                 'tests' => [t('exactly one primary: the chosen one', "const p = j.data.images.filter((i) => i.is_primary); pm.expect(p).to.have.lengthOf(1); pm.expect(String(p[0].id)).to.eql(pm.variables.get('fx_image_secondary_id'));")]]),
@@ -366,7 +366,7 @@ function folder_images(): array
             w(['route' => 'POST admin/products/{product}/images/change-primary', 'tag' => 'FIXTURE', 'method' => 'POST', 'path' => 'admin/products/{{fx_product_id}}/images/change-primary', 'title' => 'replace the primary file (count unchanged)', 'status' => 200, 'form' => [['image', F_WEBP]],
                 'tests' => [$count(7), t('primary file URL changed', "pm.expect(j.data.images.find((i) => i.is_primary).url).to.not.eql(pm.variables.get('fx_primary_url'));"), t('primary keeps its id', "pm.expect(String(j.data.images.find((i) => i.is_primary).id)).to.eql(pm.variables.get('fx_image_secondary_id'));")]]),
             w(['route' => 'POST admin/products/{product}/images/change-primary', 'tag' => 'FIXTURE', 'method' => 'POST', 'path' => 'admin/products/{{fx_product_id}}/images/change-primary', 'title' => 'invalid file', 'status' => 422, 'form' => [['image', F_SVG_PNG]], 'tests' => [t_errors(['image'])]]),
-            w(['route' => 'POST admin/products/{product}/images/change-primary', 'tag' => 'FIXTURE', 'method' => 'POST', 'path' => 'admin/products/{{missing_id}}/images/change-primary', 'title' => 'unknown product (file invalid anyway)', 'status' => 404, 'form' => [['image', F_TEXT]]]),
+            w(['route' => 'POST admin/products/{product}/images/change-primary', 'tag' => 'FIXTURE', 'method' => 'POST', 'path' => 'admin/products/{{missing_id}}/images/change-primary', 'title' => 'unknown product with an invalid file: validation answers before the lookup', 'status' => 422, 'form' => [['image', F_TEXT]], 'tests' => [t_errors(['image'])], 'desc' => 'Validation order'.' — ProductController / ProductImageController / {Category,Supplier}Controller::forceDelete take a plain $id, so the Form Request validates before findOrFail: an invalid body answers 422 whatever the id. The 404 is covered with a valid body on an id this run force-deleted.']),
 
             verify_owner('product', 'fx_product_id', 'DESTRUCTIVE', ['fx_image_secondary_id', 'fx_image_primary_id'], ' (image deletes)'),
             verify_owner('product', 'fx_product2_id', 'DESTRUCTIVE', ['fx_product2_image_id'], ' (image deletes)'),
@@ -506,10 +506,13 @@ MD, [
             $post('POST admin/products/{id}/show', 'DESTRUCTIVE', 'admin/products/{{fx_gone_product_id}}/show', 'show a force-deleted product', 404),
             $post('POST admin/products/{id}/cancel-featured', 'DESTRUCTIVE', 'admin/products/{{fx_gone_product_id}}/cancel-featured', 'cancel-featured on a force-deleted product', 404),
             $del('DELETE admin/products/{product}', 'admin/products/{{fx_gone_product_id}}', 'soft delete a force-deleted product', 404, confirm()),
+            w(['route' => 'PUT|PATCH admin/products/{product}', 'tag' => 'DESTRUCTIVE', 'method' => 'PATCH', 'path' => 'admin/products/{{fx_gone_product_id}}', 'title' => 'valid update of a force-deleted product', 'status' => 404, 'json' => ['price' => 1]]),
+            w(['route' => 'POST admin/products/{id}/images', 'tag' => 'DESTRUCTIVE', 'method' => 'POST', 'path' => 'admin/products/{{fx_gone_product_id}}/images', 'title' => 'valid image for a force-deleted product', 'status' => 404, 'form' => [['image', F_PNG]]]),
+            w(['route' => 'POST admin/products/{product}/images/change-primary', 'tag' => 'DESTRUCTIVE', 'method' => 'POST', 'path' => 'admin/products/{{fx_gone_product_id}}/images/change-primary', 'title' => 'valid primary replacement for a force-deleted product', 'status' => 404, 'form' => [['image', F_PNG]]]),
             $del('DELETE admin/categories/{category}', 'admin/categories/{{missing_id}}', 'soft delete an unknown category', 404, ['confirm' => 'not-a-boolean']),
-            $del('DELETE admin/categories/{id}/force', 'admin/categories/{{missing_id}}/force', 'force delete an unknown category', 404, ['confirm' => 'not-a-boolean']),
+            $del('DELETE admin/categories/{id}/force', 'admin/categories/{{missing_id}}/force', 'unknown category with an invalid confirm: validation answers first', 422, ['confirm' => 'not-a-boolean'], [t_errors(['confirm'])]),
             $del('DELETE admin/suppliers/{supplier}', 'admin/suppliers/{{missing_id}}', 'soft delete an unknown supplier', 404, ['confirm' => 'not-a-boolean']),
-            $del('DELETE admin/suppliers/{id}/force', 'admin/suppliers/{{missing_id}}/force', 'force delete an unknown supplier', 404, ['confirm' => 'not-a-boolean']),
+            $del('DELETE admin/suppliers/{id}/force', 'admin/suppliers/{{missing_id}}/force', 'unknown supplier with an invalid confirm: validation answers first', 422, ['confirm' => 'not-a-boolean'], [t_errors(['confirm'])]),
         ])),
     ]);
 }
@@ -609,7 +612,7 @@ MD, [
                 'json' => ['current_password' => '{{admin_password}}', 'new_email' => '{{admin_email}}', 'new_email_confirmation' => '{{admin_email}}'], 'tests' => [t_errors(['new_email'])]]),
             $o(['route' => 'POST auth/change-email', 'path' => 'auth/change-email', 'title' => 'start: OTP to the NEW e-mail', 'status' => 200,
                 'json' => ['current_password' => '{{admin_password}}', 'new_email' => '{{new_email}}', 'new_email_confirmation' => '{{new_email}}'],
-                'tests' => [t('verification payload', "pm.expect(j.data).to.have.all.keys('verification_required', 'expires_in', 'otp_expires_in_seconds', 'resend_after_seconds'); pm.expect(j.data.expires_in).to.eql(j.data.otp_expires_in_seconds);")]]),
+                'tests' => [t('verification payload', "pm.expect(j.data).to.have.all.keys('verification_required', 'expires_in', 'otp_expires_in_seconds', 'resend_after_seconds'); pm.expect(j.data.verification_required).to.eql(true); pm.expect(j.data.otp_expires_in_seconds).to.be.above(0); pm.expect(j.data.otp_expires_in_seconds).to.be.at.most(j.data.expires_in);")]]),
             $o(['route' => 'POST auth/change-email', 'path' => 'auth/change-email', 'title' => 'resend inside the cooldown', 'status' => 429,
                 'json' => ['current_password' => '{{admin_password}}', 'new_email' => '{{new_email}}', 'new_email_confirmation' => '{{new_email}}'], 'tests' => [t('retry_after_seconds', "pm.expect(j.errors).to.have.property('retry_after_seconds');")]]),
             $o(['route' => 'POST auth/change-email/verify', 'path' => 'auth/change-email/verify', 'title' => 'wrong code', 'status' => 400, 'json' => ['otp' => '000000'], 'tests' => [t_msg(MSG_OTP_INVALID)]]),

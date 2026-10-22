@@ -22,6 +22,17 @@ use Illuminate\Support\ServiceProvider;
 class AppServiceProvider extends ServiceProvider
 {
     /**
+     * Requests per minute per client IP for the unauthenticated auth endpoints (named limiter
+     * `auth-<endpoint>`, routes/api.php). Each endpoint counts separately.
+     */
+    public const AUTH_RATE_LIMITS = [
+        'login' => 5,
+        'forgot-password' => 3,
+        'verify-otp' => 5,
+        'reset-password' => 5,
+    ];
+
+    /**
      * Register any application services.
      */
     public function register(): void
@@ -65,6 +76,14 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('public-api', fn (Request $request) => Limit::perMinute(
             max(1, (int) config('mr_ashraf.public_api.rate_limit_per_minute'))
         )->by('public-api|'.$request->ip()));
+
+        // Unauthenticated auth endpoints: an independent per-IP budget each. A plain
+        // `throttle:N,1` keys on domain + IP only, so those routes used to share one counter
+        // (three failed logins also blocked forgot-password); each limiter has its own key.
+        foreach (self::AUTH_RATE_LIMITS as $endpoint => $perMinute) {
+            RateLimiter::for('auth-'.$endpoint, fn (Request $request) => Limit::perMinute($perMinute)
+                ->by("auth-{$endpoint}|{$request->ip()}"));
+        }
 
         Builder::macro('whereContains', function (string $column, ?string $term) {
             /** @var Builder $this */

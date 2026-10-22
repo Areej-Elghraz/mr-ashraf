@@ -319,7 +319,13 @@ if (pm.variables.get('__guard_blocked') !== '1') {
     try { body = pm.response.json(); } catch (e) { body = null; }
     pm.test('[envelope] JSON object body', () => pm.expect(body).to.be.an('object'));
     if (body) {
-      pm.test('[envelope] success matches HTTP status', () => pm.expect(body.success).to.eql(pm.response.code < 400));
+      const isCatalogState = /\/catalog(\/download)?(\?|$)/.test(pm.request.url.getPath()) && body.data && typeof body.data === 'object' && 'state' in body.data;
+      if (isCatalogState) {
+        // Catalog contract (SupplierCatalogController::stateResponse): the state is always a success envelope, also on 202 / 409.
+        pm.test('[envelope] catalog state: success true with a known state', () => { pm.expect(body.success).to.eql(true); pm.expect(['ready', 'queued', 'generating', 'delayed', 'failed', 'unavailable', 'not_requested']).to.include(body.data.state); });
+      } else {
+        pm.test('[envelope] success matches HTTP status', () => pm.expect(body.success).to.eql(pm.response.code < 400));
+      }
       pm.test('[envelope] message is a string', () => pm.expect(body.message).to.be.a('string'));
       if (body.success === false) {
         pm.test('[envelope] errors present (object or empty list)', () => pm.expect(body.errors !== undefined && body.errors !== null && typeof body.errors === 'object').to.be.true);

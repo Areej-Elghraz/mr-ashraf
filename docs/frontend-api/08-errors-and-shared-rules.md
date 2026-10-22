@@ -143,7 +143,7 @@ Content-Type: multipart/form-data        ← ملفات (سيبه للـ browser
 - `retry_after_seconds` = الوقت **الباقي فعلاً** (int ≥ 0). ممكن يكون غايب لو غير معروف.
 - ⚠️ الـ 429 بتاع الـ auth والـ public read API **مفيهوش header `Retry-After`** (الـ exception handler بيبني response جديد) — اعتمد على `errors.retry_after_seconds` من الـ body بس. **استثناء:** routes الكتالوج الأربعة بتبعت `Retry-After` كمان (نفس القيمة) — [catalog-api.md](../catalog-api.md).
 - الـ cooldown بتاع forgot-password مفتاحه الـ **identifier** (بعد trim + lowercase) مش الحساب، فـ identifier موجود ومجهول بياخدوا **نفس** الـ 200 ونفس الـ 429 بالظبط.
-- Throttles (كلها لكل IP): login 5/دقيقة، forgot-password 3/دقيقة، verify-otp 5/دقيقة، **reset-password 5/دقيقة**. Cooldown الـ OTP (forgot, change-email, change-phone): 120 ثانية افتراضياً.
+- Throttles (كلها لكل IP): login 5/دقيقة، forgot-password 3/دقيقة، verify-otp 5/دقيقة، **reset-password 5/دقيقة** — **كل endpoint ليه عدّاد مستقل** (محاولات login الفاشلة مبتستهلكش رصيد forgot-password ولا العكس). Cooldown الـ OTP (forgot, change-email, change-phone): 120 ثانية افتراضياً.
 - **الـ public read API:** الـ 20 route العامة (`public/platform/*`، `public/suppliers` و`{id}` و`{id}/products` و`{id}/categories`، `public/categories/*`، `public/products/*`، `public/notifications/*`) بتتشارك **رصيد واحد: 120 طلب في الدقيقة لكل IP** (افتراضياً؛ قابل للتغيير من السيرفر). أي طلب من دول بيتحسب من نفس الرصيد. الرسالة: `تم إرسال عدد كبير من الطلبات. يرجى المحاولة مرة أخرى لاحقًا.`
 - **الكتالوج:** الـ 4 routes بتاعة `public/suppliers/{id}/catalog…` ليها حدودها الخاصة ([catalog-api.md](../catalog-api.md)) و**مش** بتسحب من رصيد الـ 120.
 - الـ Admin routes ملهاش throttle.

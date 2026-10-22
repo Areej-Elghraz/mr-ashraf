@@ -25,10 +25,12 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
     Route::prefix('auth')->group(function () {
-        Route::post('login', [AuthController::class, 'login'])->middleware('throttle:5,1');
-        Route::post('forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:3,1');
-        Route::post('verify-otp', [AuthController::class, 'verifyOtp'])->middleware('throttle:5,1');
-        Route::post('reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
+        // Independent per-IP budgets (login 5, forgot-password 3, verify-otp 5, reset-password 5
+        // per minute): named limiters in AppServiceProvider (AUTH_RATE_LIMITS).
+        Route::post('login', [AuthController::class, 'login'])->middleware('throttle:auth-login');
+        Route::post('forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:auth-forgot-password');
+        Route::post('verify-otp', [AuthController::class, 'verifyOtp'])->middleware('throttle:auth-verify-otp');
+        Route::post('reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:auth-reset-password');
 
         Route::middleware(['auth:sanctum', 'abilities:refresh'])->group(function () {
             Route::post('refresh', [AuthController::class, 'refresh']);

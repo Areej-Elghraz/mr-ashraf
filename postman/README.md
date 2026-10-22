@@ -1,14 +1,14 @@
 # MR Ashraf API — Postman collection
 
 A Postman Collection **v2.1** for the MR Ashraf backend API v1. It covers **all 96 routes** with
-608 requests: happy paths, validation and boundary values, 401 / 403 / 404 / 409 / 422 / 429,
+611 requests: happy paths, validation and boundary values, 401 / 403 / 404 / 409 / 422 / 429,
 pagination and cursor recovery, uploads, lifecycle (hide, show, soft delete, restore, force
 delete), Featured and verification notifications, catalog states and security checks.
 
 Every expected status, field, message and limit comes from the Laravel code and
-`docs/frontend-api/*`, `docs/catalog-api.md` and `CLAUDE.md`. Nothing has been run against a live
-API yet; only the static checks in `generator/verify.php` have passed (see
-[Verification](#verification)).
+`docs/frontend-api/*`, `docs/catalog-api.md` and `CLAUDE.md`. The static checks in
+`generator/verify.php` pass, and the whole collection has been run against the local API on an
+isolated scratch database (see [Runtime verification](#runtime-verification-2026-10-22)).
 
 | File | Purpose |
 |---|---|
@@ -404,6 +404,25 @@ error. Delete the file afterwards.
 - **Single manual sends** of fixture writes rely on a folder-level ownership check from the last
   30 minutes; deletes always need one from the last 120 seconds.
 
+## Runtime verification (2026-10-22)
+
+Run with Newman 6.2.1 against the local API (`php -S 127.0.0.1:8001`) on an isolated MariaDB
+11.8.9 scratch database. Its identity was checked first (version, port, datadir, database, user,
+scoped grants, READ-COMMITTED). The database was reset and seeded, and given a small sample
+catalog created through the admin API. Mail went to the `log` mailer; FCM and the catalog were off.
+
+- All 611 requests and all 96 routes were executed and passed, including:
+  - the default pass;
+  - every write group, with fixtures fully cleaned up;
+  - the OTP folder, driven in one run with codes read from the log mailer;
+  - the rate-limit folder.
+- The canary was never sent (`pm.execution.skipRequest()` works in Newman 6.2.1).
+- The run found that the four auth throttles shared one counter per IP. They are now independent
+  named limiters, and the rate-limit folder shows it: after the login burst, forgot-password
+  still accepts its own 3 requests.
+- Not runtime-verified: real catalog rendering (Cloudflare), real FCM delivery,
+  scheduler-driven publication, time-based expiry, and Hostinger networking.
+
 ## Verification
 
 ```bash
@@ -421,7 +440,7 @@ php postman/generator/verify.php --rebuild-check    # static checks; exit code 0
 - no tokens, real e-mails, phone numbers or keys;
 - the syntax of every script (with Node);
 - that every request is in the guard's registry with the tag its name shows;
-- that the guard's JavaScript signature equals the PHP one for all 607 registered requests (with
+- that the guard's JavaScript signature equals the PHP one for all 610 registered requests (with
   Node and SDK stand-ins);
 - the ownership-check placement (folders 11 / 12 / 13 / 14 / 90, and before every live-fixture
   DELETE), the canary, the catalog route rules, the chains (one start each) and the flag source;

@@ -152,8 +152,9 @@ also a separate decision.
   (`PUBLIC_API_RATE_LIMIT_PER_MINUTE`; change it in `.env`, then `php artisan config:cache`).
 - The 4 catalog routes keep only their own limits (`config/mr_ashraf.php` →
   `catalog.public.rate_limits` / `client_rate_limits`) and do not consume that budget.
-- Auth: login 5, forgot-password 3, verify-otp 5, reset-password 5 requests per minute per IP
-  (fixed in `routes/api.php`). Admin routes are not throttled.
+- Auth: login 5, forgot-password 3, verify-otp 5, reset-password 5 requests per minute per IP,
+  each endpoint with its own counter (named limiters `auth-*`, `AppServiceProvider::AUTH_RATE_LIMITS`;
+  fixed values). Admin routes are not throttled.
 - Index validation (code, not env): `search` at most 100 characters, `category_ids[]` /
   `supplier_ids[]` / `price_ranges[]` at most 50 items (`config/mr_ashraf.php` →
   `index_filters`, `App\Support\LimitPolicy`).

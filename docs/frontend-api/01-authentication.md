@@ -17,6 +17,8 @@
 | 11 | POST | `/api/v1/auth/change-phone` | access | cooldown OTP |
 | 12 | POST | `/api/v1/auth/change-phone/verify` | access | — |
 
+الـ throttles لكل IP، و**كل endpoint ليه عدّاد مستقل** (login الفاشل مبيأثرش على forgot-password / verify-otp / reset-password).
+
 ## قواعد عامة للـ auth
 
 - **Access token**: ability `access`، عمره **ساعتين**.

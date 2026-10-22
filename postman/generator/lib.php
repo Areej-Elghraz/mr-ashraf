@@ -405,6 +405,11 @@ function req(array $o): array
     if ($deps) {
         $pre[] = "if (pm.variables.get('__guard_blocked') !== '1') { const __missing = ".js($deps).".filter((v) => !pm.variables.get(v)); if (__missing.length) { __skip('missing runtime variable(s): ' + __missing.join(', ') + ' — run the folder that sets them first'); } }";
     }
+    if ($isFullUrl) {
+        // A URL that is only a variable resolves to an empty URL in Newman: set it explicitly
+        // (the guard has already checked that it starts with base_url).
+        $pre[] = "if (pm.variables.get('__guard_blocked') !== '1') { pm.request.url.update(pm.variables.replaceIn(".js($path).')); }';
+    }
     if (! empty($o['pre'])) {
         $pre[] = "if (pm.variables.get('__guard_blocked') !== '1') {";
         foreach ($o['pre'] as $line) {
