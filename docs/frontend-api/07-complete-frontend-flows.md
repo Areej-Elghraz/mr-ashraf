@@ -49,6 +49,12 @@ api.interceptors.response.use(null, async (error) => {
 - 403 من endpoint أدمن = غالباً بعت refresh token بالغلط — bug في الفرونت، مش انتهاء جلسة.
 - عند فتح التطبيق: `GET /api/v1/auth/me` للتأكد إن الجلسة شغالة.
 
+> التفاصيل الكاملة في [01 — دليل الربط للفرونت](01-authentication.md#frontend_integration):
+> - **Remember Me** اختيار تخزين في الفرونت (الباك إند مالوش `remember_me`؛ كل login بيرجّع الـ pair كامل).
+> - **الـ refresh token بيستخدم مرة واحدة** وكل refresh ناجح بيبدّل الاتنين — عشان كده الـ single-flight اللي فوق.
+> - **جلسة واحدة:** login من جهاز تاني بيلغي الـ tokens القديمة فوراً (401 من أول request).
+> - **مفيش CSRF ولا cookies:** متناديش `/sanctum/csrf-cookie` ومتبعتش `withCredentials`.
+
 ---
 
 ## 2) Forgot Password → Reset

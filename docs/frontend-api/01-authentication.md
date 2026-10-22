@@ -406,3 +406,96 @@
 | Change password | ❌ | ❌ |
 | Change email/phone verify | ❌ | ❌ |
 | Reset password | ❌ | ❌ |
+
+---
+
+<a id="frontend_integration"></a>
+## دليل الربط للفرونت (React / Flutter): Login، Remember Me، Refresh، CSRF
+
+> كل اللي تحت متطابق مع الكود الحالي (`AuthController`، `AuthService::issueTokenPair`، `routes/api.php`، `bootstrap/app.php`). ده وصف **للإعداد الحالي** بس، مش لكل إعدادات Sanctum الممكنة.
+
+### 1. Login
+
+- الـ body: **`identifier` و `password` بس** (شوف [1) login](#1-post-apiv1authlogin)). مفيش parameter اسمه `remember_me` في الباك إند — لو اتبعت بيتجاهل.
+- كل login ناجح بيرجّع **الاتنين دايماً**:
+  - `access_token` — ability `access`، عمره **120 دقيقة**.
+  - `remember_token` — ده هو **الـ refresh token** (ability `refresh`)، عمره **14 يوم**.
+- الأعمار قيم افتراضية من الـ config (`ACCESS_TOKEN_EXPIRATION_MINUTES` و `REFRESH_TOKEN_EXPIRATION_DAYS`)، والـ response **مبيرجّعش** وقت الانتهاء — متبنيش منطق على رقم ثابت؛ اعتمد على الـ 401.
+- الـ login بيلغي **كل** الـ tokens اللي اتعملت قبل كده للأدمن ده (جلسة واحدة).
+
+### 2. Remember Me = اختيار في الفرونت، مش mode في الباك إند
+
+الباك إند بيدّي نفس الـ pair في الحالتين. الفرق كله في **الفرونت بيحتفظ بالـ tokens إزاي وقد إيه**:
+
+| | Remember Me شغال | Remember Me مقفول |
+|---|---|---|
+| الهدف | الجلسة تكمل بعد قفل التطبيق/المتصفح وفتحه (لحد ما الـ refresh token ينتهي أو يتلغي) | الجلسة تخلص مع نهاية جلسة الاستخدام المقصودة |
+| الـ refresh token | يتخزن بشكل دائم وآمن (تحت) | ميتخزنش بشكل دائم |
+| الـ access token | في الذاكرة بس — بعد فتح التطبيق اعمل refresh تجيب واحد جديد | في الذاكرة بس |
+
+- **متخزنش الـ access token بشكل دائم** في أي حالة؛ عمره قصير والـ refresh بيجيب واحد جديد.
+- حتى مع Remember Me الجلسة ممكن تخلص بدري: login من جهاز تاني، تغيير باسورد/إيميل/موبايل، reset، logout، أو انتهاء الـ 14 يوم.
+
+**React (المتصفح):**
+- مع Bearer tokens مفيش تخزين في المتصفح يحمي الـ token من **XSS**: أي script بيشتغل في الصفحة يقدر يقرا `localStorage` و `sessionStorage` و IndexedDB والذاكرة كمان طول ما الصفحة مفتوحة. التخزين الدائم (`localStorage`) **مش** بديل آمن زي الذاكرة: بيوسّع المدة اللي الـ token ممكن يتسرق فيها لحد 14 يوم.
+- الأكتر أماناً مع الـ API الحالي: الـ access token في الذاكرة بس (state / module variable)، والـ refresh token:
+  - Remember Me مقفول ⇒ في الذاكرة بس (reload الصفحة = login تاني)، أو `sessionStorage` لو لازم يعدّي الـ reload — مع العلم إن `sessionStorage` خاص بالتاب، ومش مضمون يتمسح بمجرد قفل الشباك (المتصفح ممكن يرجّعه مع "استعادة الجلسة"/restore tabs).
+  - Remember Me شغال ⇒ تخزين دائم (`localStorage`) هو الخيار الوحيد المتاح من غير cookies، وده قرار مخاطرة مقبولة محتاج: Content-Security-Policy صارمة، من غير scripts خارجية مش ضرورية في الداشبورد، ومن غير `dangerouslySetInnerHTML` لمحتوى مش موثوق، ومسح فوري عند logout / أي 401 من الـ refresh.
+- حماية الـ refresh token بـ HttpOnly cookie محتاجة تصميم باك إند مختلف (cookies + CSRF) — **مش موجود حالياً** ومش جزء من العقد ده.
+
+**Flutter (موبايل):**
+- خزّن الـ refresh token (لو Remember Me شغال) في تخزين آمن تابع للـ OS: `flutter_secure_storage` (Keychain على iOS، Keystore على Android). **مش** `shared_preferences`.
+- الـ access token في الذاكرة بس. Remember Me مقفول ⇒ متكتبش حاجة على التخزين، وامسح الـ state لما المستخدم يخرج أو التطبيق يتقفل حسب منطق التطبيق.
+
+### 3. الـ requests المحمية
+
+```
+Authorization: Bearer <access_token>
+Accept: application/json
+```
+
+| الـ token | الـ ability | بيتبعت على |
+|---|---|---|
+| `access_token` | `access` | كل `/api/v1/admin/*` و `auth/me`, `auth/logout`, `auth/change-password`, `auth/change-email*`, `auth/change-phone*` |
+| `remember_token` | `refresh` | `POST /api/v1/auth/refresh` **بس** |
+
+token بالـ ability الغلط ⇒ **403** (`ليس لديك صلاحية لتنفيذ هذا الإجراء.`) — ده bug في الفرونت، مش انتهاء جلسة؛ متعملش refresh عليه.
+
+### 4. الـ Refresh
+
+- `POST /api/v1/auth/refresh` — **من غير body**، و `Authorization: Bearer <remember_token>`.
+- 200 ⇒ نفس شكل الـ login: `data.access_token` و `data.remember_token` و `data.user` (شوف [2) refresh](#2-post-apiv1authrefresh)). **استبدل الاتنين فوراً.**
+- الـ refresh token **بيستخدم مرة واحدة**: الـ refresh الناجح بيلغي الـ pair القديم كله ويرجّع pair جديد. نفس الـ refresh token مرة تانية ⇒ 401.
+- refresh token منتهي / ملغي / مستخدم ⇒ **401** ⇒ امسح كل الـ auth state ووديه صفحة الدخول.
+
+**قواعد الـ client:**
+1. **Single-flight:** لو كذا request رجعوا 401 في نفس الوقت، اعمل refresh **واحد** وكل الـ requests تستناه (زي الـ interceptor في [07](07-complete-frontend-flows.md#1-login--refresh-admin)). اتنين refresh بنفس الـ token = التاني 401 والجلسة تضيع.
+2. بعد refresh ناجح: أعد الـ request الأصلي **مرة واحدة بس** بالـ access token الجديد.
+3. لو الـ request المعاد رجع 401 تاني، أو الـ refresh نفسه رجع 401 ⇒ logout محلي — **من غير** محاولات تانية (مفيش loop).
+4. متعملش refresh على 401 بتاع `auth/refresh` نفسه، ولا على 403.
+5. request كان طالع بالـ access token القديم ورجع 401 بعد ما refresh تاني خلص ⇒ أعد الـ request بالـ token الحالي بدل ما تعمل refresh جديد.
+
+### 5. جلسة واحدة (Single session)
+
+- login من جهاز/متصفح تاني بيمسح **كل** الـ tokens القديمة فوراً — الـ access token القديم بيرجّع **401 من أول request بعدها**، مش بس عند الـ refresh الجاي.
+- الفرونت يتعامل مع أي 401 بنفس الطريقة: refresh واحد (هيرجع 401 لأن الـ refresh token اتلغى برضه) ⇒ صفحة الدخول برسالة زي "تم تسجيل الدخول من جهاز آخر أو انتهت الجلسة".
+- نفس الكلام بعد تغيير الباسورد/الإيميل/الموبايل، reset password، أو logout (شوف [الملخص](#ملخص-إمتى-الـ-tokens-بتتلغي)).
+- token منتهي (بعد الساعتين / الـ 14 يوم) ⇒ 401 برضه.
+
+### 6. CSRF و cookies
+
+الإعداد الحالي:
+- الـ API شغال بـ **Sanctum Bearer tokens** بس. routes `/api/v1` مش متسجلة بـ stateful SPA middleware، ومفيش session ولا CSRF middleware عليها.
+- **مفيش CSRF initialization**: متناديش `/sanctum/csrf-cookie` للـ API ده (الـ route موجود من Sanctum بس مش مستخدم).
+- **متبعتش `withCredentials: true`** (axios) ولا `credentials: 'include'` (fetch) — مفيش cookies للـ auth، والـ CORS `supports_credentials: false` ([08](08-errors-and-shared-rules.md#cors-الإعداد-الحالي)).
+- Flutter **مش محتاج cookie jar** للـ auth.
+- لو الباك إند اتغير في يوم لـ SPA cookie auth، العقد ده هيتغير ومحتاج مراجعة أمنية منفصلة — متفترضش ده.
+
+### 7. ملاحظات أمان
+
+- متطبعش الـ tokens في الـ logs ولا الـ console ولا أدوات تتبع الأخطاء (Sentry وغيره) — امسح الـ `Authorization` header من أي تقرير.
+- متحطش أي token في الـ URL (query string) — الـ header بس.
+- امسح الـ tokens محلياً عند logout، وعند أي 401 نهائي من الـ refresh.
+- استخدم **HTTPS** في أي بيئة منشورة.
+- عامل الـ refresh token كـ credential حساس (عمره 14 يوم).
+- متكتبش tokens في الكود أو في ملفات بتتعمل لها commit (حتى في ملفات environment أو Postman).

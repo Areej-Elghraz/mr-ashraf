@@ -189,7 +189,7 @@ GET /api/v1/public/categories?parent_id=1&limit=8
 | 404 | موجود بس مخفي/أبوه مخفي، أو **فاضي** (Child من غير منتجات مؤهلة، أو Parent من غير منتجات مؤهلة عليه ولا على أبنائه) | `القسم غير متاح.` |
 | 422 | include غلط | `includes.0` |
 
-شكل الـ 404: `{ "success": false, "message": "القسم غير متاح.", "errors": [] }`.
+شكل الـ 404: `{ "success": false, "message": "القسم غير متاح.", "errors": {} }` (`errors` دايماً object، زي باقي الأخطاء — [08](08-errors-and-shared-rules.md)).
 
 **F.** `products` هنا preview بس (max 16) — لصفحة التصنيف الكاملة استخدم `GET /api/v1/public/products?category_ids[]={id}`.
 
