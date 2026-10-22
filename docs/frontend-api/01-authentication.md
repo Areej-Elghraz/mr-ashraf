@@ -47,7 +47,10 @@
 | Forgot Password | `{ "expires_in", "resend_after_seconds" }` |
 | Change Email / Change Phone | `{ "verification_required", "expires_in", "otp_expires_in_seconds", "resend_after_seconds" }` |
 
-في change email/phone، `expires_in` و `otp_expires_in_seconds` نفس القيمة.
+في change email/phone:
+- `expires_in` = **عمر الـ OTP المضبوط** على السيرفر (مثلاً 300).
+- `otp_expires_in_seconds` = **الوقت الباقي فعلاً** للكود ده، بيتحسب بعد ما الإيميل يتبعت — فممكن يكون **أقل شوية** من `expires_in` (مثلاً 299)، وعمره ما بيزيد عنه.
+- للعداد اللي بتعرضه للمستخدم استخدم `otp_expires_in_seconds`.
 
 ---
 

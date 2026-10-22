@@ -116,6 +116,28 @@ page count of the PDF and its exact size in bytes (format it yourself, e.g. `24 
 
 Plus 404 / 429 / 500 as above. A download URL never answers 200 with JSON.
 
+### Envelope of the state responses (also 202 and 409)
+
+Every state response — POST, status and the non-PDF download answers — uses the **success
+envelope**, whatever the HTTP status. A `202` or a download **`409` therefore returns
+`"success": true`** with the state in `data`; only 404 / 429 / 500 use the error envelope
+(`"success": false`, `errors`). Decide by the HTTP status and `data.state` / `data.action`, not by
+`success` alone (an HTTP client may still raise the 409 as an error: read its body).
+
+```json
+// download 409 while the catalog is unavailable (here: feature off)
+{"success": true, "message": "خدمة الكتالوج غير متاحة حالياً.",
+ "data": {"state": "unavailable", "action": "stop", "poll_after_seconds": null, "retry_after_seconds": null,
+          "reason_code": "temporarily_unavailable", "download_url": null, "catalog": null}}
+
+// download 409 after a failed generation, retry not yet allowed (Retry-After: 1800)
+{"success": true, "message": "تعذر تجهيز الكتالوج حالياً. يرجى المحاولة لاحقاً.",
+ "data": {"state": "failed", "action": "stop", "poll_after_seconds": null, "retry_after_seconds": 1800,
+          "reason_code": "generation_failed", "download_url": null, "catalog": null}}
+```
+
+`message` follows the state (see the table above); `Retry-After` is sent whenever a wait is known.
+
 ### Examples
 
 ```json
