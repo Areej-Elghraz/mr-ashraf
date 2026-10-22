@@ -44,7 +44,7 @@ api.interceptors.response.use(null, async (error) => {
 });
 ```
 
-- ممكن كمان تعمل refresh استباقي قبل الساعتين.
+- ممكن كمان تعمل refresh استباقي (الـ access token عمره ساعتين افتراضياً)، بس الـ response مبيرجّعش وقت الانتهاء والجلسة ممكن تتلغي بدري — الـ 401 هو المرجع الأساسي، وأي refresh استباقي لازم يمشي في نفس الـ single-flight ([01](01-authentication.md#frontend_integration)).
 - refresh رجع 401 ⇒ الجلسة خلصت (14 يوم، أو login من مكان تاني، أو تغيير باسورد) ⇒ صفحة الدخول.
 - 403 من endpoint أدمن = غالباً بعت refresh token بالغلط — bug في الفرونت، مش انتهاء جلسة.
 - عند فتح التطبيق: `GET /api/v1/auth/me` للتأكد إن الجلسة شغالة.

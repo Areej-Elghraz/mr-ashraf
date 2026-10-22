@@ -110,6 +110,8 @@ Feed إشعارات **عام ومشترك** (مفيش حسابات للمستخ�
 
 السيرفر بيبعت كل إشعار **اتنشر وظاهر** مرة واحدة لـ **FCM topic**. مفيش device tokens بتتبعت للباك إند ولا endpoint للتسجيل: التطبيق بيشترك في الـ topic بس.
 
+> **متطلبات الـ push الحقيقي:** الإرسال مقفول افتراضياً، وبيحتاج إعداد Firebase على السيرفر (`FCM_ENABLED=true` و `FCM_PROJECT_ID` و `FCM_CREDENTIALS_PATH` و `FCM_TOPIC` المطابق للـ environment) **و** الـ scheduler شغال (`schedule:run` كل دقيقة ⇒ `notifications:push`). طول ما ده مش متفعّل، الـ feed شغال عادي لكن مفيش push. خطوات التجربة المتحكم فيها مع Flutter: [14 §5.4](14-flutter-handoff.md#54-متطلبات-السيرفر--تجربة-push-واحدة-متحكم-فيها-لاحقاً).
+
 ### الـ Topic
 | Build | Topic |
 |---|---|

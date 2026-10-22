@@ -18,6 +18,8 @@
 | [07-complete-frontend-flows.md](07-complete-frontend-flows.md) | السيناريوهات الكاملة خطوة بخطوة |
 | [08-errors-and-shared-rules.md](08-errors-and-shared-rules.md) | شكل الـ response، الأخطاء، الـ pagination، حدود البحث والفلاتر، الـ rate limits، الملفات، التواريخ … |
 | [12-notifications.md](12-notifications.md) | الإشعارات العامة: الـ feed وعدد الجديد + FCM (2 endpoint) |
+| [13-react-handoff.md](13-react-handoff.md) | دليل تسليم **React** (الموقع العام + لوحة التحكم): النطاق والترتيب وروابط العقود |
+| [14-flutter-handoff.md](14-flutter-handoff.md) | دليل تسليم **Flutter** (التطبيق العام + الإشعارات + FCM): النطاق والترتيب وروابط العقود |
 | [../catalog-api.md](../catalog-api.md) | كتالوج المورد PDF: eligibility / request / status / download (4 endpoint، بالإنجليزي) |
 | [09-route-coverage-and-open-questions.md](09-route-coverage-and-open-questions.md) | 🕰️ **سجل تاريخي** (2026-10-08، 89 route وقتها): جرد الـ routes والأسئلة المفتوحة |
 | [10-contract-review-and-ui-mapping.md](10-contract-review-and-ui-mapping.md) | 🕰️ **سجل تاريخي** (2026-10-09): مراجعة الـ contract وربطه بالـ UI |
@@ -43,6 +45,28 @@
 | `/api/v1/auth/*` | شاشة دخول الأدمن + إعدادات الحساب | بعضها بدون token، `refresh` بالـ refresh token، والباقي بالـ access token |
 | `/api/v1/public/*` | موقع/تطبيق الزوار | **بدون أي token** |
 | `/api/v1/admin/*` | لوحة التحكم | **access token** إجباري (`auth:sanctum` + `abilities:access`) |
+
+<a id="consumers"></a>
+## مين بيستخدم إيه (React / Flutter)
+
+فيه عميلين: **React** (الموقع العام + لوحة التحكم) و**Flutter** (تطبيق الموبايل العام بس). مش كل endpoint عام لازم العميلين ينفذوه.
+
+| المجموعة | الـ routes | React Public | React Admin | Flutter |
+|---|---|---|---|---|
+| Auth الأدمن ([01](01-authentication.md)) | الـ 12 route تحت `/auth/*` | — | ✅ | ❌ (مفيش حسابات عملاء) |
+| Admin ([02](02-categories.md)–[06](06-hero.md)) | الـ 60 route تحت `/admin/*` | — | ✅ | ❌ |
+| التصنيفات العامة | `public/categories`، `/{category}`، `/{category}/children` | ✅ | — | ✅ مشترك |
+| المنتجات العامة | `public/products`، `/{product}`، `/similar-products`، `/supplier-other-products` | ✅ | — | ✅ مشترك |
+| الموردين العامين | `public/suppliers`، `/{supplier}`، `/{supplier}/products`، `/{supplier}/categories` | ✅ | — | ✅ مشترك |
+| محتوى المنصة | `public/platform/about`، `contact-information`، `statistics`، `social-links`، `faqs`، `hero` | ✅ | — | حسب تصميم التطبيق |
+| روابط التطبيق | `public/platform/app-links` | ✅ لو تصميم الموقع محتاجها | — | ❌ **مش مستخدم** |
+| الإشعارات ([12](12-notifications.md)) | `public/notifications`، `/new-count` | ❌ **مش مستخدم** | — | ✅ (+ FCM push) |
+| كتالوج المورد PDF ([catalog-api](../catalog-api.md)) | `public/suppliers/{supplier}/catalog` (eligibility / POST / status / download) | حسب الـ UI | — | حسب الـ UI |
+
+- **المجموع:** 12 + 60 + 20 public + 4 كتالوج = 96.
+- `GET /sanctum/csrf-cookie` (برا `/api/v1`) **مش** لأي عميل — الـ API بالـ Bearer بس ([01](01-authentication.md#frontend_integration)).
+- مفيش endpoints داخلية؛ الـ commands المجدولة (`notifications:sync`، `notifications:push`، `catalogs:*`) مش HTTP.
+- التفاصيل لكل عميل: [13 — React](13-react-handoff.md)، [14 — Flutter](14-flutter-handoff.md).
 
 ## الحسابات
 
