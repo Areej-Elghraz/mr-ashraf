@@ -82,10 +82,10 @@ class CatalogImagePreparerTest extends TestCase
         }
     }
 
-    public function test_cover_crops_have_the_slot_aspect_ratio_and_twice_the_slot_size_at_most(): void
+    public function test_cover_crops_have_the_slot_aspect_ratio_and_the_role_scale_at_most(): void
     {
-        // Large enough to reach 2x every slot except the cover; small enough to decode within the
-        // real memory_limit even late in the full suite.
+        // Large enough to reach 2x every slot (3x the TOC thumbnail, images.role_scale) except the
+        // cover; small enough to decode within the real memory_limit even late in the full suite.
         $this->image('product_images/big.jpg', 1300, 975);
         $expected = [
             ImageRole::GridCard->value => [646, 480],
@@ -93,7 +93,7 @@ class CatalogImagePreparerTest extends TestCase
             ImageRole::GalleryWide->value => [600, 390],
             ImageRole::GalleryThird->value => [423, 390],
             ImageRole::GalleryQuarter->value => [309, 390],
-            ImageRole::TocThumb->value => [160, 160],
+            ImageRole::TocThumb->value => [240, 240],     // role_scale 3
             ImageRole::Cover->value => [689, 975],   // cropped to the cover aspect, not upscaled
         ];
 
@@ -118,22 +118,37 @@ class CatalogImagePreparerTest extends TestCase
 
     public function test_logo_keeps_transparency_and_photos_are_flattened_on_white(): void
     {
-        $this->image('product_images/logo.png', 400, 100, 'png', true);
+        $this->image('product_images/logo.png', 600, 300, 'png', true);
 
         $logo = $this->preparer()->prepare($this->ref('product_images/logo.png'), ImageRole::SupplierLogo);
         $this->assertSame('image/png', $logo->mime);
-        $this->assertSame([80, 20], [$logo->width, $logo->height]);
+        // Cut to the square 40px inner area (cover, centred), x role_scale 6 = 240px.
+        $this->assertSame([240, 240], [$logo->width, $logo->height]);
         $im = $this->decode($logo->bytes);
         $this->assertSame(127, (imagecolorat($im, 1, 1) >> 24) & 0x7F, 'corner stays transparent');
-        $this->assertSame(0, (imagecolorat($im, 40, 10) >> 24) & 0x7F, 'centre stays opaque');
+        $this->assertSame(0, (imagecolorat($im, 120, 120) >> 24) & 0x7F, 'centre stays opaque');
 
         $photo = $this->preparer()->prepare($this->ref('product_images/logo.png'), ImageRole::TocThumb);
         $this->assertSame('image/jpeg', $photo->mime);
         $corner = imagecolorat($this->decode($photo->bytes), 1, 1);
         $this->assertGreaterThan(240, ($corner >> 16) & 255, 'transparent becomes white, not black');
 
-        $this->image('product_images/logo.jpg', 400, 100);
-        $this->assertSame('image/jpeg', $this->preparer()->prepare($this->ref('product_images/logo.jpg'), ImageRole::SupplierLogo)->mime);
+        // A JPEG logo is re-encoded losslessly as PNG (sharp edges, no second JPEG pass).
+        $this->image('product_images/logo.jpg', 600, 300);
+        $jpegLogo = $this->preparer()->prepare($this->ref('product_images/logo.jpg'), ImageRole::SupplierLogo);
+        $this->assertSame('image/png', $jpegLogo->mime);
+        $this->assertSame([240, 240], [$jpegLogo->width, $jpegLogo->height]);
+    }
+
+    public function test_a_small_logo_is_never_upscaled(): void
+    {
+        $this->image('product_images/small-logo.png', 90, 60, 'png', true);
+
+        $logo = $this->preparer()->prepare($this->ref('product_images/small-logo.png'), ImageRole::SupplierLogo);
+
+        // Square crop of the 90x60 source (60x60); never scaled up to 240.
+        $this->assertSame('image/png', $logo->mime);
+        $this->assertSame([60, 60], [$logo->width, $logo->height]);
     }
 
     public function test_a_source_type_this_gd_cannot_decode_fails_explicitly_as_unsupported(): void
@@ -194,11 +209,12 @@ class CatalogImagePreparerTest extends TestCase
             $app1 = "\xFF\xE1".pack('n', strlen($tiff) + 8)."Exif\x00\x00".$tiff;
             Storage::disk('public')->put("product_images/o{$orientation}.jpg", "\xFF\xD8".$app1.substr($jpeg, 2));
 
-            $image = $this->preparer()->prepare($this->ref("product_images/o{$orientation}.jpg"), ImageRole::SupplierLogo);
-            $this->assertSame([20, 40], [$image->width, $image->height], "orientation {$orientation}");
+            // A portrait cover role keeps the rotated 20x40 shape (cut to 154.5:195 => 20x25).
+            $image = $this->preparer()->prepare($this->ref("product_images/o{$orientation}.jpg"), ImageRole::GalleryQuarter);
+            $this->assertSame([20, 25], [$image->width, $image->height], "orientation {$orientation}");
             $out = $this->decode($image->bytes);
             $color = fn ($y) => (imagecolorat($out, 10, $y) >> 16 & 255) > 128 ? 'red' : 'blue';
-            $this->assertSame([$top, $bottom], [$color(5), $color(34)], "orientation {$orientation}");
+            $this->assertSame([$top, $bottom], [$color(3), $color(22)], "orientation {$orientation}");
         }
     }
 

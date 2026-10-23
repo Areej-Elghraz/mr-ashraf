@@ -99,7 +99,7 @@ class CatalogImagePathTest extends TestCase
         $allowed = [
             'product_images/5f1c2e.jpg',
             'products/23/eact35IkiNSp9UhyOPN87mnzTiWu5k5Mi9qiuD5n.webp', // legacy nested layout
-            'categories/catalog_covers/a-b_c.png',
+            'categories/nested/a-b_c.png', // a nested folder inside an upload directory
             'categories/x.jpg',
             'suppliers/logos/x.jpg',
             'suppliers/catalog_covers/x.jpg',
@@ -160,7 +160,7 @@ class CatalogImagePathTest extends TestCase
         }
 
         $supplier = Supplier::factory()->create(['logo' => 'product_images/escape/secret.jpg', 'catalog_cover' => $this->file('suppliers/catalog_covers')]);
-        $parent = Category::factory()->create(['image' => $this->file('categories'), 'catalog_cover' => $this->file('categories/catalog_covers')]);
+        $parent = Category::factory()->create(['image' => $this->file('categories')]);
         foreach (range(1, 8) as $i) {
             $product = Product::factory()->create(['supplier_id' => $supplier->id, 'category_id' => $parent->id]);
             ProductImage::create(['product_id' => $product->id, 'path' => $this->file('product_images'), 'is_primary' => true]);
@@ -184,7 +184,7 @@ class CatalogImagePathTest extends TestCase
             'logo' => 'https://via.placeholder.com/640x480.png',
             'catalog_cover' => $this->file('suppliers/catalog_covers'),
         ]);
-        $parent = Category::factory()->create(['image' => $this->file('categories'), 'catalog_cover' => $this->file('categories/catalog_covers')]);
+        $parent = Category::factory()->create(['image' => $this->file('categories')]);
         $products = [];
         foreach (range(1, 8) as $i) {
             $products[] = $product = Product::factory()->create(['supplier_id' => $supplier->id, 'category_id' => $parent->id]);

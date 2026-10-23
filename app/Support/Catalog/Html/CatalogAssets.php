@@ -16,6 +16,10 @@ class CatalogAssets
 
     private ?string $logo = null;
 
+    private ?string $defaultSupplierCover = null;
+
+    public const DEFAULT_SUPPLIER_COVER = 'assets/images/default-supplier-cover.webp';
+
     public function root(): string
     {
         return base_path('catalog-templates');
@@ -47,8 +51,18 @@ class CatalogAssets
     }
 
     /**
+     * The approved default Supplier catalog cover (a Supplier without its own catalog_cover),
+     * embedded unchanged: a WebP already at the A4 cover ratio. Required like the logo, so a
+     * missing file fails closed (no content key, no PDF) instead of rendering without a cover.
+     */
+    public function defaultSupplierCoverDataUri(): string
+    {
+        return $this->defaultSupplierCover ??= 'data:image/webp;base64,'.base64_encode($this->read(self::DEFAULT_SUPPLIER_COVER));
+    }
+
+    /**
      * Absolute paths of the files the rendering cannot work without: both stylesheets, every font
-     * catalog.css references, the platform logo and every Blade view the builder renders. They
+     * catalog.css references, the platform logo, the default Supplier cover and every Blade view the builder renders. They
      * may be missing on disk — CatalogAssetFingerprint checks them and fails closed.
      *
      * @return list<string>
@@ -68,6 +82,7 @@ class CatalogAssets
             $this->root().'/css/print.css',
             ...array_map(fn (string $font) => $this->root().'/assets/fonts/'.$font, $fonts[1]),
             $this->root().'/assets/images/logo.png',
+            $this->root().'/'.self::DEFAULT_SUPPLIER_COVER,
             ...$views,
         ]));
     }
@@ -82,7 +97,7 @@ class CatalogAssets
         $files = array_merge(
             glob($this->root().'/css/*.css') ?: [],
             glob($this->root().'/assets/fonts/*') ?: [],
-            [$this->root().'/assets/images/logo.png'],
+            [$this->root().'/assets/images/logo.png', $this->root().'/'.self::DEFAULT_SUPPLIER_COVER],
             $this->recursive(resource_path('views/catalog')),
             $this->recursive(app_path('Support/Catalog')),
         );

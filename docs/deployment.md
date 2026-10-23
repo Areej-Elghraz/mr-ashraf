@@ -289,18 +289,22 @@ Serving `/storage` from a separate cookieless domain is an additional hardening 
 
 ## Catalog covers
 
-Migration `2026_10_18_000000_add_catalog_cover_to_suppliers_and_categories` adds two nullable
-columns, `suppliers.catalog_cover` and `categories.catalog_cover` (no backfill, no index). Run it
-with the code (`php artisan migrate`).
+Migration `2026_10_18_000000_add_catalog_cover_to_suppliers_and_categories` adds one nullable
+column, `suppliers.catalog_cover` (no backfill, no index). Run it with the code
+(`php artisan migrate`). There is no Category catalog cover: a Parent category's `image` is its
+catalog cover page. Migration `2026_10_24_000000_drop_legacy_catalog_cover_from_categories`
+removes the obsolete `categories.catalog_cover` column from a database migrated before that
+change (it is a no-op on a fresh database). It drops the column values only; files a database
+may still hold in `categories/catalog_covers` become unreferenced (handled by
+`files:clean-orphans`, off by default).
 
-- From this release, Supplier Create and Parent Category Create **require** `catalog_cover`
-  (multipart file, same image policy). Ship the dashboard upload field together with the backend,
-  otherwise those creates return 422.
-- Updates stay backward-compatible: existing Suppliers / Parent Categories (null cover) can be
-  updated without one until the Admin uploads it. Nothing is generated or assigned automatically.
-- Files: `suppliers/catalog_covers`, `categories/catalog_covers` on the `public` disk; they are
-  registered in `files:clean-orphans`. A Supplier Create sends 4 images (max 8 MB), within
-  `post_max_size = 20M`.
+- The Supplier `catalog_cover` is **optional** (multipart file, same image policy). Without one,
+  the catalog uses the approved default cover `catalog-templates/assets/images/default-supplier-cover.webp`
+  (deployed with the code; a required design file — if it is missing, catalogs answer
+  `temporarily_unavailable` and `catalog.assets_unavailable` is logged). `remove_catalog_cover=1`
+  on Supplier update returns a Supplier to the default cover.
+- Files: `suppliers/catalog_covers` on the `public` disk, registered in `files:clean-orphans`.
+  A Supplier Create sends up to 4 images (max 8 MB), within `post_max_size = 20M`.
 
 ## Orphan file cleanup
 
@@ -314,10 +318,9 @@ skips it and a manual real run is refused. `--dry-run` always works and changes 
 lock, no move, no purge, no state). The catalog cleanup (`catalogs:clean`) is separate and
 unchanged.
 
-Scanned: `product_images`, `categories` (with `catalog_covers`), `suppliers/logos`,
+Scanned: `product_images`, `categories` (recursive), `suppliers/logos`,
 `suppliers/covers`, `suppliers/catalog_covers`, `about`, `heroes`, legacy `products`.
-References: `categories.image` / `catalog_cover`, `suppliers.logo` / `cover` /
-`catalog_cover`, `product_images.path`, `abouts.image`, `heroes.image`. Symlinks, dotfiles and
+References: `categories.image`, `suppliers.logo` / `cover` / `catalog_cover`, `product_images.path`, `abouts.image`, `heroes.image`. Symlinks, dotfiles and
 unexpected names are never touched.
 
 **Safety (nothing is changed when a check fails; the run exits non-zero and logs

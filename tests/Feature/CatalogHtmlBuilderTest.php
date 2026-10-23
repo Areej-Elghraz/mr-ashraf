@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Support\Catalog\CatalogPlanner;
 use App\Support\Catalog\CatalogSnapshot;
 use App\Support\Catalog\CategorySection;
+use App\Support\Catalog\Html\CatalogAssets;
 use App\Support\Catalog\Html\CatalogHtml;
 use App\Support\Catalog\Html\CatalogHtmlBuilder;
 use App\Support\Catalog\Html\CatalogPayloadTooLargeException;
@@ -71,7 +72,7 @@ class CatalogHtmlBuilderTest extends TestCase
     /** @param  list<ProductData>  $products */
     private function section(int $id, array $products, string $name = 'غرف المعيشة'): CategorySection
     {
-        return new CategorySection($id, $name, $this->image("categories/{$id}.jpg"), $this->image("categories/cc{$id}.jpg", 1200, 1600), $products);
+        return new CategorySection($id, $name, $this->image("categories/{$id}.jpg", 1200, 1600), $products);
     }
 
     private function plan(array $sections, ?SupplierData $supplier = null, string $at = '2026-10-19 12:00:00'): CatalogPlan
@@ -195,12 +196,107 @@ class CatalogHtmlBuilderTest extends TestCase
         $this->assertSame(1, $x->query("//*[@class='about__verified']")->length);
     }
 
+    public function test_supplier_cover_is_the_custom_cover_or_the_default_asset(): void
+    {
+        $default = 'data:image/webp;base64,'.base64_encode((string) file_get_contents(base_path('catalog-templates/'.CatalogAssets::DEFAULT_SUPPLIER_COVER)));
+        $coverStyle = fn (string $html) => $this->xpath($html)->query("//section[contains(@class, 'cover') and not(contains(@class, 'cat-cover'))]//*[contains(@class, 'bleed__bg')]")->item(0)->getAttribute('style');
+
+        // No custom cover => the approved default, embedded unchanged.
+        $base = $this->supplier();
+        $withoutCover = new SupplierData($base->id, $base->name, $base->manager, $base->description, $base->isVerified, $base->phone, $base->whatsapp, $base->membershipYears, $base->logo, null);
+        $html = $this->build($this->plan([$this->section(1, [$this->product()])], $withoutCover))->html;
+        $this->assertStringContainsString($default, $coverStyle($html));
+
+        // A custom cover => that image (prepared like every other image), never the default.
+        $html = $this->build($this->plan([$this->section(1, [$this->product()])]))->html;
+        $this->assertStringContainsString('data:image/jpeg;base64,', $coverStyle($html));
+        $this->assertStringNotContainsString($default, $html);
+    }
+
+    public function test_category_cover_page_uses_the_category_image(): void
+    {
+        $section = $this->section(7, [$this->product()], 'غرف النوم');
+        $html = $this->build($this->plan([$section]))->html;
+        $x = $this->xpath($html);
+
+        $style = $x->query("//section[contains(@class, 'cat-cover')]//*[contains(@class, 'bleed__bg')]")->item(0)->getAttribute('style');
+        $this->assertStringContainsString('data:image/jpeg;base64,', $style);
+        $this->assertSame(['غرف النوم'], $this->texts($x, 'cat-cover__title'));
+        // The same image also feeds the TOC thumbnail.
+        $this->assertCount(1, $x->query("//*[contains(@class, 'toc-row__thumb')]//img"));
+    }
+
+    public function test_a_missing_default_cover_asset_stops_the_build(): void
+    {
+        $this->app->instance(CatalogAssets::class, new class extends CatalogAssets
+        {
+            public function root(): string
+            {
+                $root = sys_get_temp_dir().'/catalog-assets-'.getmypid();
+                if (! is_dir($root)) {
+                    // Copy the design files except the default cover.
+                    foreach (['css/catalog.css', 'css/print.css', 'assets/images/logo.png', ...array_map(fn ($f) => 'assets/fonts/'.basename($f), glob(base_path('catalog-templates/assets/fonts/*')))] as $file) {
+                        @mkdir(dirname("{$root}/{$file}"), 0775, true);
+                        copy(base_path("catalog-templates/{$file}"), "{$root}/{$file}");
+                    }
+                }
+
+                return $root;
+            }
+        });
+
+        $base = $this->supplier();
+        $withoutCover = new SupplierData($base->id, $base->name, $base->manager, $base->description, $base->isVerified, $base->phone, $base->whatsapp, $base->membershipYears, $base->logo, null);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Missing catalog design file: assets/images/default-supplier-cover.webp');
+        $this->build($this->plan([$this->section(1, [$this->product()])], $withoutCover));
+    }
+
+    public function test_cover_title_is_the_supplier_name_and_long_names_step_down(): void
+    {
+        $title = function (string $name): array {
+            $x = $this->xpath($this->build($this->plan([$this->section(1, [$this->product()])], $this->supplier(['name' => $name])))->html);
+            $node = $x->query("//*[contains(concat(' ', normalize-space(@class), ' '), ' cover__title ')]")->item(0);
+
+            return [trim($node->textContent), trim($node->getAttribute('class'))];
+        };
+
+        $this->assertSame(['كتالوج معرض النخبة', 'cover__title'], $title('معرض النخبة'));
+        $this->assertSame(['كتالوج معرض النخبة للأثاث المنزلي', 'cover__title cover__title--long'], $title('معرض النخبة للأثاث المنزلي'));
+        $long = str_repeat('ب', 50);
+        $this->assertSame(["كتالوج {$long}", 'cover__title cover__title--xlong'], $title($long));
+    }
+
     public function test_cover_year_uses_the_catalog_timezone(): void
     {
         $year = fn (string $at) => $this->texts($this->xpath($this->build($this->plan([$this->section(1, [$this->product()])], null, $at))->html), 'cover__year')[0];
 
         $this->assertSame('2026', $year('2026-12-31 21:59:59')); // 23:59:59 in Cairo
         $this->assertSame('2027', $year('2026-12-31 22:00:00')); // 00:00 in Cairo
+    }
+
+    public function test_the_platform_logo_is_embedded_once_and_shown_in_every_page_header(): void
+    {
+        $plan = $this->plan([
+            $this->section(1, [$this->product(), $this->product(), $this->product(), $this->product(), $this->product(), $this->product('مميز', true, 3)]),
+            $this->section(2, [$this->product('واحد')], 'غرف النوم'),
+        ]);
+
+        $html = $this->build($plan)->html;
+        $x = $this->xpath($html);
+        $logo = app(CatalogAssets::class)->logoDataUri();
+
+        // One copy for the whole document (it was repeated per page: ~62 KB x pages).
+        $this->assertSame(1, substr_count($html, $logo));
+        $this->assertStringContainsString(".catalog-header__logo { background: url('{$logo}') center / 100% 100% no-repeat; }", $html);
+        // Every page header shows it through that rule; no per-page logo image.
+        $headers = $x->query("//header[@class='catalog-header']");
+        $this->assertSame($plan->pageCount(), $headers->length);
+        foreach ($headers as $header) {
+            $this->assertSame(1, $x->query(".//span[@class='catalog-header__logo'][@role='img'][@aria-label='Mr Ashraf']", $header)->length);
+            $this->assertSame(0, $x->query(".//img[contains(@class, 'catalog-header__logo')]", $header)->length);
+        }
     }
 
     public function test_images_and_fonts_are_embedded_and_nothing_external_is_referenced(): void
@@ -242,19 +338,20 @@ class CatalogHtmlBuilderTest extends TestCase
     public function test_mandatory_image_failures_stop_the_build(): void
     {
         $product = $this->product();
-        $broken = new CategorySection(1, 'قسم', $this->image('categories/1.jpg'), $this->image('categories/broken.jpg', corrupt: true), [$product]);
+        // The category image is the TOC thumbnail AND the cover page: unusable => no catalog.
+        $broken = new CategorySection(1, 'قسم', $this->image('categories/broken.jpg', corrupt: true), [$product]);
 
         try {
             $this->build($this->plan([$broken]));
-            $this->fail('a broken category cover must stop the build');
+            $this->fail('a broken category image must stop the build');
         } catch (ImagePreparationException $e) {
             $this->assertSame(ImagePreparationException::UNREADABLE, $e->reason);
         }
 
-        $missing = new CategorySection(1, 'قسم', $this->image('categories/1.jpg'), null, [$this->product()]);
+        $missing = new CategorySection(1, 'قسم', null, [$this->product()]);
         try {
             $this->build($this->plan([$missing]));
-            $this->fail('a missing category cover must stop the build');
+            $this->fail('a missing category image must stop the build');
         } catch (ImagePreparationException $e) {
             $this->assertSame(ImagePreparationException::MISSING, $e->reason);
         }

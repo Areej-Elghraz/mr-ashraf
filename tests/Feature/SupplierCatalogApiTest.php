@@ -15,6 +15,7 @@ use App\Support\Catalog\CatalogSnapshotLoader;
 use App\Support\Catalog\Content\CatalogContentFingerprint;
 use App\Support\Catalog\Content\CatalogContentKey;
 use App\Support\Catalog\Generation\CatalogRenderBudget;
+use App\Support\Catalog\Html\CatalogAssets;
 use App\Support\Catalog\Html\CatalogHtmlBuilder;
 use App\Support\Catalog\Pdf\CatalogPdfRenderer;
 use App\Support\Catalog\Pdf\PdfRenderResult;
@@ -102,7 +103,7 @@ class SupplierCatalogApiTest extends TestCase
             'logo' => $this->file('suppliers/logos'), 'catalog_cover' => $this->file('suppliers/catalog_covers'),
             'created_at' => $createdAt,
         ]);
-        $parent = Category::factory()->create(['image' => $this->file('categories'), 'catalog_cover' => $this->file('categories/catalog_covers')]);
+        $parent = Category::factory()->create(['image' => $this->file('categories')]);
 
         $products = [];
         foreach (range(1, $count) as $i) {
@@ -194,21 +195,15 @@ class SupplierCatalogApiTest extends TestCase
 
         return [
             'seven products' => [fn () => $this->catalog(7, name: 'سبعة')[0], 'not_enough_products', 'لا يتوفر عدد كافٍ من المنتجات لإنشاء كتالوج لهذا المورد.'],
-            'no supplier catalog cover' => [function () {
-                [$s] = $this->catalog(name: 'بدون غلاف');
-                $s->update(['catalog_cover' => null]);
-
-                return $s;
-            }, 'missing_required_images', $images],
             'no supplier logo' => [function () {
                 [$s] = $this->catalog(name: 'بدون شعار');
                 $s->update(['logo' => null]);
 
                 return $s;
             }, 'missing_required_images', $images],
-            'no parent catalog cover' => [function () {
-                [$s, $p] = $this->catalog(name: 'بدون غلاف قسم');
-                Category::query()->whereKey($p[0]->category_id)->update(['catalog_cover' => null]);
+            'no parent category image (TOC and cover page)' => [function () {
+                [$s, $p] = $this->catalog(name: 'بدون صورة قسم');
+                Category::query()->whereKey($p[0]->category_id)->update(['image' => null]);
 
                 return $s;
             }, 'missing_required_images', $images],
@@ -937,6 +932,33 @@ class SupplierCatalogApiTest extends TestCase
     }
 
     // ------------------------------------------------------------------------- eligibility
+
+    public function test_a_supplier_without_a_custom_catalog_cover_is_eligible_with_the_default_cover(): void
+    {
+        [$supplier] = $this->catalog(name: 'بالغلاف الافتراضي');
+        $supplier->update(['catalog_cover' => null]);
+
+        $this->eligibility($supplier)->assertOk()
+            ->assertExactJson(['success' => true, 'message' => 'يمكن طلب كتالوج هذا المورد.', 'data' => ['eligible' => true, 'reason_code' => null]]);
+        $this->assertState($this->requestCatalog($supplier), 202, 'queued', 'poll', ['reason_code' => null]);
+    }
+
+    public function test_a_missing_design_asset_makes_the_catalog_temporarily_unavailable_not_an_error(): void
+    {
+        [$supplier] = $this->catalog(name: 'أصل مفقود');
+        // The default Supplier cover (or any required design file) is missing on disk.
+        $this->app->instance(CatalogAssets::class, new class extends CatalogAssets
+        {
+            public function requiredFiles(): array
+            {
+                return [...parent::requiredFiles(), $this->root().'/assets/images/missing-default-cover.webp'];
+            }
+        });
+
+        $this->eligibility($supplier)->assertOk()->assertJsonPath('data.eligible', true);
+        $this->assertState($this->requestCatalog($supplier), 200, 'unavailable', 'stop', ['reason_code' => 'temporarily_unavailable']);
+        $this->assertNull($this->row($supplier));
+    }
 
     public function test_eligibility_requires_at_least_eight_eligible_products(): void
     {

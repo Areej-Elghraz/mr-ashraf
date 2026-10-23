@@ -43,19 +43,9 @@ class CategoryService
     /**
      * Create a new category with an optional image.
      */
-    public function createCategory(array $data, ?UploadedFile $image = null, ?UploadedFile $catalogCover = null): Category
+    public function createCategory(array $data, ?UploadedFile $image = null): Category
     {
-        $imagePath = null;
-        $catalogCoverPath = null;
-
-        try {
-            $imagePath = $image ? ImageStorage::store($image, ImageStorage::CATEGORIES) : null;
-            $catalogCoverPath = $catalogCover ? ImageStorage::store($catalogCover, ImageStorage::CATEGORY_CATALOG_COVERS) : null;
-        } catch (Throwable $e) {
-            ImageStorage::delete($imagePath, 'category create file write failure');
-
-            throw $e;
-        }
+        $imagePath = $image ? ImageStorage::store($image, ImageStorage::CATEGORIES) : null;
 
         // Omitted/null => visible by default; multipart "0"/"1" parsed like false/true.
         $isVisible = LifecycleService::requestedVisibility($data) ?? true;
@@ -66,7 +56,6 @@ class CategoryService
             DB::beginTransaction();
 
             $data['image'] = $imagePath;
-            $data['catalog_cover'] = $catalogCoverPath;
             $category = Category::create($data);
 
             // A Child inherits its Parent's visibility causes (provenance, not just the flag).
@@ -81,7 +70,7 @@ class CategoryService
             return $category;
         } catch (Throwable $e) {
             DB::rollBack();
-            ImageStorage::delete([$imagePath, $catalogCoverPath], 'category create rollback');
+            ImageStorage::delete($imagePath, 'category create rollback');
 
             throw $e;
         }
@@ -90,7 +79,7 @@ class CategoryService
     /**
      * Update an existing category.
      */
-    public function updateCategory(Category $category, array $data, ?UploadedFile $newImage = null, ?UploadedFile $newCatalogCover = null): Category
+    public function updateCategory(Category $category, array $data, ?UploadedFile $newImage = null): Category
     {
         // Enforce 2-level hierarchy: if setting parent_id, the new parent must not have a parent itself.
         if (isset($data['parent_id']) && $data['parent_id'] !== $category->parent_id) {
@@ -121,25 +110,6 @@ class CategoryService
             unset($data['image']);
         }
 
-        // Same for the catalog cover (uploaded only for a Category that ends as a Parent;
-        // a cover kept from an earlier Parent state stays stored when it becomes a Child).
-        $newCatalogCoverPath = null;
-        $oldCatalogCoverPath = $category->catalog_cover;
-
-        if ($newCatalogCover) {
-            try {
-                $newCatalogCoverPath = ImageStorage::store($newCatalogCover, ImageStorage::CATEGORY_CATALOG_COVERS);
-            } catch (Throwable $e) {
-                ImageStorage::delete($newImagePath, 'category update file write failure');
-
-                throw $e;
-            }
-
-            $data['catalog_cover'] = $newCatalogCoverPath;
-        } else {
-            unset($data['catalog_cover']);
-        }
-
         // Multipart "0"/"1" are parsed like false/true; omitted/null => no visibility change.
         $requestedIsVisible = LifecycleService::requestedVisibility($data);
         unset($data['is_visible']);
@@ -166,7 +136,7 @@ class CategoryService
             DB::commit();
         } catch (Throwable $e) {
             DB::rollBack();
-            ImageStorage::delete([$newImagePath, $newCatalogCoverPath], 'category update rollback');
+            ImageStorage::delete($newImagePath, 'category update rollback');
 
             throw $e;
         }
@@ -174,9 +144,6 @@ class CategoryService
         // Old file removed only after the new path is committed.
         if ($shouldReplaceImage && $oldImagePath && $oldImagePath !== $newImagePath) {
             ImageStorage::delete($oldImagePath, 'category image replacement');
-        }
-        if ($newCatalogCoverPath && $oldCatalogCoverPath && $oldCatalogCoverPath !== $newCatalogCoverPath) {
-            ImageStorage::delete($oldCatalogCoverPath, 'category catalog cover replacement');
         }
 
         return $category;
@@ -305,10 +272,8 @@ class CategoryService
             $files = $this->productService->forceDeleteProductRecords($productIds);
 
             foreach ([...$children->all(), $locked] as $cat) {
-                foreach ([$cat->image, $cat->catalog_cover] as $path) {
-                    if ($path) {
-                        $files[] = $path;
-                    }
+                if ($cat->image) {
+                    $files[] = $cat->image;
                 }
             }
 

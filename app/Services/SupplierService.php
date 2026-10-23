@@ -158,7 +158,7 @@ class SupplierService
      * Category order for the context and keep the first $limit per Supplier — in SQL, one query.
      *
      * Public: effective public Product count DESC, id DESC (same aggregates as CategoryResource).
-     * Admin/Trashed: id ASC.
+     * Admin/Trashed: newest first (created_at DESC, id DESC).
      *
      * @return Collection<int, object{supplier_id: int, parent_category_id: int, preview_rank: int}>
      */
@@ -188,7 +188,7 @@ class SupplierService
                 $ranked->whereNull('ranked_categories.deleted_at');
             }
 
-            $ranked->selectRaw('ROW_NUMBER() OVER (PARTITION BY pairs.supplier_id ORDER BY ranked_categories.id ASC) as preview_rank');
+            $ranked->selectRaw('ROW_NUMBER() OVER (PARTITION BY pairs.supplier_id ORDER BY ranked_categories.created_at DESC, ranked_categories.id DESC) as preview_rank');
         }
 
         return DB::query()
@@ -280,6 +280,11 @@ class SupplierService
         $shouldReplaceCover = false;
         $shouldReplaceCatalogCover = false;
 
+        // remove_catalog_cover=1: back to the default cover asset (the request forbids sending a
+        // new catalog_cover with it). The old file goes after the commit, like a replacement.
+        $removeCatalogCover = filter_var($data['remove_catalog_cover'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        unset($data['remove_catalog_cover']);
+
         try {
             if ($newLogo) {
                 $newLogoPath = ImageStorage::store($newLogo, ImageStorage::SUPPLIER_LOGOS);
@@ -311,7 +316,10 @@ class SupplierService
         if (! $newCover) {
             unset($data['cover']);
         }
-        if (! $newCatalogCover) {
+        if ($removeCatalogCover && ! $newCatalogCover) {
+            $data['catalog_cover'] = null;
+            $shouldReplaceCatalogCover = true;
+        } elseif (! $newCatalogCover) {
             unset($data['catalog_cover']);
         }
 

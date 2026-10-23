@@ -18,6 +18,7 @@ use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
+use RuntimeException;
 
 /**
  * Public catalog request and verified download (S7), on top of CatalogGenerationService (S6).
@@ -128,7 +129,15 @@ class CatalogDeliveryService
             return CatalogPublicState::unavailable($supplier->id, $reason);
         }
 
-        $key = $this->fingerprint->key($result->snapshot, $this->planner->plan($result->snapshot));
+        try {
+            $key = $this->fingerprint->key($result->snapshot, $this->planner->plan($result->snapshot));
+        } catch (RuntimeException $e) {
+            // A required design file (stylesheet, font, logo, default Supplier cover) is missing or
+            // unreadable: the fingerprint fails closed, so no catalog is offered or served.
+            Log::error('catalog.assets_unavailable', ['supplier_id' => $supplier->id, 'error' => $e->getMessage()]);
+
+            return CatalogPublicState::unavailable($supplier->id, CatalogPublicState::REASON_TEMPORARILY_UNAVAILABLE);
+        }
 
         return [$key, $result->snapshot->evaluatedAt];
     }

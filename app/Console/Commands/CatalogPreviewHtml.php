@@ -55,9 +55,6 @@ class CatalogPreviewHtml extends Command
 
         if (! $result->available) {
             $this->error('Catalog not available: '.implode(', ', $result->reasons));
-            foreach ($result->missingParentCovers as $category) {
-                $this->line("  missing catalog cover: category {$category['id']}");
-            }
             foreach ($result->missingFiles as $file) {
                 $this->line("  missing file: {$file['context']}");
             }

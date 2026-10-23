@@ -122,6 +122,7 @@ class CatalogAssetFingerprint
                 'jpeg_quality' => (int) $images['jpeg_quality'],
                 'retry_quality' => (int) $images['retry_quality'],
                 'scale' => (string) $images['scale'],
+                'role_scale' => array_map('strval', $images['role_scale'] ?? []),
                 'max_output_bytes' => (int) $images['max_output_bytes'], // decides the q72 retry
             ],
             'preparer' => CatalogImagePreparer::VERSION,

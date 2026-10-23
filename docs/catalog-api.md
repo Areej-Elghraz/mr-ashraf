@@ -56,8 +56,9 @@ client IP, shared by the other public routes — `docs/frontend-api/08-errors-an
 ```
 
 `eligible: true` means the supplier passes every catalog requirement **now**: visible and not
-deleted; at least **8** publicly eligible products; a supplier catalog cover and logo; a catalog
-cover and image for every parent category in the catalog; at least one image per product; every
+deleted; at least **8** publicly eligible products; a supplier logo (the supplier catalog cover is
+optional: without one the approved default cover is used); an image for every parent category in
+the catalog (it is the TOC thumbnail and the category cover page); at least one image per product; every
 required image file present with a valid stored path; the catalog feature enabled and the
 renderer configured. It is a snapshot, **not** a promise that a PDF exists or that generation
 will succeed (an image can still fail to process): POST and download check everything again.

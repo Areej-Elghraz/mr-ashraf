@@ -11,13 +11,12 @@ use Carbon\CarbonInterface;
  * 1. the catalog feature is enabled (config mr_ashraf.catalog.enabled);
  * 2. the Supplier is public (visible, not soft-deleted);
  * 3. it has at least config mr_ashraf.catalog.min_products publicly eligible Products;
- * 4. it has a catalog_cover;
- * 5. every Parent Category in its catalog has a catalog_cover (Child Categories never need one);
- * 6. every mandatory image exists on the public disk: Supplier logo and catalog cover, each
- *    Parent's image (TOC) and catalog cover, and each Product's image 1 (grid card / Featured
- *    hero) — every Product has at least one image. Optional Featured gallery images whose file is
- *    missing are skipped by the loader and only reported in `warnings`;
- * 7. every mandatory image path is valid (CatalogImagePath: no traversal, URL or path outside the
+ * 4. every mandatory image exists on the public disk: Supplier logo, the Supplier catalog cover
+ *    WHEN one is set (none => the default cover asset, never a blocker), each Parent's image (TOC
+ *    row and cover page) and each Product's image 1 (grid card / Featured hero) — every Product
+ *    has at least one image. Optional Featured gallery images whose file is missing are skipped
+ *    by the loader and only reported in `warnings`;
+ * 5. every mandatory image path is valid (CatalogImagePath: no traversal, URL or path outside the
  *    upload directories) — reported separately as `invalidPaths`, never resolved on disk.
  */
 class CatalogReadiness
@@ -29,33 +28,19 @@ class CatalogReadiness
         $minProducts = (int) config('mr_ashraf.catalog.min_products');
 
         if (! config('mr_ashraf.catalog.enabled')) {
-            return new CatalogReadinessResult(false, [CatalogReadinessResult::DISABLED], 0, $minProducts, [], [], null);
+            return new CatalogReadinessResult(false, [CatalogReadinessResult::DISABLED], 0, $minProducts, [], null);
         }
 
         $snapshot = $this->loader->load($supplierId, $at);
 
         if ($snapshot === null) {
-            return new CatalogReadinessResult(false, [CatalogReadinessResult::SUPPLIER_UNAVAILABLE], 0, $minProducts, [], [], null);
+            return new CatalogReadinessResult(false, [CatalogReadinessResult::SUPPLIER_UNAVAILABLE], 0, $minProducts, [], null);
         }
 
         $reasons = [];
 
         if ($snapshot->productsCount() < $minProducts) {
             $reasons[] = CatalogReadinessResult::NOT_ENOUGH_PRODUCTS;
-        }
-
-        if ($snapshot->supplier->catalogCover === null) {
-            $reasons[] = CatalogReadinessResult::MISSING_SUPPLIER_CATALOG_COVER;
-        }
-
-        $missingParentCovers = [];
-        foreach ($snapshot->sections as $section) {
-            if ($section->catalogCover === null) {
-                $missingParentCovers[] = ['id' => $section->categoryId, 'name' => $section->name];
-            }
-        }
-        if ($missingParentCovers !== []) {
-            $reasons[] = CatalogReadinessResult::MISSING_PARENT_CATALOG_COVERS;
         }
 
         $missingFiles = [];
@@ -67,7 +52,7 @@ class CatalogReadiness
                 $missingFiles[] = ['context' => $context, 'path' => $image->path];
             }
         }
-        // Required images that are not set at all (a set catalog_cover is checked above).
+        // Required images that are not set at all.
         if ($snapshot->supplier->logo === null) {
             $missingFiles[] = ['context' => 'supplier.logo', 'path' => ''];
         }
@@ -103,7 +88,6 @@ class CatalogReadiness
             reasons: $reasons,
             eligibleProductsCount: $snapshot->productsCount(),
             minProducts: $minProducts,
-            missingParentCovers: $missingParentCovers,
             missingFiles: $missingFiles,
             snapshot: $snapshot,
             warnings: $warnings,

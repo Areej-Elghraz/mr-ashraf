@@ -15,7 +15,8 @@ class SupplierResource extends JsonResource
             'name' => $this->name,
             'logo' => $this->logo ? asset('storage/'.$this->logo) : null,
             'cover' => $this->cover ? asset('storage/'.$this->cover) : null,
-            // Admin/Trashed only: the catalog cover has no website usage.
+            // Admin/Trashed only (no website usage): the custom catalog cover, or null when the
+            // Supplier uses the default cover asset.
             'catalog_cover' => $this->when($request->is('api/v1/admin/*'), fn () => $this->catalog_cover ? asset('storage/'.$this->catalog_cover) : null),
             'description' => $this->description,
             'is_visible' => (bool) $this->is_visible,

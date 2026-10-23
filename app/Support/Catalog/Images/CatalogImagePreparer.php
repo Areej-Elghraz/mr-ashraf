@@ -32,7 +32,7 @@ use GdImage;
  */
 class CatalogImagePreparer
 {
-    public const VERSION = 2;
+    public const VERSION = 4;
 
     private const SUPPORTED = [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP, IMAGETYPE_GIF];
 
@@ -94,12 +94,12 @@ class CatalogImagePreparer
             throw new ImagePreparationException(ImagePreparationException::TOO_MANY_PIXELS, $ref->path, "{$width}x{$height}");
         }
 
-        $scale = (float) $config['scale'];
-        $png = $role->keepsAlpha() && $type !== IMAGETYPE_JPEG;
+        $scale = self::scaleFor($role, $config);
+        $png = $role->keepsAlpha();
         $extension = $png ? 'png' : 'jpg';
         $key = hash('sha256', implode('|', [
             $ref->path, $identity->fingerprint(), $role->value, $config['jpeg_quality'], $config['retry_quality'],
-            $config['scale'], $config['max_output_bytes'], self::VERSION, GD_VERSION,
+            $scale, $config['max_output_bytes'], self::VERSION, GD_VERSION,
         ]));
 
         // Only JPEG sources carry an EXIF orientation; a hit may have either orientation's size.
@@ -154,6 +154,12 @@ class CatalogImagePreparer
         $this->cache->put($key, $extension, $bytes); // not stored when over the cache budget
 
         return new PreparedImage($png ? 'image/png' : 'image/jpeg', $targetW, $targetH, $bytes, false);
+    }
+
+    /** The role's scale (`images.role_scale`), else the global `images.scale`. */
+    public static function scaleFor(ImageRole $role, array $config): float
+    {
+        return (float) ($config['role_scale'][$role->value] ?? $config['scale']);
     }
 
     /** Reads the file between two stat() calls; a change in between (or a short read) is STALE. */

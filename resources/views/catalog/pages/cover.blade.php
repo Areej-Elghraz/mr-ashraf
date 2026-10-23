@@ -7,7 +7,8 @@
 @include('catalog.partials.header')
 
             <div class="cover__body">
-                <h1 class="cover__title">كتالوج منتجات المورد</h1>
+@php($titleLength = mb_strlen($supplierName))
+                <h1 class="cover__title{{ $titleLength > 32 ? ' cover__title--xlong' : ($titleLength > 18 ? ' cover__title--long' : '') }}">كتالوج {{ $supplierName }}</h1>
                 <h2 class="cover__subtitle">اختيارات مميزة لمساحات أكثر أناقة</h2>
                 <p class="cover__desc">اكتشف مجموعة مختارة من الأثاث الذي يجمع بين الجودة والتصميم المميز.</p>
             </div>

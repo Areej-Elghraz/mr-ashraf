@@ -117,7 +117,7 @@ class CatalogGenerationTest extends TestCase
             'logo' => $this->file('suppliers/logos'), 'catalog_cover' => $this->file('suppliers/catalog_covers'),
             'created_at' => '2023-03-01 08:00:00',
         ]);
-        $parent = Category::factory()->create(['image' => $this->file('categories'), 'catalog_cover' => $this->file('categories/catalog_covers')]);
+        $parent = Category::factory()->create(['image' => $this->file('categories')]);
 
         $products = [];
         foreach (range(1, 8) as $i) {

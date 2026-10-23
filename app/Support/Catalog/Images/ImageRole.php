@@ -5,8 +5,9 @@ namespace App\Support\Catalog\Images;
 /**
  * Where an image is shown in the catalog, with the slot size (CSS px at 1x, measured from the
  * committed templates) and fit. `cover` derivatives are cut to the slot's exact aspect ratio so
- * the renderer never crops them (Chromium then embeds the JPEG unchanged); `contain` keeps the
- * whole image (logo). Gallery slot widths depend on the number of gallery images.
+ * the renderer never crops them (Chromium then embeds the image unchanged); `contain` keeps the whole
+ * image (no role uses it at present: the logo fills the square inner area of its container). Gallery
+ * slot widths depend on the number of gallery images.
  */
 enum ImageRole: string
 {
@@ -17,7 +18,7 @@ enum ImageRole: string
     case GalleryWide = 'gallery_wide';    // 1 or 2 gallery images (max-width 300px)
     case GalleryThird = 'gallery_third';  // 3 gallery images
     case GalleryQuarter = 'gallery_quarter'; // 4 gallery images
-    case SupplierLogo = 'supplier_logo';  // closing card logo, 56x56 box with 8px padding
+    case SupplierLogo = 'supplier_logo';  // closing card logo: 40x40 inner area of the 56px container (8px padding)
 
     /** @return array{0: float, 1: float} */
     public function box(): array
@@ -36,10 +37,10 @@ enum ImageRole: string
 
     public function contains(): bool
     {
-        return $this === self::SupplierLogo;
+        return false;
     }
 
-    /** A logo keeps transparency (PNG); photos are flattened to JPEG. */
+    /** A logo is always PNG (lossless edges, transparency kept); photos are flattened to JPEG. */
     public function keepsAlpha(): bool
     {
         return $this === self::SupplierLogo;

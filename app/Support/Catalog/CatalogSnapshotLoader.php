@@ -103,7 +103,7 @@ class CatalogSnapshotLoader
 
         $categories = $products->isEmpty() ? collect() : Category::query()
             ->whereIn('id', $products->pluck('catalog_parent_id')->unique()->values())
-            ->get(['id', 'name', 'image', 'catalog_cover'])
+            ->get(['id', 'name', 'image'])
             ->keyBy('id');
 
         $images = $products->isEmpty() ? collect() : ProductImage::query()
@@ -211,7 +211,6 @@ class CatalogSnapshotLoader
                 categoryId: $parentId,
                 name: $category->name,
                 image: $ref($category->image),
-                catalogCover: $ref($category->catalog_cover),
                 products: $products,
             );
         }

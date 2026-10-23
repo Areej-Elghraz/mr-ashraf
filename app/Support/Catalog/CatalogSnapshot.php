@@ -61,9 +61,6 @@ final readonly class CatalogSnapshot
             if ($section->image) {
                 $images["category.{$section->categoryId}.image"] = $section->image;
             }
-            if ($section->catalogCover) {
-                $images["category.{$section->categoryId}.catalog_cover"] = $section->catalogCover;
-            }
             foreach ($section->products as $product) {
                 foreach ($product->images as $i => $image) {
                     $images["product.{$product->id}.image.".($i + 1)] = $image;

@@ -93,7 +93,7 @@ class CatalogContentFingerprint
                 fn (TocEntry $entry) => [$entry->index, $entry->name, $this->image($entry->image)],
                 $page->entries,
             )],
-            $page instanceof CategoryCoverPage => ['category_cover', $page->number, $page->index, $page->name, $this->image($page->catalogCover)],
+            $page instanceof CategoryCoverPage => ['category_cover', $page->number, $page->index, $page->name, $this->image($page->image)],
             $page instanceof ProductGridPage => ['products', $page->number, $page->categoryName, array_map(
                 fn (GridProduct $product) => [$product->name, CatalogFormatter::price($product->price), $this->image($product->image)],
                 $page->products,

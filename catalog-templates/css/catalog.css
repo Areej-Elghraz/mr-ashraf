@@ -144,17 +144,32 @@ body {
     background-repeat: no-repeat;
 }
 
-/* dark overlay for text contrast */
+/* dark overlay for text contrast: lighter where there is no text, darker on the right (RTL text
+   block) and at the bottom (footer); combined about 0.6 behind the title and description */
 .bleed__overlay {
     position: absolute;
     inset: 0;
     z-index: 1;
-    background: linear-gradient(
-        0deg,
-        rgba(0, 0, 0, 0.85) 0%,
-        rgba(0, 0, 0, 0.55) 50%,
-        rgba(0, 0, 0, 0.4) 100%
-    );
+    background:
+        linear-gradient(
+            270deg,
+            rgba(0, 0, 0, 0.4) 0%,
+            rgba(0, 0, 0, 0.15) 50%,
+            rgba(0, 0, 0, 0) 80%
+        ),
+        linear-gradient(
+            0deg,
+            rgba(0, 0, 0, 0.78) 0%,
+            rgba(0, 0, 0, 0.45) 30%,
+            rgba(0, 0, 0, 0.38) 55%,
+            rgba(0, 0, 0, 0.35) 100%
+        );
+}
+
+/* soft shadow so white text stays readable over bright image areas (.cover__title has its own) */
+.cover__subtitle, .cover__desc,
+.cat-cover__title, .cat-cover__subtitle, .cat-cover__desc {
+    text-shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
 }
 
 /* content above bg, inside 64px safe padding */
@@ -187,8 +202,22 @@ body {
     line-height: 68px;
     letter-spacing: -1.35px;
     color: var(--white);
-    text-shadow: 0 4px 3px rgba(0, 0, 0, 0.10), 0 10px 8px rgba(0, 0, 0, 0.04);
+    text-shadow: 0 4px 3px rgba(0, 0, 0, 0.10), 0 2px 14px rgba(0, 0, 0, 0.35);
     margin-bottom: 16px;
+    overflow-wrap: anywhere;        /* "كتالوج {supplier name}": names up to 50 characters */
+}
+
+/* longer supplier names step the title down so the cover keeps its layout */
+.cover__title--long {
+    font-size: 44px;
+    line-height: 56px;
+    letter-spacing: -1px;
+}
+
+.cover__title--xlong {
+    font-size: 36px;
+    line-height: 48px;
+    letter-spacing: -0.6px;
 }
 
 .cover__subtitle {
@@ -605,8 +634,8 @@ body {
 .featured__title {
     font-family: var(--font-ar);
     font-weight: 700;
-    font-size: 32px;
-    line-height: 44px;
+    font-size: 28px;
+    line-height: 40px;
     letter-spacing: -0.3px;
     color: var(--dark);
     margin-bottom: 20px;
@@ -809,11 +838,14 @@ body {
     margin-bottom: 20px;
 }
 
+/* the supplier's logo in its original light rounded container; the image fills the 40x40 inner
+   area (cover, never distorted; the padding-clipped radius rounds its corners). ImageRole::SupplierLogo
+   delivers it already cropped to that square, so the renderer does not crop or scale it again */
 .about__logo {
     width: 56px;
     height: 56px;
     flex: none;
-    object-fit: contain;
+    object-fit: cover;
     background: var(--cream);
     border-radius: 14px;
     padding: 8px;

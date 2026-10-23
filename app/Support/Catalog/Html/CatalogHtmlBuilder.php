@@ -55,7 +55,6 @@ class CatalogHtmlBuilder
         $this->prepareAll($plan);
 
         $shared = [
-            'logo' => $this->assets->logoDataUri(),
             'supplier' => $plan->supplier,
             'supplierName' => $plan->supplier->name,
             'year' => CatalogFormatter::year($plan->evaluatedAt),
@@ -63,6 +62,8 @@ class CatalogHtmlBuilder
 
         $html = view('catalog.partials.document-start', [
             'css' => $this->assets->css(),
+            // Embedded once; every page header reuses it through the .catalog-header__logo rule.
+            'logo' => $this->assets->logoDataUri(),
             'title' => 'كتالوج منتجات '.$plan->supplier->name,
         ])->render();
 
@@ -86,9 +87,10 @@ class CatalogHtmlBuilder
     {
         foreach ($plan->pages as $page) {
             match (true) {
-                $page instanceof CoverPage => $this->warm($page->catalogCover, ImageRole::Cover, 'supplier.catalog_cover'),
+                // No custom Supplier cover => the default asset (embedded as-is, nothing to prepare).
+                $page instanceof CoverPage => $page->catalogCover === null ? null : $this->warm($page->catalogCover, ImageRole::Cover, 'supplier.catalog_cover'),
                 $page instanceof TocPage => array_map(fn ($e) => $this->warm($e->image, ImageRole::TocThumb, "category.{$e->categoryId}.image"), $page->entries),
-                $page instanceof CategoryCoverPage => $this->warm($page->catalogCover, ImageRole::Cover, "category.{$page->categoryId}.catalog_cover"),
+                $page instanceof CategoryCoverPage => $this->warm($page->image, ImageRole::Cover, "category.{$page->categoryId}.image"),
                 $page instanceof ProductGridPage => array_map(fn ($p) => $this->warm($p->image, ImageRole::GridCard, "product.{$p->id}.image.1"), $page->products),
                 $page instanceof FeaturedProductPage => [
                     $this->warm($page->product->hero, ImageRole::FeaturedHero, "product.{$page->product->id}.image.1"),
@@ -143,12 +145,14 @@ class CatalogHtmlBuilder
     private function pageData(CatalogPage $page, CatalogPlan $plan): array
     {
         return match (true) {
-            $page instanceof CoverPage => ['cover', ['cover' => $this->mandatory($page->catalogCover, ImageRole::Cover, 'supplier.catalog_cover')]],
+            $page instanceof CoverPage => ['cover', ['cover' => $page->catalogCover === null
+                ? $this->assets->defaultSupplierCoverDataUri()
+                : $this->mandatory($page->catalogCover, ImageRole::Cover, 'supplier.catalog_cover')]],
             $page instanceof TocPage => ['toc', ['entries' => array_map(
                 fn ($entry) => $this->mandatory($entry->image, ImageRole::TocThumb, "category.{$entry->categoryId}.image"),
                 $page->entries,
             )]],
-            $page instanceof CategoryCoverPage => ['category_cover', ['cover' => $this->mandatory($page->catalogCover, ImageRole::Cover, "category.{$page->categoryId}.catalog_cover")]],
+            $page instanceof CategoryCoverPage => ['category_cover', ['cover' => $this->mandatory($page->image, ImageRole::Cover, "category.{$page->categoryId}.image")]],
             $page instanceof ProductGridPage => ['products', ['products' => array_map(
                 fn ($product) => $this->mandatory($product->image, ImageRole::GridCard, "product.{$product->id}.image.1"),
                 $page->products,

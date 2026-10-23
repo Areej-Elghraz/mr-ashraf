@@ -102,12 +102,12 @@ Placeholders below show the Arabic sample text currently in the files.
 ### P1 — Cover (`cover.html`)
 | Element | Placeholder | Source |
 |---|---|---|
-| `.cover__title` | كتالوج منتجات المورد | static |
+| `.cover__title` | كتالوج اسم المورد | `كتالوج {supplier.name}`; wraps; names over 18 / 32 characters get `.cover__title--long` / `--xlong` (smaller font) |
 | `.cover__subtitle` | اختيارات مميزة لمساحات أكثر أناقة | static |
 | `.cover__desc` | اكتشف مجموعة مختارة… | static |
 | `.cover__year` | 2026 | placeholder — its source (static vs. generation year) is decided in P6 |
 | `.cover__presented-name` | معرض النخبة للأثاث | `supplier.name` (wraps) |
-| `.bleed__bg` background | `assets/images/preview/cover.jpg` (preview only) | **`supplier.catalog_cover`**, set inline: `<div class="bleed__bg" style="background-image: url('…')">` |
+| `.bleed__bg` background | `assets/images/preview/cover.jpg` (preview only) | **`supplier.catalog_cover`**, or the default `assets/images/default-supplier-cover.webp` when the supplier has none, set inline: `<div class="bleed__bg" style="background-image: url('…')">` |
 
 ### P2 — Table of Contents (`toc.html`)
 - `.catalog-section-title` = **محتويات الكتالوج** (static, repeated on every TOC page).
@@ -122,7 +122,7 @@ Placeholders below show the Arabic sample text currently in the files.
 - `.cat-cover__num` = category index; `.cat-cover__title` = `category.name` (wraps).
 - `.cat-cover__subtitle` / `.cat-cover__desc` = **static** texts, identical for every category
   (categories have no description field).
-- `.bleed__bg` background = **`category.catalog_cover`** (parent category), set inline like P1.
+- `.bleed__bg` background = **`category.image`** (parent category; the same image as its TOC row), set inline like P1.
 
 ### P4 — Regular products (`products.html`)
 - `.catalog-section-title` = the parent category name.
@@ -223,11 +223,11 @@ long one may not fit its page.
 
 ## 7. Product fields available (from the app's data model)
 
-- **Supplier:** `name`, `logo`, `catalog_cover`, `is_verified`, `manager`, membership
+- **Supplier:** `name`, `logo`, `catalog_cover` (optional; default cover otherwise), `is_verified`, `manager`, membership
   (from `created_at`), `description`, `phone`, `whatsapp`. *(No email / address / social.)*
 - **Product:** `name`, `price`, `images[]` (ordered `is_primary DESC, id ASC`), the spec values
   `base_material`, `size`, `color`, `style_pattern` with their `*_visible` flags.
-- **Category (parent):** `name`, `image` (TOC thumbnail), `catalog_cover` (divider background).
+- **Category (parent):** `name`, `image` (TOC thumbnail and divider background).
 
 ---
 

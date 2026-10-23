@@ -6,10 +6,12 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductImage;
 use App\Models\Supplier;
+use App\Support\Catalog\CatalogPlanner;
 use App\Support\Catalog\CatalogReadiness;
 use App\Support\Catalog\CatalogReadinessResult;
 use App\Support\Catalog\CatalogSnapshot;
 use App\Support\Catalog\CatalogSnapshotLoader;
+use App\Support\Catalog\Plan\CategoryCoverPage;
 use App\Support\Catalog\SpecSlot;
 use Carbon\CarbonImmutable;
 use Error;
@@ -66,7 +68,6 @@ class CatalogSnapshotTest extends TestCase
     {
         return Category::factory()->create($attributes + [
             'image' => $this->file('categories'),
-            'catalog_cover' => $this->file('categories/catalog_covers'),
         ]);
     }
 
@@ -170,21 +171,27 @@ class CatalogSnapshotTest extends TestCase
         $this->assertSame([CatalogReadinessResult::SUPPLIER_UNAVAILABLE], app(CatalogReadiness::class)->evaluate(999999, $this->t)->reasons);
     }
 
-    public function test_missing_supplier_and_parent_catalog_covers(): void
+    public function test_no_custom_supplier_cover_is_ready_and_parent_images_are_the_category_covers(): void
     {
+        // No custom Supplier cover: the default cover asset is used, never a readiness blocker.
         $supplier = $this->supplier(['catalog_cover' => null]);
-        $withCover = $this->parent();
-        $withoutCover = $this->parent(['catalog_cover' => null, 'name' => 'غرف النوم']);
-        $this->products($supplier, $withCover, 4);
-        // Products on a Child: the Child needs no cover, its Parent does.
-        $this->products($supplier, $this->child($withoutCover), 4);
-        // A Parent without a cover that is not in this catalog does not matter.
-        $this->products($this->supplier(), $this->parent(['catalog_cover' => null]), 2);
+        $parent = $this->parent(['name' => 'غرف النوم']);
+        $other = $this->parent();
+        $this->products($supplier, $parent, 4);
+        // Products on a Child map to its Parent; the Parent image is the section image.
+        $this->products($supplier, $this->child($other), 4);
 
         $result = $this->readiness($supplier);
-        $this->assertFalse($result->available);
-        $this->assertSame([CatalogReadinessResult::MISSING_SUPPLIER_CATALOG_COVER, CatalogReadinessResult::MISSING_PARENT_CATALOG_COVERS], $result->reasons);
-        $this->assertSame([['id' => $withoutCover->id, 'name' => 'غرف النوم']], $result->missingParentCovers);
+        $this->assertTrue($result->available, implode(', ', $result->reasons));
+        $this->assertNull($result->snapshot->supplier->catalogCover);
+        $this->assertEqualsCanonicalizing([$parent->image, $other->image], array_map(fn ($section) => $section->image->path, $result->snapshot->sections));
+
+        $plan = app(CatalogPlanner::class)->plan($result->snapshot);
+        $coverPages = array_values(array_filter($plan->pages, fn ($page) => $page instanceof CategoryCoverPage));
+        $this->assertCount(2, $coverPages);
+        foreach ($coverPages as $page) {
+            $this->assertSame($page->categoryId === $parent->id ? $parent->image : $other->image, $page->image->path);
+        }
     }
 
     public function test_missing_image_files(): void
@@ -195,7 +202,7 @@ class CatalogSnapshotTest extends TestCase
         $this->assertTrue($this->readiness($supplier)->available);
 
         $disk = Storage::disk('public');
-        $disk->delete([$supplier->logo, $parent->catalog_cover]);
+        $disk->delete([$supplier->logo, $parent->image]);
         $productImage = $products[2]->images()->first()->path;
         $disk->delete($productImage);
         $products[5]->images()->delete();
@@ -204,7 +211,7 @@ class CatalogSnapshotTest extends TestCase
         $this->assertSame([CatalogReadinessResult::MISSING_IMAGE_FILES], $result->reasons);
         $this->assertEqualsCanonicalizing([
             ['context' => 'supplier.logo', 'path' => $supplier->logo],
-            ['context' => "category.{$parent->id}.catalog_cover", 'path' => $parent->catalog_cover],
+            ['context' => "category.{$parent->id}.image", 'path' => $parent->image],
             ['context' => "product.{$products[2]->id}.image.1", 'path' => $productImage],
             ['context' => "product.{$products[5]->id}.image.1", 'path' => ''],
         ], $result->missingFiles);

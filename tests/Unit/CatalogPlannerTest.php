@@ -67,7 +67,7 @@ class CatalogPlannerTest extends TestCase
     /** @param  list<ProductData>  $products */
     private function section(int $id, array $products): CategorySection
     {
-        return new CategorySection($id, "قسم {$id}", new ImageRef("categories/{$id}.jpg", true, 1, 1), new ImageRef("categories/catalog_covers/{$id}.jpg", true, 1, 1), $products);
+        return new CategorySection($id, "قسم {$id}", new ImageRef("categories/{$id}.jpg", true, 1, 1), $products);
     }
 
     /** @param  list<CategorySection>  $sections */

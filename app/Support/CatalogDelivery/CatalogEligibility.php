@@ -60,8 +60,6 @@ class CatalogEligibility
             in_array(CatalogReadinessResult::DISABLED, $reasons, true) => CatalogPublicState::REASON_TEMPORARILY_UNAVAILABLE,
             in_array(CatalogReadinessResult::NOT_ENOUGH_PRODUCTS, $reasons, true) => CatalogPublicState::REASON_NOT_ENOUGH_PRODUCTS,
             array_intersect([
-                CatalogReadinessResult::MISSING_SUPPLIER_CATALOG_COVER,
-                CatalogReadinessResult::MISSING_PARENT_CATALOG_COVERS,
                 CatalogReadinessResult::MISSING_IMAGE_FILES,
                 CatalogReadinessResult::INVALID_IMAGE_PATHS,
             ], $reasons) !== [] => CatalogPublicState::REASON_MISSING_REQUIRED_IMAGES,

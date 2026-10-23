@@ -9,9 +9,11 @@ use App\Models\User;
 use App\Services\CategoryService;
 use App\Services\LifecycleService;
 use App\Services\SupplierService;
+use App\Support\Catalog\Html\CatalogAssets;
 use App\Support\ImageStorage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use RuntimeException;
@@ -19,9 +21,10 @@ use Tests\Support\RunsOrphanCleanup;
 use Tests\TestCase;
 
 /**
- * Catalog cover uploads (`catalog_cover`): required on Supplier and Parent Category Create,
- * optional on Update (legacy records without one stay editable), never uploaded for a Child,
- * Admin/Trashed responses only, standard image lifecycle.
+ * Supplier catalog cover (`catalog_cover`): optional on Create and Update (none => the default
+ * cover asset), replaceable, removable with remove_catalog_cover=1, Admin/Trashed responses
+ * only, standard image lifecycle. Categories have no catalog cover: the Parent's `image` is its
+ * catalog cover page; a `catalog_cover` sent to the Category endpoints is ignored.
  */
 class CatalogCoverTest extends TestCase
 {
@@ -83,7 +86,7 @@ class CatalogCoverTest extends TestCase
         return $this->image()->store($directory, 'public');
     }
 
-    private function legacySupplier(array $attributes = []): Supplier
+    private function supplier(array $attributes = []): Supplier
     {
         return Supplier::factory()->create(array_merge([
             'logo' => $this->storedFile('suppliers/logos'),
@@ -92,12 +95,16 @@ class CatalogCoverTest extends TestCase
         ], $attributes));
     }
 
+    private function supplierWithCover(array $attributes = []): Supplier
+    {
+        return $this->supplier(array_merge(['catalog_cover' => $this->storedFile('suppliers/catalog_covers')], $attributes));
+    }
+
     private function parentCategory(array $attributes = []): Category
     {
         return Category::factory()->create(array_merge([
             'is_visible' => true,
             'image' => $this->storedFile('categories'),
-            'catalog_cover' => $this->storedFile('categories/catalog_covers'),
         ], $attributes));
     }
 
@@ -117,18 +124,17 @@ class CatalogCoverTest extends TestCase
 
     // ---------------------------------------------------------------- Supplier Create
 
-    public function test_supplier_create_requires_a_catalog_cover(): void
+    public function test_supplier_create_without_a_catalog_cover_uses_the_default(): void
     {
         $payload = $this->supplierPayload();
         unset($payload['catalog_cover']);
 
-        $this->send('POST', '/api/v1/admin/suppliers', $payload)
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors(['catalog_cover'])
-            ->assertJsonPath('errors.catalog_cover.0', 'حقل غلاف الكتالوج مطلوب.');
+        $response = $this->send('POST', '/api/v1/admin/suppliers', $payload)
+            ->assertCreated()
+            ->assertJsonPath('data.catalog_cover', null);
 
-        $this->assertSame(0, Supplier::count());
-        $this->assertSame([], Storage::disk('public')->allFiles());
+        $this->assertNull(Supplier::findOrFail($response->json('data.id'))->catalog_cover);
+        $this->assertSame([], Storage::disk('public')->allFiles('suppliers/catalog_covers'));
     }
 
     public function test_supplier_create_with_a_catalog_cover_stores_it_and_returns_its_url(): void
@@ -157,7 +163,7 @@ class CatalogCoverTest extends TestCase
         $this->send('POST', '/api/v1/admin/suppliers', $this->supplierPayload(['catalog_cover' => $this->image('max.webp')->size(2048)]))
             ->assertCreated();
 
-        $supplier = $this->legacySupplier();
+        $supplier = $this->supplier();
         $this->send('POST', "/api/v1/admin/suppliers/{$supplier->id}", ['_method' => 'PATCH', 'catalog_cover' => $this->svg()])
             ->assertUnprocessable()->assertJsonValidationErrors(['catalog_cover']);
         $this->assertNull($supplier->fresh()->catalog_cover);
@@ -197,23 +203,24 @@ class CatalogCoverTest extends TestCase
 
     public function test_supplier_update_without_a_new_cover_preserves_it(): void
     {
-        $supplier = $this->legacySupplier(['catalog_cover' => $this->storedFile('suppliers/catalog_covers')]);
+        $supplier = $this->supplierWithCover();
         $path = $supplier->catalog_cover;
 
         $this->send('POST', "/api/v1/admin/suppliers/{$supplier->id}", ['_method' => 'PATCH', 'name' => 'اسم جديد'])
             ->assertOk()
             ->assertJsonPath('data.catalog_cover', asset('storage/'.$path));
-        // Explicit null / empty values do not remove it either.
+        // Explicit null / empty values and remove_catalog_cover=0 do not remove it.
         $this->send('PATCH', "/api/v1/admin/suppliers/{$supplier->id}", ['catalog_cover' => null])->assertOk();
         $this->send('POST', "/api/v1/admin/suppliers/{$supplier->id}", ['_method' => 'PATCH', 'catalog_cover' => ''])->assertOk();
+        $this->send('POST', "/api/v1/admin/suppliers/{$supplier->id}", ['_method' => 'PATCH', 'remove_catalog_cover' => '0'])->assertOk();
 
         $this->assertSame($path, $supplier->fresh()->catalog_cover);
         Storage::disk('public')->assertExists($path);
     }
 
-    public function test_legacy_supplier_without_a_cover_can_update_other_fields(): void
+    public function test_supplier_without_a_cover_can_update_other_fields(): void
     {
-        $supplier = $this->legacySupplier();
+        $supplier = $this->supplier();
 
         $this->send('PATCH', "/api/v1/admin/suppliers/{$supplier->id}", ['name' => 'محدث', 'is_verified' => true])
             ->assertOk()
@@ -225,7 +232,7 @@ class CatalogCoverTest extends TestCase
 
     public function test_supplier_multipart_patch_replaces_the_cover_after_commit(): void
     {
-        $supplier = $this->legacySupplier(['catalog_cover' => $this->storedFile('suppliers/catalog_covers')]);
+        $supplier = $this->supplierWithCover();
         $old = $supplier->catalog_cover;
         $logo = $supplier->logo;
         $cover = $supplier->cover;
@@ -244,9 +251,9 @@ class CatalogCoverTest extends TestCase
         Storage::disk('public')->assertExists([$logo, $cover]);
     }
 
-    public function test_legacy_supplier_can_receive_its_first_cover(): void
+    public function test_supplier_without_a_cover_can_receive_one(): void
     {
-        $supplier = $this->legacySupplier();
+        $supplier = $this->supplier();
 
         $this->send('POST', "/api/v1/admin/suppliers/{$supplier->id}", ['_method' => 'PATCH', 'catalog_cover' => $this->image()])->assertOk();
 
@@ -255,7 +262,7 @@ class CatalogCoverTest extends TestCase
 
     public function test_supplier_update_db_failure_keeps_the_old_cover_and_removes_the_new_one(): void
     {
-        $supplier = $this->legacySupplier(['catalog_cover' => $this->storedFile('suppliers/catalog_covers')]);
+        $supplier = $this->supplierWithCover();
         $old = $supplier->catalog_cover;
 
         Supplier::updating(fn () => throw new RuntimeException('db failure'));
@@ -270,261 +277,172 @@ class CatalogCoverTest extends TestCase
         $this->assertSame([$old], Storage::disk('public')->allFiles('suppliers/catalog_covers'));
     }
 
-    // ---------------------------------------------------------------- Parent / Child Create
+    // ---------------------------------------------------------------- Supplier cover removal
 
-    public function test_parent_create_requires_a_catalog_cover(): void
+    public function test_remove_catalog_cover_returns_to_the_default_and_deletes_the_file_after_commit(): void
     {
-        $this->send('POST', '/api/v1/admin/categories', ['name' => 'رئيسي', 'image' => $this->image()])
+        $supplier = $this->supplierWithCover();
+        $old = $supplier->catalog_cover;
+        $logo = $supplier->logo;
+
+        $this->send('POST', "/api/v1/admin/suppliers/{$supplier->id}", ['_method' => 'PATCH', 'remove_catalog_cover' => '1', 'name' => 'بدون غلاف'])
+            ->assertOk()
+            ->assertJsonPath('data.catalog_cover', null)
+            ->assertJsonPath('data.name', 'بدون غلاف');
+
+        $this->assertNull($supplier->fresh()->catalog_cover);
+        Storage::disk('public')->assertMissing($old);
+        Storage::disk('public')->assertExists($logo);
+        // The default cover asset is a design file: never touched.
+        $this->assertFileExists(app(CatalogAssets::class)->root().'/'.CatalogAssets::DEFAULT_SUPPLIER_COVER);
+
+        // Removing again (no custom cover) is a no-op.
+        $this->send('PATCH', "/api/v1/admin/suppliers/{$supplier->id}", ['remove_catalog_cover' => true])->assertOk()->assertJsonPath('data.catalog_cover', null);
+    }
+
+    public function test_remove_and_upload_in_the_same_request_is_rejected(): void
+    {
+        $supplier = $this->supplierWithCover();
+        $old = $supplier->catalog_cover;
+
+        $this->send('POST', "/api/v1/admin/suppliers/{$supplier->id}", ['_method' => 'PATCH', 'remove_catalog_cover' => '1', 'catalog_cover' => $this->image('new.jpg')])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['catalog_cover'])
-            ->assertJsonPath('errors.catalog_cover.0', 'غلاف الكتالوج مطلوب للقسم الرئيسي.');
+            ->assertJsonPath('errors.catalog_cover.0', 'لا يمكن رفع غلاف كتالوج جديد وحذفه في نفس الطلب.');
+        $this->send('PATCH', "/api/v1/admin/suppliers/{$supplier->id}", ['remove_catalog_cover' => 'maybe'])
+            ->assertUnprocessable()->assertJsonValidationErrors(['remove_catalog_cover']);
 
-        $this->assertSame(0, Category::count());
+        $this->assertSame($old, $supplier->fresh()->catalog_cover);
+        $this->assertSame([$old], Storage::disk('public')->allFiles('suppliers/catalog_covers'));
     }
 
-    public function test_parent_create_with_a_cover_succeeds_and_keeps_the_image_rule(): void
+    public function test_remove_db_failure_keeps_the_cover_and_its_file(): void
     {
-        // Parent image is still required.
-        $this->send('POST', '/api/v1/admin/categories', ['name' => 'رئيسي', 'catalog_cover' => $this->image()])
-            ->assertUnprocessable()->assertJsonValidationErrors(['image'])->assertJsonMissingValidationErrors(['catalog_cover']);
+        $supplier = $this->supplierWithCover();
+        $old = $supplier->catalog_cover;
 
-        $response = $this->send('POST', '/api/v1/admin/categories', ['name' => 'رئيسي', 'image' => $this->image(), 'catalog_cover' => $this->image('cc.webp')])
-            ->assertCreated();
+        Supplier::updating(fn () => throw new RuntimeException('db failure'));
 
-        $category = Category::findOrFail($response->json('data.id'));
-        $this->assertStringStartsWith('categories/catalog_covers/', $category->catalog_cover);
-        $this->assertStringStartsWith('categories/', $category->image);
-        $this->assertStringStartsNotWith('categories/catalog_covers/', $category->image);
-        Storage::disk('public')->assertExists($category->catalog_cover);
-        $response->assertJsonPath('data.catalog_cover_url', url('storage/'.$category->catalog_cover))
-            ->assertJsonPath('data.image_url', url('storage/'.$category->image));
-    }
-
-    public function test_parent_catalog_cover_uses_the_image_policy(): void
-    {
-        foreach (['svg' => $this->svg(), 'over 2 MB' => $this->image('big.jpg')->size(2049)] as $label => $file) {
-            $this->send('POST', '/api/v1/admin/categories', ['name' => 'رئيسي', 'image' => $this->image(), 'catalog_cover' => $file])
-                ->assertUnprocessable()->assertJsonValidationErrors(['catalog_cover']);
+        try {
+            app(SupplierService::class)->updateSupplier($supplier, ['remove_catalog_cover' => true]);
+            $this->fail('Expected failure');
+        } catch (RuntimeException) {
         }
 
-        $this->assertSame(0, Category::count());
+        $this->assertSame($old, Supplier::query()->find($supplier->id)->catalog_cover);
+        Storage::disk('public')->assertExists($old);
     }
 
-    public function test_child_create_rejects_a_catalog_cover_and_does_not_need_one(): void
+    // ---------------------------------------------------------------- Category: no catalog cover
+
+    public function test_parent_create_needs_only_its_image_and_an_extra_catalog_cover_is_ignored(): void
+    {
+        $this->assertFalse(Schema::hasColumn('categories', 'catalog_cover'));
+
+        // The Parent image (also its catalog cover page) is still required.
+        $this->send('POST', '/api/v1/admin/categories', ['name' => 'رئيسي'])
+            ->assertUnprocessable()->assertJsonValidationErrors(['image'])->assertJsonMissingValidationErrors(['catalog_cover']);
+
+        // A client still sending catalog_cover is not rejected; the field is ignored (no file stored).
+        $response = $this->send('POST', '/api/v1/admin/categories', ['name' => 'رئيسي', 'image' => $this->image(), 'catalog_cover' => $this->image('cc.webp')])
+            ->assertCreated()
+            ->assertJsonMissingPath('data.catalog_cover_url');
+
+        $category = Category::findOrFail($response->json('data.id'));
+        $this->assertStringStartsWith('categories/', $category->image);
+        $response->assertJsonPath('data.image_url', url('storage/'.$category->image));
+        $this->assertSame([$category->image], Storage::disk('public')->allFiles('categories'));
+    }
+
+    public function test_child_create_and_update_ignore_catalog_cover(): void
     {
         $parent = $this->parentCategory();
 
         $this->send('POST', '/api/v1/admin/categories', ['name' => 'فرعي', 'parent_id' => $parent->id, 'catalog_cover' => $this->image()])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors(['catalog_cover'])
-            ->assertJsonPath('errors.catalog_cover.0', 'غلاف الكتالوج متاح للأقسام الرئيسية فقط.');
+            ->assertCreated()->assertJsonMissingPath('data.catalog_cover_url');
+        $child = Category::where('name', 'فرعي')->firstOrFail();
 
-        $this->send('POST', '/api/v1/admin/categories', ['name' => 'فرعي', 'parent_id' => $parent->id])
-            ->assertCreated()
-            ->assertJsonPath('data.catalog_cover_url', null);
+        $this->send('POST', "/api/v1/admin/categories/{$child->id}", ['_method' => 'PATCH', 'name' => 'فرعي ٢', 'catalog_cover' => $this->image()])->assertOk();
 
-        $this->assertNull(Category::where('name', 'فرعي')->firstOrFail()->catalog_cover);
-        $this->assertCount(1, Storage::disk('public')->allFiles('categories/catalog_covers'));
+        $this->assertSame([$parent->image], Storage::disk('public')->allFiles('categories'));
     }
 
-    public function test_category_create_db_failure_removes_the_new_files(): void
+    public function test_child_to_parent_conversion_needs_only_an_image(): void
+    {
+        $parent = $this->parentCategory();
+        $withImage = Category::factory()->create(['parent_id' => $parent->id, 'image' => $this->storedFile('categories')]);
+        $bare = Category::factory()->create(['parent_id' => $parent->id, 'image' => null]);
+
+        $this->send('PATCH', "/api/v1/admin/categories/{$withImage->id}", ['parent_id' => null])->assertOk();
+        $this->assertNull($withImage->fresh()->parent_id);
+
+        $this->send('POST', "/api/v1/admin/categories/{$bare->id}", ['_method' => 'PATCH', 'parent_id' => ''])
+            ->assertUnprocessable()->assertJsonValidationErrors(['image'])->assertJsonMissingValidationErrors(['catalog_cover']);
+    }
+
+    public function test_category_image_replacement_still_deletes_the_old_file_after_commit(): void
+    {
+        $parent = $this->parentCategory();
+        $old = $parent->image;
+
+        $this->send('POST', "/api/v1/admin/categories/{$parent->id}", ['_method' => 'PATCH', 'image' => $this->image('n.gif')])->assertOk();
+
+        $new = $parent->fresh()->image;
+        $this->assertNotSame($old, $new);
+        Storage::disk('public')->assertMissing($old);
+        Storage::disk('public')->assertExists($new);
+    }
+
+    public function test_category_create_db_failure_removes_the_new_image(): void
     {
         Category::creating(fn () => throw new RuntimeException('db failure'));
 
         try {
-            app(CategoryService::class)->createCategory(['name' => 'P'], $this->image(), $this->image());
+            app(CategoryService::class)->createCategory(['name' => 'P'], $this->image());
             $this->fail('Expected failure');
         } catch (RuntimeException) {
         }
 
         $this->assertSame([], Storage::disk('public')->allFiles());
-    }
-
-    public function test_category_create_cover_write_failure_removes_the_stored_image(): void
-    {
-        try {
-            app(CategoryService::class)->createCategory(['name' => 'P'], $this->image(), $this->unwritable());
-            $this->fail('Expected failure');
-        } catch (RuntimeException) {
-        }
-
-        $this->assertSame(0, Category::count());
-        $this->assertSame([], Storage::disk('public')->allFiles());
-    }
-
-    // ---------------------------------------------------------------- Parent / Child Update
-
-    public function test_parent_update_without_a_new_cover_preserves_it(): void
-    {
-        $parent = $this->parentCategory();
-        $path = $parent->catalog_cover;
-
-        $this->send('POST', "/api/v1/admin/categories/{$parent->id}", ['_method' => 'PATCH', 'name' => 'جديد'])
-            ->assertOk()
-            ->assertJsonPath('data.catalog_cover_url', url('storage/'.$path));
-        $this->send('PATCH', "/api/v1/admin/categories/{$parent->id}", ['catalog_cover' => null])->assertOk();
-        // A full PUT payload (parent_id null) keeps it too.
-        $this->send('PUT', "/api/v1/admin/categories/{$parent->id}", ['name' => 'جديد', 'parent_id' => null, 'is_visible' => true])->assertOk();
-
-        $this->assertSame($path, $parent->fresh()->catalog_cover);
-        Storage::disk('public')->assertExists($path);
-    }
-
-    public function test_legacy_parent_without_a_cover_can_update_other_fields(): void
-    {
-        $parent = $this->parentCategory(['catalog_cover' => null]);
-
-        $this->send('PATCH', "/api/v1/admin/categories/{$parent->id}", ['name' => 'محدث'])
-            ->assertOk()
-            ->assertJsonPath('data.name', 'محدث')
-            ->assertJsonPath('data.catalog_cover_url', null);
-        $this->send('PUT', "/api/v1/admin/categories/{$parent->id}", ['name' => 'محدث', 'parent_id' => null])->assertOk();
-
-        $this->assertNull($parent->fresh()->catalog_cover);
-    }
-
-    public function test_parent_cover_replacement_deletes_the_old_file_after_commit(): void
-    {
-        $parent = $this->parentCategory();
-        $old = $parent->catalog_cover;
-        $image = $parent->image;
-
-        $this->send('POST', "/api/v1/admin/categories/{$parent->id}", ['_method' => 'PATCH', 'catalog_cover' => $this->image('n.gif')])
-            ->assertOk();
-
-        $new = $parent->fresh()->catalog_cover;
-        $this->assertNotSame($old, $new);
-        Storage::disk('public')->assertMissing($old);
-        Storage::disk('public')->assertExists([$new, $image]);
-        $this->assertSame($image, $parent->fresh()->image);
-    }
-
-    public function test_category_update_db_failure_keeps_the_old_cover_and_removes_the_new_one(): void
-    {
-        $parent = $this->parentCategory();
-        $old = $parent->catalog_cover;
-
-        Category::updating(fn () => throw new RuntimeException('db failure'));
-
-        try {
-            app(CategoryService::class)->updateCategory($parent, ['name' => 'X'], $this->image(), $this->image());
-            $this->fail('Expected failure');
-        } catch (RuntimeException) {
-        }
-
-        $this->assertSame($old, Category::query()->find($parent->id)->catalog_cover);
-        $this->assertSame([$old], Storage::disk('public')->allFiles('categories/catalog_covers'));
-        $this->assertCount(2, Storage::disk('public')->allFiles('categories'));
-    }
-
-    public function test_child_update_rejects_a_catalog_cover(): void
-    {
-        $parent = $this->parentCategory();
-        $child = Category::factory()->create(['parent_id' => $parent->id, 'is_visible' => true]);
-
-        $this->send('POST', "/api/v1/admin/categories/{$child->id}", ['_method' => 'PATCH', 'name' => 'فرعي', 'catalog_cover' => $this->image()])
-            ->assertUnprocessable()->assertJsonValidationErrors(['catalog_cover']);
-        // A Parent being converted into a Child cannot receive one either.
-        $other = $this->parentCategory(['catalog_cover' => null]);
-        $this->send('POST', "/api/v1/admin/categories/{$other->id}", ['_method' => 'PATCH', 'parent_id' => $parent->id, 'catalog_cover' => $this->image()])
-            ->assertUnprocessable()->assertJsonValidationErrors(['catalog_cover']);
-
-        $this->assertNull($child->fresh()->catalog_cover);
-        $this->assertNull($other->fresh()->parent_id);
-        $this->send('PATCH', "/api/v1/admin/categories/{$child->id}", ['name' => 'فرعي'])->assertOk();
-    }
-
-    public function test_child_to_parent_conversion_requires_a_stored_or_new_cover(): void
-    {
-        $parent = $this->parentCategory();
-        $child = Category::factory()->create(['parent_id' => $parent->id, 'image' => $this->storedFile('categories')]);
-
-        $this->send('POST', "/api/v1/admin/categories/{$child->id}", ['_method' => 'PATCH', 'parent_id' => ''])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors(['catalog_cover'])
-            ->assertJsonMissingValidationErrors(['image']);
-        $this->assertSame($parent->id, $child->fresh()->parent_id);
-
-        $this->send('POST', "/api/v1/admin/categories/{$child->id}", ['_method' => 'PATCH', 'parent_id' => '', 'catalog_cover' => $this->image()])
-            ->assertOk();
-
-        $child->refresh();
-        $this->assertNull($child->parent_id);
-        $this->assertStringStartsWith('categories/catalog_covers/', $child->catalog_cover);
-        // Still needs the Parent image when it has none (existing rule).
-        $bare = Category::factory()->create(['parent_id' => $parent->id, 'image' => null]);
-        $this->send('POST', "/api/v1/admin/categories/{$bare->id}", ['_method' => 'PATCH', 'parent_id' => '', 'catalog_cover' => $this->image()])
-            ->assertUnprocessable()->assertJsonValidationErrors(['image'])->assertJsonMissingValidationErrors(['catalog_cover']);
-    }
-
-    public function test_parent_to_child_keeps_the_cover_stored_unexposed_and_reuses_it_back_as_parent(): void
-    {
-        $target = $this->parentCategory();
-        $parent = $this->parentCategory();
-        $path = $parent->catalog_cover;
-
-        $this->send('PATCH', "/api/v1/admin/categories/{$parent->id}", ['parent_id' => $target->id])
-            ->assertOk()
-            ->assertJsonPath('data.catalog_cover_url', null);
-        $this->assertSame($path, $parent->fresh()->catalog_cover);
-        Storage::disk('public')->assertExists($path);
-
-        // Not exposed as a Child cover anywhere in Admin.
-        $this->send('GET', "/api/v1/admin/categories/{$target->id}?includes[]=children")
-            ->assertOk()
-            ->assertJsonPath('data.children.0.id', $parent->id)
-            ->assertJsonPath('data.children.0.catalog_cover_url', null);
-
-        // Back to Parent without a new upload reuses the retained cover.
-        $this->send('PATCH', "/api/v1/admin/categories/{$parent->id}", ['parent_id' => null])
-            ->assertOk()
-            ->assertJsonPath('data.catalog_cover_url', url('storage/'.$path));
-        $this->assertSame($path, $parent->fresh()->catalog_cover);
     }
 
     // ---------------------------------------------------------------- Lifecycle
 
-    public function test_soft_delete_and_restore_keep_the_covers(): void
+    public function test_soft_delete_and_restore_keep_the_supplier_cover(): void
     {
-        $supplier = $this->legacySupplier(['catalog_cover' => $this->storedFile('suppliers/catalog_covers')]);
-        $parent = $this->parentCategory();
+        $supplier = $this->supplierWithCover();
 
         app(SupplierService::class)->softDeleteSupplier($supplier);
-        app(CategoryService::class)->softDeleteCategory($parent);
 
-        Storage::disk('public')->assertExists([$supplier->catalog_cover, $parent->catalog_cover]);
+        Storage::disk('public')->assertExists($supplier->catalog_cover);
         $this->send('GET', '/api/v1/admin/suppliers/trashed')
             ->assertOk()->assertJsonPath('data.0.catalog_cover', asset('storage/'.$supplier->catalog_cover));
-        $this->send('GET', '/api/v1/admin/categories/trashed')
-            ->assertOk()->assertJsonPath('data.0.catalog_cover_url', url('storage/'.$parent->catalog_cover));
 
         app(SupplierService::class)->restoreSupplier(Supplier::withTrashed()->findOrFail($supplier->id));
-        app(CategoryService::class)->restoreCategory(Category::withTrashed()->findOrFail($parent->id));
 
         $this->assertSame($supplier->catalog_cover, $supplier->fresh()->catalog_cover);
-        $this->assertSame($parent->catalog_cover, $parent->fresh()->catalog_cover);
-        Storage::disk('public')->assertExists([$supplier->catalog_cover, $parent->catalog_cover]);
+        Storage::disk('public')->assertExists($supplier->catalog_cover);
     }
 
-    public function test_force_delete_removes_supplier_and_category_covers_after_commit(): void
+    public function test_force_delete_removes_the_supplier_cover_and_category_images_after_commit(): void
     {
-        $supplier = $this->legacySupplier(['catalog_cover' => $this->storedFile('suppliers/catalog_covers')]);
+        $supplier = $this->supplierWithCover();
         $parent = $this->parentCategory();
-        // A Child that kept a cover from an earlier Parent state.
-        $child = Category::factory()->create(['parent_id' => $parent->id, 'catalog_cover' => $this->storedFile('categories/catalog_covers')]);
+        $child = Category::factory()->create(['parent_id' => $parent->id, 'image' => $this->storedFile('categories')]);
         $other = $this->parentCategory();
 
         app(SupplierService::class)->forceDeleteSupplier($supplier);
         app(CategoryService::class)->forceDeleteCategory($parent);
 
-        Storage::disk('public')->assertMissing([$supplier->catalog_cover, $parent->catalog_cover, $child->catalog_cover, $parent->image]);
+        Storage::disk('public')->assertMissing([$supplier->catalog_cover, $parent->image, $child->image]);
         $this->assertSame([], Storage::disk('public')->allFiles('suppliers'));
-        $this->assertSame([$other->catalog_cover], Storage::disk('public')->allFiles('categories/catalog_covers'));
+        $this->assertSame([$other->image], Storage::disk('public')->allFiles('categories'));
+        $this->assertFileExists(app(CatalogAssets::class)->root().'/'.CatalogAssets::DEFAULT_SUPPLIER_COVER);
     }
 
-    public function test_failed_force_delete_keeps_the_covers(): void
+    public function test_failed_force_delete_keeps_the_files(): void
     {
-        $supplier = $this->legacySupplier(['catalog_cover' => $this->storedFile('suppliers/catalog_covers')]);
+        $supplier = $this->supplierWithCover();
         $parent = $this->parentCategory();
         $files = Storage::disk('public')->allFiles();
 
@@ -552,19 +470,16 @@ class CatalogCoverTest extends TestCase
         $this->assertNotNull(Category::withTrashed()->find($parent->id));
     }
 
-    public function test_orphan_cleanup_keeps_referenced_covers_including_trashed_and_removes_orphans(): void
+    public function test_orphan_cleanup_keeps_referenced_supplier_covers_including_trashed_and_removes_orphans(): void
     {
         $disk = Storage::disk('public');
 
-        $this->legacySupplier(['catalog_cover' => 'suppliers/catalog_covers/s.jpg']);
-        $trashedSupplier = $this->legacySupplier(['catalog_cover' => 'suppliers/catalog_covers/t.jpg']);
+        $this->supplier(['catalog_cover' => 'suppliers/catalog_covers/s.jpg']);
+        $trashedSupplier = $this->supplier(['catalog_cover' => 'suppliers/catalog_covers/t.jpg']);
         $trashedSupplier->delete();
-        $this->parentCategory(['catalog_cover' => 'categories/catalog_covers/p.jpg']);
-        $trashedParent = $this->parentCategory(['catalog_cover' => 'categories/catalog_covers/tp.jpg']);
-        $trashedParent->delete();
 
-        $referenced = ['suppliers/catalog_covers/s.jpg', 'suppliers/catalog_covers/t.jpg', 'categories/catalog_covers/p.jpg', 'categories/catalog_covers/tp.jpg'];
-        $orphans = ['suppliers/catalog_covers/o.jpg', 'categories/catalog_covers/o.jpg'];
+        $referenced = ['suppliers/catalog_covers/s.jpg', 'suppliers/catalog_covers/t.jpg'];
+        $orphans = ['suppliers/catalog_covers/o.jpg'];
 
         foreach (array_merge($referenced, $orphans) as $path) {
             $disk->put($path, 'x');
@@ -576,14 +491,15 @@ class CatalogCoverTest extends TestCase
         $disk->assertMissing($orphans);
     }
 
-    public function test_orphan_cleanup_directories_do_not_overlap(): void
+    public function test_reference_columns_and_directories(): void
     {
         $directories = ImageStorage::directories();
+        $columns = ImageStorage::referenceColumns();
 
         $this->assertContains(ImageStorage::SUPPLIER_CATALOG_COVERS, $directories);
-        // categories/catalog_covers is reached by the recursive `categories` scan, so it is not listed again.
-        $this->assertNotContains(ImageStorage::CATEGORY_CATALOG_COVERS, $directories);
-        $this->assertStringStartsWith(ImageStorage::CATEGORIES.'/', ImageStorage::CATEGORY_CATALOG_COVERS);
+        $this->assertContains(['suppliers', 'catalog_cover'], $columns);
+        // The Category catalog cover was removed: never a reference column.
+        $this->assertNotContains(['categories', 'catalog_cover'], $columns);
 
         foreach ($directories as $a) {
             foreach ($directories as $b) {
@@ -592,11 +508,24 @@ class CatalogCoverTest extends TestCase
         }
     }
 
-    // ---------------------------------------------------------------- Public responses
+    public function test_the_default_cover_asset_is_a_required_and_fingerprinted_design_file(): void
+    {
+        $assets = app(CatalogAssets::class);
+        $path = $assets->root().'/'.CatalogAssets::DEFAULT_SUPPLIER_COVER;
+
+        $this->assertFileExists($path);
+        $this->assertSame(IMAGETYPE_WEBP, getimagesize($path)[2]);
+        // Required (missing => fail closed) and part of the asset fingerprint (replaced => new content key).
+        $this->assertContains($path, $assets->requiredFiles());
+        $this->assertContains($path, $assets->fileList());
+        $this->assertStringStartsWith('data:image/webp;base64,', $assets->defaultSupplierCoverDataUri());
+    }
+
+    // ---------------------------------------------------------------- Responses
 
     public function test_public_responses_never_include_catalog_cover_fields(): void
     {
-        $supplier = $this->legacySupplier(['is_visible' => true, 'catalog_cover' => $this->storedFile('suppliers/catalog_covers')]);
+        $supplier = $this->supplierWithCover(['is_visible' => true]);
         $parent = $this->parentCategory();
         $product = Product::factory()->create(['supplier_id' => $supplier->id, 'category_id' => $parent->id, 'is_visible' => true]);
 
@@ -607,9 +536,6 @@ class CatalogCoverTest extends TestCase
             ->assertJsonMissingPath('data.catalog_cover')
             ->assertJsonPath('data.categories.0.id', $parent->id)
             ->assertJsonMissingPath('data.categories.0.catalog_cover_url');
-        $this->getJson('/api/v1/public/categories')->assertOk()
-            ->assertJsonPath('data.0.id', $parent->id)
-            ->assertJsonMissingPath('data.0.catalog_cover_url');
         $this->getJson("/api/v1/public/categories/{$parent->id}")->assertOk()
             ->assertJsonMissingPath('data.catalog_cover_url');
         $this->getJson("/api/v1/public/products/{$product->id}")->assertOk()
@@ -617,19 +543,19 @@ class CatalogCoverTest extends TestCase
             ->assertJsonMissingPath('data.category.catalog_cover_url');
     }
 
-    public function test_admin_show_and_index_include_the_fields(): void
+    public function test_admin_responses(): void
     {
-        $supplier = $this->legacySupplier(['catalog_cover' => $this->storedFile('suppliers/catalog_covers')]);
+        $supplier = $this->supplierWithCover();
+        $defaultSupplier = $this->supplier();
         $parent = $this->parentCategory();
-        $legacyParent = $this->parentCategory(['catalog_cover' => null]);
 
         $this->send('GET', "/api/v1/admin/suppliers/{$supplier->id}")->assertOk()
             ->assertJsonPath('data.catalog_cover', asset('storage/'.$supplier->catalog_cover));
-        $this->send('GET', '/api/v1/admin/suppliers')->assertOk()
-            ->assertJsonPath('data.0.catalog_cover', asset('storage/'.$supplier->catalog_cover));
+        // null = the Supplier uses the default cover.
+        $this->send('GET', "/api/v1/admin/suppliers/{$defaultSupplier->id}")->assertOk()
+            ->assertJsonPath('data.catalog_cover', null);
         $this->send('GET', "/api/v1/admin/categories/{$parent->id}")->assertOk()
-            ->assertJsonPath('data.catalog_cover_url', url('storage/'.$parent->catalog_cover));
-        $this->send('GET', "/api/v1/admin/categories/{$legacyParent->id}")->assertOk()
-            ->assertJsonPath('data.catalog_cover_url', null);
+            ->assertJsonPath('data.image_url', url('storage/'.$parent->image))
+            ->assertJsonMissingPath('data.catalog_cover_url');
     }
 }

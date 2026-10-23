@@ -15,8 +15,8 @@ final readonly class CategorySection
     public function __construct(
         public int $categoryId,
         public string $name,
+        // Used for the TOC row and as the section's cover page.
         public ?ImageRef $image,
-        public ?ImageRef $catalogCover,
         public array $products,
     ) {}
 

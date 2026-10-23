@@ -60,7 +60,7 @@ class CatalogContentKeyTest extends TestCase
         ]);
         $supplier->contacts()->create(['type' => 'phone', 'value' => '01000000000']);
         $supplier->contacts()->create(['type' => 'whatsapp', 'value' => '01000000001']);
-        $parent = Category::factory()->create(['name' => 'غرف', 'image' => $this->file('categories'), 'catalog_cover' => $this->file('categories/catalog_covers')]);
+        $parent = Category::factory()->create(['name' => 'غرف', 'image' => $this->file('categories')]);
         $child = Category::factory()->create(['name' => 'فرعي', 'parent_id' => $parent->id]);
 
         $products = [];
@@ -129,7 +129,7 @@ class CatalogContentKeyTest extends TestCase
             },
             'supplier logo file changed' => fn () => Storage::disk('public')->put($supplier->logo, 'a different, longer logo file'),
             'supplier logo path' => fn () => $supplier->update(['logo' => $this->file('suppliers/logos')]),
-            'category cover path' => fn () => $parent->update(['catalog_cover' => $this->file('categories/catalog_covers')]),
+            'category image path (TOC and cover page)' => fn () => $parent->update(['image' => $this->file('categories')]),
             'featured cancelled' => fn () => $featured->update(['featured_cancelled_at' => '2026-06-05 00:00:00']),
             'rendering setting' => fn () => config(['mr_ashraf.catalog.images.jpeg_quality' => 90]),
         ];
@@ -202,7 +202,7 @@ class CatalogContentKeyTest extends TestCase
         }
         $supplier = new SupplierData($supplierId, 'معرض', 'أحمد', $description, true, '0100', null, 3, $logo ?? $this->ref('suppliers/logos/l.jpg'), $this->ref('suppliers/catalog_covers/c.jpg'));
 
-        return new CatalogSnapshot(CarbonImmutable::parse('2026-06-10 12:00:00', 'UTC'), $supplier, [new CategorySection(1, 'قسم', $this->ref('categories/1.jpg'), $this->ref('categories/catalog_covers/1.jpg'), $products)], $validUntil);
+        return new CatalogSnapshot(CarbonImmutable::parse('2026-06-10 12:00:00', 'UTC'), $supplier, [new CategorySection(1, 'قسم', $this->ref('categories/1.jpg'), $products)], $validUntil);
     }
 
     private function hash(CatalogSnapshot $snapshot): string

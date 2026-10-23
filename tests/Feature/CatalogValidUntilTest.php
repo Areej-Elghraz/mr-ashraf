@@ -43,7 +43,7 @@ class CatalogValidUntilTest extends TestCase
     private function supplier(string $createdAt, array $featured = []): Supplier
     {
         $supplier = Supplier::factory()->create(['logo' => $this->file('suppliers/logos'), 'catalog_cover' => $this->file('suppliers/catalog_covers'), 'created_at' => $createdAt]);
-        $parent = Category::factory()->create(['image' => $this->file('categories'), 'catalog_cover' => $this->file('categories/catalog_covers')]);
+        $parent = Category::factory()->create(['image' => $this->file('categories')]);
         foreach ($featured ?: [[]] as $attributes) {
             $product = Product::factory()->create($attributes + ['supplier_id' => $supplier->id, 'category_id' => $parent->id]);
             ProductImage::create(['product_id' => $product->id, 'path' => $this->file('product_images'), 'is_primary' => true]);

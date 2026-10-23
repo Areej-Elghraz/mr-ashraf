@@ -131,7 +131,7 @@ class MutationResourcePreparationTest extends TestCase
     public function test_category_child_to_parent_conversion_returns_final_parent_counts(): void
     {
         [, $childOne] = $this->createCategoryFixture();
-        $childOne->update(['image' => 'categories/child.jpg', 'catalog_cover' => 'categories/catalog_covers/child.jpg']);
+        $childOne->update(['image' => 'categories/child.jpg']);
         Product::factory()->count(2)->create(['category_id' => $childOne->id]);
 
         $response = $this->withHeaders($this->headers)

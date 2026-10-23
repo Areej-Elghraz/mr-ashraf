@@ -8,5 +8,9 @@
     <style>
 {!! $css !!}
     </style>
+    {{-- The platform logo, embedded once and shown by every page header (partials/header). --}}
+    <style>
+.catalog-header__logo { background: url('{{ $logo }}') center / 100% 100% no-repeat; }
+    </style>
 </head>
 <body>

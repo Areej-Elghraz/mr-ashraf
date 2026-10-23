@@ -56,7 +56,7 @@ class CatalogPlanner
         }
 
         foreach ($snapshot->sections as $i => $section) {
-            $pages[] = new CategoryCoverPage($number(), $i + 1, $section->categoryId, $section->name, $section->catalogCover);
+            $pages[] = new CategoryCoverPage($number(), $i + 1, $section->categoryId, $section->name, $section->image);
 
             $ordinary = array_values(array_filter($section->products, fn (ProductData $p) => ! $p->isFeatured));
             $featured = array_values(array_filter($section->products, fn (ProductData $p) => $p->isFeatured));

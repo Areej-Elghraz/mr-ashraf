@@ -45,7 +45,7 @@ class CatalogPreviewHtmlCommandTest extends TestCase
         $supplier = Supplier::factory()->create(['logo' => $this->file('suppliers/logos'), 'catalog_cover' => $this->file('suppliers/catalog_covers')]);
         $supplier->contacts()->create(['type' => 'phone', 'value' => '01000000000']);
         $supplier->contacts()->create(['type' => 'whatsapp', 'value' => '01000000001']);
-        $parent = Category::factory()->create(['image' => $this->file('categories'), 'catalog_cover' => $this->file('categories/catalog_covers')]);
+        $parent = Category::factory()->create(['image' => $this->file('categories')]);
         foreach (range(1, 8) as $i) {
             $product = Product::factory()->create(['supplier_id' => $supplier->id, 'category_id' => $parent->id]);
             ProductImage::create(['product_id' => $product->id, 'path' => $this->file('product_images'), 'is_primary' => true]);
@@ -72,7 +72,8 @@ class CatalogPreviewHtmlCommandTest extends TestCase
         $this->assertSame([], $writes);
         $html = file_get_contents($this->out);
         $this->assertSame(6, substr_count($html, '<section class="catalog-page'));
-        $this->assertStringContainsString($supplier->name, $html);
+        // Blade escapes the name (a Faker name may contain an apostrophe or ampersand).
+        $this->assertStringContainsString(e($supplier->name), $html);
         $this->assertFalse(config('mr_ashraf.catalog.enabled'), 'the flag is restored');
     }
 
@@ -132,7 +133,8 @@ class CatalogPreviewHtmlCommandTest extends TestCase
         $supplier = Supplier::factory()->create(['catalog_cover' => null]);
 
         $this->artisan('catalog:preview-html', ['supplier' => $supplier->id, '--out' => $this->out, '--force' => true])
-            ->expectsOutputToContain('Catalog not available: not_enough_products, missing_supplier_catalog_cover')
+            ->expectsOutputToContain('Catalog not available: not_enough_products')
+            ->doesntExpectOutputToContain('catalog_cover')
             ->assertFailed();
         $this->assertFileDoesNotExist($this->out);
     }

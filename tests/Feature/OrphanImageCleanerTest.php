@@ -334,8 +334,8 @@ class OrphanImageCleanerTest extends TestCase
 
     public function test_every_reference_column_protects_its_file_including_soft_deleted_and_legacy_rows(): void
     {
-        $category = Category::factory()->create(['image' => 'categories/c.jpg', 'catalog_cover' => 'categories/catalog_covers/c.jpg']);
-        $trashedCategory = Category::factory()->create(['image' => 'categories/t.jpg', 'catalog_cover' => 'categories/catalog_covers/t.jpg']);
+        $category = Category::factory()->create(['image' => 'categories/c.jpg']);
+        $trashedCategory = Category::factory()->create(['image' => 'categories/t.jpg']);
         $trashedCategory->delete();
         $supplier = Supplier::factory()->create(['logo' => 'suppliers/logos/s.jpg', 'cover' => 'suppliers/covers/s.jpg', 'catalog_cover' => 'suppliers/catalog_covers/s.jpg']);
         Supplier::factory()->create(['logo' => 'suppliers/logos/t.jpg', 'cover' => 'suppliers/covers/t.jpg', 'catalog_cover' => 'suppliers/catalog_covers/t.jpg'])->delete();
@@ -356,7 +356,7 @@ class OrphanImageCleanerTest extends TestCase
         $this->assertSame($orphans, $report['quarantine']['moved']);
         $this->assertSame(0, $report['references']['missing']);
         Storage::disk('public')->assertExists([
-            'categories/c.jpg', 'categories/catalog_covers/c.jpg', 'categories/t.jpg', 'categories/catalog_covers/t.jpg',
+            'categories/c.jpg', 'categories/t.jpg',
             'suppliers/logos/s.jpg', 'suppliers/covers/s.jpg', 'suppliers/catalog_covers/s.jpg',
             'suppliers/logos/t.jpg', 'suppliers/covers/t.jpg', 'suppliers/catalog_covers/t.jpg',
             'product_images/p.jpg', 'products/7/legacy.jpg', 'about/a.jpg', 'heroes/h.jpg',

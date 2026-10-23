@@ -116,7 +116,7 @@ class CatalogGenerationMariaDbTest extends TestCase
             'logo' => $this->file('suppliers/logos'), 'catalog_cover' => $this->file('suppliers/catalog_covers'),
             'created_at' => '2023-03-01 08:00:00',
         ]);
-        $parent = Category::factory()->create(['image' => $this->file('categories'), 'catalog_cover' => $this->file('categories/catalog_covers')]);
+        $parent = Category::factory()->create(['image' => $this->file('categories')]);
         foreach (range(1, 8) as $i) {
             $product = Product::factory()->create(['supplier_id' => $supplier->id, 'category_id' => $parent->id, 'created_at' => CarbonImmutable::parse('2026-01-01')->addDays($i)]);
             ProductImage::create(['product_id' => $product->id, 'path' => $this->file('product_images'), 'is_primary' => true]);

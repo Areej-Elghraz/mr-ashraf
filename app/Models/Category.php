@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Exists;
 
-#[Fillable(['parent_id', 'name', 'image', 'catalog_cover', 'is_visible'])]
+#[Fillable(['parent_id', 'name', 'image', 'is_visible'])]
 class Category extends Model
 {
     use HasFactory, PaginatesCollections, SoftDeletes;
