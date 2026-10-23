@@ -16,7 +16,7 @@ class ResetPasswordRequest extends FormRequest
         return [
             'identifier' => ['required', 'string'],
             'token' => ['required', 'string'],
-            'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'password' => ['required', 'string', 'min:'.config('mr_ashraf.validation.password_min'), 'confirmed'],
         ];
     }
 }

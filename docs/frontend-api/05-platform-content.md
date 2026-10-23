@@ -61,7 +61,7 @@
 | Field | Rules |
 |---|---|
 | `name` | nullable, string, max 255 |
-| `bio` | nullable, string |
+| `bio` | nullable, string, **max 5000** (جديد؛ `validation-limits` ⇒ `about.bio_max_length`). نبذة قديمة أطول بتعدّي لو اتبعتت زي ما هي بالظبط |
 | `image` | **required لو مفيش صورة محفوظة** (يعني أول مرة)، بعد كده اختياري. ≤ 2048KB |
 | `experience_start_year` | nullable, integer, 1900 .. السنة الحالية |
 
@@ -178,7 +178,7 @@ JSON:
 | Field | Rules |
 |---|---|
 | `question` | required, string, max 255 |
-| `answer` | required, string |
+| `answer` | required, string, **max 2000** (جديد؛ `validation-limits` ⇒ `faq.answer_max_length`) |
 | `is_visible` | boolean (default ظاهر) |
 
 **201** `تم إنشاء السؤال الشائع بنجاح.` + `{id, question, answer, is_visible}`.
@@ -186,7 +186,7 @@ JSON:
 
 ### 17) GET `/api/v1/admin/platform/faqs/{faq}` — **200** `تم جلب السؤال الشائع بنجاح.`؛ 404 `غير موجود.`.
 
-### 18) PATCH `/api/v1/admin/platform/faqs/{faq}` — نفس الحقول بـ `sometimes` (ابعت اللي اتغير بس). **200** `تم تحديث السؤال الشائع بنجاح.`.
+### 18) PATCH `/api/v1/admin/platform/faqs/{faq}` — نفس الحقول بـ `sometimes` (ابعت اللي اتغير بس)، ونفس الحدود (`answer` max 2000؛ إجابة قديمة أطول بتعدّي لو اتبعتت زي ما هي بالظبط، وأي تعديل لازم يلتزم بالحد ⇒ 422 على `answer`). **200** `تم تحديث السؤال الشائع بنجاح.`.
 
 ### 19) DELETE `/api/v1/admin/platform/faqs/{faq}` — حذف **نهائي** (مفيش سلة، مفيش `confirm`). **200** `{ "success": true, "message": "تم حذف السؤال الشائع بنجاح.", "data": {} }`.
 
@@ -257,13 +257,27 @@ JSON:
                 "description_max_length": 180,
                 "specification_value_max_length": 40,
                 "specification_fields": ["base_material", "color", "size", "style_pattern", "pieces_count", "manufacturing_origin_country"],
-                "images_max_count": 7 },
+                "images_max_count": 7, "images_min_count": 1,
+                "price_min": 0, "price_max": 99999999.99 },
   "category": { "name_max_length": 20 },
-  "supplier": { "name_max_length": 50, "description_max_length": 180 },
+  "supplier": { "name_max_length": 50, "description_max_length": 180, "manager_max_length": 255, "catalog_cover_required": false },
   "hero":     { "title_max_length": 30, "description_max_length": 70 },
+  "faq":      { "question_max_length": 255, "answer_max_length": 2000 },
+  "about":    { "name_max_length": 255, "bio_max_length": 5000,
+                "experience_start_year_min": 1900, "experience_start_year_max": 2026 },
+  "contact":  { "email_max_length": 255, "location_max_length": 500 },
+  "links":    { "url_max_length": 255 },
+  "auth":     { "password_min_length": 8, "otp_length": 6 },
   "phone":    { "max_length": 20, "max_length_includes_plus": true,
                 "allowed": "ascii_digits_optional_leading_plus", "pattern": "^\\+?[0-9]+$" },
-  "images":   { "max_size_kb": 2048, "mimes": ["jpeg", "jpg", "png", "gif", "webp"] }
+  "images":   { "max_size_kb": 2048, "mimes": ["jpeg", "jpg", "png", "gif", "webp"],
+                "max_width": 6000, "max_height": 6000, "max_pixels": 16000000, "max_megapixels": 16,
+                "color": { "supported": ["rgb", "grayscale", "transparency"], "rejected": ["cmyk"], "icc_profile_max_kb": 128 },
+                "recommendations": { "enforced": false, "max_side": 2560,
+                  "by_type": { "product_image":          { "min_width": 812,  "min_height": 920 },
+                               "supplier_logo":          { "min_width": 240,  "min_height": 240 },
+                               "supplier_catalog_cover": { "min_width": 1588, "min_height": 2246 },
+                               "category_image":         { "min_width": 1588, "min_height": 2246 } } } }
 }
 ```
 - الحدود بتتعد بـ **Unicode code points** (زي `max:` في Laravel، اللي بيستخدم `mb_strlen`)، مش bytes ومش الحروف اللي بتظهر على الشاشة. يعني:
@@ -278,5 +292,8 @@ JSON:
 - `specification_value_max_length` على **قيمة** كل مواصفة من الست، و `category.name_max_length` على اسم الـ Parent والـ Child، و `product.name_max_length` / `product.description_max_length` / `supplier.name_max_length` على اسم المنتج ووصفه واسم المورد.
 - `phone` = قاعدة واحدة لتليفون الأدمن، وتليفون وواتساب المورد، وتليفون وواتساب المنصة. `max_length` **عدد حروف** (الـ `+` منهم)، و `pattern` قاعدة الشكل لوحدها (أرقام ASCII بس، و `+` واحدة في الأول اختيارية، ومفيش حد أدنى). الأرقام العربي (`٠١٢`) والمسافات والشرط مرفوضة — الفرونت ممكن يمنعها في الفورم، والـ backend مش بيحوّل حاجة.
 - **الداشبورد:** فورمات المنتج والمورد لازم تقرا الحدود دي من الـ endpoint (مش أرقام ثابتة زي 255 القديمة)؛ الحقول الجديدة إضافة بس، وكل الحقول القديمة زي ما هي.
+- **مفاتيح جديدة (إضافة بس):** `product.images_min_count` / `price_min` / `price_max` (السعر: رقم من 0 لـ 99,999,999.99)، `supplier.manager_max_length`، `faq` (السؤال 255، **الإجابة 2000 — حد جديد**)، `about` (الاسم 255، **النبذة 5000 — حد جديد**، سنة بداية الخبرة من 1900 للسنة الحالية)، `contact` (الإيميل 255، المكان 500)، `links.url_max_length` (روابط السوشيال والتطبيقات)، `auth.password_min_length` (8 لتغيير/استعادة كلمة السر؛ الـ login بيقبل 6 عشان كلمات السر القديمة) و `auth.otp_length` (6 أرقام).
+- `about.experience_start_year_max` = السنة الحالية (بتتغير كل سنة)، فاقراها من الـ endpoint.
+- **`images` (جديد، إضافة بس):** `max_width` / `max_height` / `max_pixels` (و`max_megapixels`) و`color` **حدود متطبقة** على كل رفع (422 لو اتعدّت) — التفاصيل في [08 §7](08-errors-and-shared-rules.md). `recommendations` **معلومة بس** (`enforced: false`): `max_side` مقاس مقترح تصغّر عليه قبل الرفع، و`by_type` أقل مقاس الكتالوج بيستخدمه من غير تكبير (محسوب من مقاسات صفحات الكتالوج الفعلية)؛ صورة أصغر بتترفع عادي بس ممكن تبان أقل حدة في الكتالوج. صور الموقع اللي مالهاش مكان في الكتالوج (غلاف المورد، الـ Hero، عن المنصة) مالهاش مقاس مقترح.
 - قيم قديمة أطول من الحد ممكن تكون موجودة: في التعديل لو اتبعتت زي ما هي بالظبط بتعدّي، وأي قيمة جديدة أو متعدلة لازم تلتزم بالحد (422 بالعربي على الحقل). متقصّش القيم القديمة في الفرونت.
 - 401 من غير token، 403 لو الـ token مش `access`.

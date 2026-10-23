@@ -14,7 +14,7 @@ class UpdateSocialLinkRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'url' => 'nullable|url|max:255',
+            'url' => 'nullable|url|max:'.config('mr_ashraf.validation.link_url_max'),
             'is_visible' => 'required|boolean',
         ];
     }

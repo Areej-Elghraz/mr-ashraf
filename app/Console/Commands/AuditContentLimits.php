@@ -19,7 +19,7 @@ class AuditContentLimits extends Command
 {
     protected $signature = 'content:audit-limits';
 
-    protected $description = 'List existing Product specification values, Product names and descriptions, Supplier names and Category names longer than the configured limits, and phone / WhatsApp values breaking the phone rule (read-only).';
+    protected $description = 'List existing Product specification values, Product names and descriptions, Supplier names, Category names, FAQ answers and About bios longer than the configured limits, and phone / WhatsApp values breaking the phone rule (read-only).';
 
     public function handle(): int
     {
@@ -131,6 +131,40 @@ class AuditContentLimits extends Command
 
         if ($supplierNameRows !== []) {
             $this->table(['supplier_id', 'name', 'length', 'trashed'], $supplierNameRows);
+        }
+
+        // FAQ answers and About bios (config mr_ashraf.validation, the same limits as the Form
+        // Requests). The text itself is not printed (it can be long).
+        $faqAnswerMax = (int) config('mr_ashraf.validation.faq_answer_max');
+        $faqRows = [];
+        DB::table('faqs')->orderBy('id')->select(['id', 'question', 'answer', 'is_visible'])
+            ->each(function ($faq) use ($faqAnswerMax, &$faqRows) {
+                $length = mb_strlen((string) $faq->answer);
+                if ($length > $faqAnswerMax) {
+                    $faqRows[] = [$faq->id, $faq->question, $length, $faq->is_visible ? 'yes' : 'no'];
+                }
+            });
+
+        $this->info("FAQ answers longer than {$faqAnswerMax} characters: ".count($faqRows));
+
+        if ($faqRows !== []) {
+            $this->table(['faq_id', 'question', 'length', 'visible'], $faqRows);
+        }
+
+        $aboutBioMax = (int) config('mr_ashraf.validation.about_bio_max');
+        $aboutRows = [];
+        DB::table('abouts')->orderBy('id')->select(['id', 'bio'])
+            ->each(function ($about) use ($aboutBioMax, &$aboutRows) {
+                $length = mb_strlen((string) $about->bio);
+                if ($length > $aboutBioMax) {
+                    $aboutRows[] = [$about->id, $length];
+                }
+            });
+
+        $this->info("About bios longer than {$aboutBioMax} characters: ".count($aboutRows));
+
+        if ($aboutRows !== []) {
+            $this->table(['about_id', 'length'], $aboutRows);
         }
 
         $phoneRows = $this->phoneRows();

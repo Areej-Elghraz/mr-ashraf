@@ -21,8 +21,8 @@ class UpdateContactInformationRequest extends FormRequest
         return [
             'phone' => ['nullable', 'string', new PhoneNumber($current?->getRawOriginal('phone'))],
             'whatsapp' => ['nullable', 'string', new PhoneNumber($current?->getRawOriginal('whatsapp'))],
-            'email' => 'nullable|email|max:255',
-            'location' => 'nullable|string|max:500',
+            'email' => 'nullable|email|max:'.config('mr_ashraf.validation.contact_email_max'),
+            'location' => 'nullable|string|max:'.config('mr_ashraf.validation.contact_location_max'),
         ];
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Http\Requests\PlatformContent;
 
 use App\Models\About;
+use App\Rules\MaxLengthUnlessUnchanged;
 use App\Support\ImagePolicy;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -17,8 +18,9 @@ class AboutRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => 'nullable|string|max:255',
-            'bio' => 'nullable|string',
+            'name' => 'nullable|string|max:'.config('mr_ashraf.validation.about_name_max'),
+            // An unchanged legacy bio longer than the limit stays editable.
+            'bio' => ['nullable', 'string', new MaxLengthUnlessUnchanged((int) config('mr_ashraf.validation.about_bio_max'), About::query()->value('bio'))],
             // The configured About must have an image: required while none exists yet;
             // omitted => existing image preserved; supplied => replaced safely.
             'image' => [
@@ -26,7 +28,7 @@ class AboutRequest extends FormRequest
                 'nullable',
                 ImagePolicy::rule(),
             ],
-            'experience_start_year' => 'nullable|integer|min:1900|max:'.date('Y'),
+            'experience_start_year' => 'nullable|integer|min:'.config('mr_ashraf.validation.about_experience_start_year_min').'|max:'.date('Y'),
         ];
     }
 }

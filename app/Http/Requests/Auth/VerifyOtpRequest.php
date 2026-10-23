@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Services\OtpService;
 use Illuminate\Foundation\Http\FormRequest;
 
 class VerifyOtpRequest extends FormRequest
@@ -15,7 +16,7 @@ class VerifyOtpRequest extends FormRequest
     {
         return [
             'identifier' => ['required', 'string', 'max:255'],
-            'otp' => ['required', 'string', 'size:6'],
+            'otp' => ['required', 'string', 'size:'.OtpService::OTP_LENGTH],
         ];
     }
 }

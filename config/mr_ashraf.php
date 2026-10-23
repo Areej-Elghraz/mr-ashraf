@@ -72,6 +72,14 @@ return [
         'mimes' => ['jpeg', 'jpg', 'png', 'gif', 'webp'],
         'max_kb' => (int) env('IMAGE_MAX_SIZE_KB', 2048),
         'product_max_count' => (int) env('PRODUCT_MAX_IMAGES', 7),
+        // Hard limits on every upload (App\Rules\CatalogSafeImage, metadata only, no decoding).
+        // Stricter than the catalog preparer (catalog.images.max_side 8000 / max_pixels 16M), so
+        // every accepted image can be used by the catalog. Business rules, not env settings.
+        'max_width' => 6000,
+        'max_height' => 6000,
+        'max_pixels' => 16_000_000,
+        // Informational only (never validated): a sensible longest side to resize to before upload.
+        'recommended_max_side' => 2560,
     ],
 
     /*
@@ -103,6 +111,27 @@ return [
     ],
 
     /*
+    | Stable input rules shared by several Form Requests and GET admin/validation-limits (one
+    | source, so the dashboard cannot drift from the backend). Business rules / column capacities,
+    | deliberately NOT env-driven. Character counts are Unicode code points (`max:` / mb_strlen).
+    | Longer legacy values stay editable on Update while unchanged (MaxLengthUnlessUnchanged).
+    */
+    'validation' => [
+        'faq_question_max' => 255,        // faqs.question VARCHAR(255)
+        'faq_answer_max' => 2000,         // faqs.answer TEXT (2000 x 4 bytes fits)
+        'about_name_max' => 255,          // abouts.name VARCHAR(255)
+        'about_bio_max' => 5000,          // abouts.bio TEXT (5000 x 4 bytes fits)
+        'about_experience_start_year_min' => 1900, // max = the current year
+        'product_images_min' => 1,        // domain invariant (ProductService keeps >= 1 image, one primary): reported, not tunable
+        'supplier_manager_max' => 255,    // suppliers.manager VARCHAR(255)
+        'contact_email_max' => 255,       // contact_information.email VARCHAR(255)
+        'contact_location_max' => 500,    // contact_information.location VARCHAR(500)
+        'link_url_max' => 255,            // social_links.url / app_links.url VARCHAR(255)
+        'price_max' => 99999999.99,       // products.price DECIMAL(10,2)
+        'password_min' => 8,              // change / reset password (login keeps min:6 for legacy passwords)
+    ],
+
+    /*
     | Supplier catalog PDF (App\Support\Catalog). Off until the catalog is ready for release.
     | `min_products` and `featured_max_images` are approved business rules (8 publicly eligible
     | Products; Featured page = hero + up to 4 gallery images), not deployment settings.
@@ -120,6 +149,12 @@ return [
             'jpeg_quality' => 82,
             'retry_quality' => 72,
             'scale' => 2,
+            // Per-role scale overriding `scale` (derivative = CSS slot x scale, never upscaled):
+            // the supplier logo (40px inner area => 240px square) and TOC thumbnails (80px => 240px).
+            'role_scale' => [
+                'supplier_logo' => 6,
+                'toc_thumb' => 3,
+            ],
             'max_input_bytes' => 10 * 1024 * 1024,
             'max_pixels' => 16_000_000,
             'max_side' => 8000,

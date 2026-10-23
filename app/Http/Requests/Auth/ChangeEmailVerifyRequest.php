@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Services\OtpService;
 use Illuminate\Foundation\Http\FormRequest;
 
 class ChangeEmailVerifyRequest extends FormRequest
@@ -14,7 +15,7 @@ class ChangeEmailVerifyRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'otp' => ['required', 'string', 'size:6'],
+            'otp' => ['required', 'string', 'size:'.OtpService::OTP_LENGTH],
         ];
     }
 }

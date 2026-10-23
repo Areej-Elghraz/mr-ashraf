@@ -32,7 +32,7 @@ class StoreProductRequest extends FormRequest
                 'required',
                 Rule::exists('categories', 'id')->whereNull('deleted_at'),
             ],
-            'price' => 'required|numeric|min:0|max:99999999.99',
+            'price' => 'required|numeric|min:0|max:'.config('mr_ashraf.validation.price_max'),
             // Characters from config; the byte bound still protects the TEXT column.
             'description' => ['nullable', 'string', 'max:'.config('mr_ashraf.content_limits.product_description'), MaxUtf8Bytes::forTextColumn()],
             'delivery_available' => 'nullable|boolean',
@@ -58,7 +58,7 @@ class StoreProductRequest extends FormRequest
 
             // Images: 1..ImagePolicy::maxProductImages() entries, each images[i][file] +
             // images[i][is_primary]; exactly one primary.
-            'images' => ['required', 'array', 'min:1', 'max:'.ImagePolicy::maxProductImages()],
+            'images' => ['required', 'array', 'min:'.config('mr_ashraf.validation.product_images_min'), 'max:'.ImagePolicy::maxProductImages()],
             'images.*' => ['required', 'array:file,is_primary'],
             'images.*.file' => ['required', ImagePolicy::rule()],
             'images.*.is_primary' => ['required', 'boolean'],

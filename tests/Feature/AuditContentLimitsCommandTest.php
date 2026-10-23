@@ -28,7 +28,41 @@ class AuditContentLimitsCommandTest extends TestCase
             ->expectsOutput('Product names longer than 50 characters: 0')
             ->expectsOutput('Product descriptions longer than 180 characters: 0')
             ->expectsOutput('Supplier names longer than 50 characters: 0')
+            ->expectsOutput('FAQ answers longer than 2000 characters: 0')
+            ->expectsOutput('About bios longer than 5000 characters: 0')
             ->expectsOutput('Read-only report: no record was changed.')
+            ->assertSuccessful();
+    }
+
+    public function test_reports_over_limit_faq_answers_and_about_bios_without_changing_them(): void
+    {
+        DB::table('faqs')->insert([
+            ['question' => 'سؤال قصير؟', 'answer' => str_repeat('ج', 2000), 'is_visible' => true, 'created_at' => now(), 'updated_at' => now()],
+            ['question' => 'سؤال طويل الإجابة؟', 'answer' => str_repeat('ج', 2001), 'is_visible' => false, 'created_at' => now(), 'updated_at' => now()],
+        ]);
+        DB::table('abouts')->insert(['bio' => str_repeat('ب', 5001), 'created_at' => now(), 'updated_at' => now()]);
+        $snapshot = fn () => [DB::table('faqs')->orderBy('id')->pluck('answer')->all(), DB::table('abouts')->pluck('bio')->all()];
+        $before = $snapshot();
+
+        $this->artisan('content:audit-limits')
+            ->expectsOutput('FAQ answers longer than 2000 characters: 1')
+            ->expectsTable(['faq_id', 'question', 'length', 'visible'], [[DB::table('faqs')->max('id'), 'سؤال طويل الإجابة؟', 2001, 'no']])
+            ->expectsOutput('About bios longer than 5000 characters: 1')
+            ->expectsOutput('Read-only report: no record was changed.')
+            ->assertSuccessful();
+
+        $this->assertSame($before, $snapshot());
+    }
+
+    public function test_faq_and_about_checks_use_the_shared_validation_limits(): void
+    {
+        config(['mr_ashraf.validation.faq_answer_max' => 3, 'mr_ashraf.validation.about_bio_max' => 3]);
+        DB::table('faqs')->insert(['question' => 'س؟', 'answer' => 'أربعة', 'is_visible' => true, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('abouts')->insert(['bio' => 'abc', 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->artisan('content:audit-limits')
+            ->expectsOutput('FAQ answers longer than 3 characters: 1')
+            ->expectsOutput('About bios longer than 3 characters: 0')
             ->assertSuccessful();
     }
 

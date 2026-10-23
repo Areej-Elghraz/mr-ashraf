@@ -30,6 +30,9 @@ use Throwable;
  */
 class OtpService
 {
+    /** Digits of every OTP (generation here; `size:` in the verify Form Requests; validation-limits). */
+    public const OTP_LENGTH = 6;
+
     /** Minimum remaining seconds for a failed request to release its own cooldown. */
     protected const COOLDOWN_RELEASE_MARGIN = 2;
 
@@ -63,7 +66,7 @@ class OtpService
         $cooldownKey = $this->cooldownKey($purpose, $user->id);
         $cooldownExpiresAt = $this->claimCooldown($cooldownKey);
 
-        $otp = (string) random_int(100000, 999999);
+        $otp = (string) random_int(10 ** (self::OTP_LENGTH - 1), 10 ** self::OTP_LENGTH - 1);
         $lifetime = AuthPolicy::otpLifetimeSeconds();
 
         try {

@@ -35,7 +35,7 @@ class UpdateProductRequest extends FormRequest
                 'sometimes',
                 Rule::exists('categories', 'id')->whereNull('deleted_at'),
             ],
-            'price' => 'sometimes|numeric|min:0|max:99999999.99',
+            'price' => 'sometimes|numeric|min:0|max:'.config('mr_ashraf.validation.price_max'),
             'description' => [
                 'nullable',
                 'string',

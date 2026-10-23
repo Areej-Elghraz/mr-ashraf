@@ -14,8 +14,8 @@ class StoreFaqRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'question' => 'required|string|max:255',
-            'answer' => 'required|string',
+            'question' => 'required|string|max:'.config('mr_ashraf.validation.faq_question_max'),
+            'answer' => 'required|string|max:'.config('mr_ashraf.validation.faq_answer_max'),
             'is_visible' => 'boolean',
         ];
     }

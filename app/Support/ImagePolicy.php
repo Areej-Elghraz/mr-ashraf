@@ -2,16 +2,18 @@
 
 namespace App\Support;
 
+use App\Rules\CatalogSafeImage;
 use Illuminate\Validation\Rules\File;
 
 /**
  * The ONE canonical validation rule for standard V1 image inputs (config/mr_ashraf.php `images`).
  *
- * Compiles to: file | image | mimes:<config formats> | max:<config KB>.
+ * Compiles to: file | image | mimes:<config formats> | max:<config KB> | CatalogSafeImage.
  * `mimes` checks the extension guessed from the file CONTENT (finfo MIME), not the client
  * extension, so renamed/non-image files are rejected. SVG is NOT accepted: it is not in the
  * configured formats and the plain `image` rule (without allow_svg) rejects it as well, so an
  * SVG document is refused whatever its file name or the browser-sent MIME type.
+ * CatalogSafeImage adds the dimension / pixel / colour-space limits (metadata only).
  * Requests compose required/nullable/array rules around it; they never redefine formats or size.
  */
 final class ImagePolicy
@@ -21,8 +23,23 @@ final class ImagePolicy
         // File::types() is a static factory (chaining it after File::image() would build a new
         // rule): start from types() and add the plain `image` rule — never `image:allow_svg`.
         return File::types(self::formats())
-            ->rules('image')
+            ->rules(['image', new CatalogSafeImage])
             ->max(self::maxKilobytes());
+    }
+
+    public static function maxWidth(): int
+    {
+        return (int) config('mr_ashraf.images.max_width');
+    }
+
+    public static function maxHeight(): int
+    {
+        return (int) config('mr_ashraf.images.max_height');
+    }
+
+    public static function maxPixels(): int
+    {
+        return (int) config('mr_ashraf.images.max_pixels');
     }
 
     /**
