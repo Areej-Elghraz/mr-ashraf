@@ -11,8 +11,8 @@ use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
- * Admin active Category collections are explicitly ordered by id ASC (cursor and paginate=0);
- * Public and Trashed ordering are unchanged.
+ * Admin active Category collections are ordered newest first (created_at DESC, id DESC) for
+ * cursor and paginate=0, also for /children; Public ordering is unchanged.
  */
 class AdminCategoryOrderingTest extends TestCase
 {
@@ -33,13 +33,25 @@ class AdminCategoryOrderingTest extends TestCase
         return collect($this->withHeaders($this->headers)->getJson($uri)->assertOk()->json('data'))->pluck('id')->all();
     }
 
-    public function test_admin_index_is_id_ascending_for_paginate_zero_and_cursor_traversal(): void
+    /**
+     * Categories whose creation order differs from their id order (two share a created_at, so
+     * id DESC breaks the tie). Returns the expected newest-first ids.
+     */
+    private function shuffledCategories(array $attributes = []): array
     {
-        $categories = Category::factory()->count(6)->create(['image' => 'categories/c.jpg']);
+        $rows = [];
+        foreach ([3, 0, 5, 1, 1, 4] as $daysAgo) {
+            $rows[] = Category::factory()->create($attributes + ['image' => 'categories/c.jpg', 'created_at' => now()->subDays($daysAgo)->startOfSecond()]);
+        }
+
+        return collect($rows)->sortBy([['created_at', 'desc'], ['id', 'desc']])->pluck('id')->values()->all();
+    }
+
+    public function test_admin_index_is_newest_first_for_paginate_zero_and_cursor_traversal(): void
+    {
+        $expected = $this->shuffledCategories();
         // Product counts must not influence the Admin order.
-        Product::factory()->count(3)->create(['category_id' => $categories->last()->id]);
-        $expected = $categories->modelKeys();
-        sort($expected);
+        Product::factory()->count(3)->create(['category_id' => end($expected)]);
 
         $this->assertSame($expected, $this->adminIds('/api/v1/admin/categories?paginate=0&limit=16'));
 
@@ -51,7 +63,7 @@ class AdminCategoryOrderingTest extends TestCase
         $this->assertSame($expected, array_merge(collect($first->json('data'))->pluck('id')->all(), $second));
     }
 
-    public function test_admin_index_query_has_an_explicit_id_ascending_order(): void
+    public function test_admin_index_query_has_an_explicit_newest_first_order(): void
     {
         Category::factory()->count(2)->create(['image' => 'categories/c.jpg']);
 
@@ -61,16 +73,14 @@ class AdminCategoryOrderingTest extends TestCase
             ->first(fn ($sql) => str_starts_with($sql, 'select "categories".*') || str_starts_with($sql, 'select * from "categories"'));
 
         $this->assertNotNull($select);
-        $this->assertStringContainsString('order by "categories"."id" asc', $select);
+        $this->assertStringContainsString('order by "categories"."created_at" desc, "categories"."id" desc', $select);
     }
 
-    public function test_admin_children_are_id_ascending(): void
+    public function test_admin_children_are_newest_first(): void
     {
         $parent = Category::factory()->create(['image' => 'categories/p.jpg']);
-        $children = Category::factory()->count(5)->create(['parent_id' => $parent->id]);
-        Product::factory()->count(2)->create(['category_id' => $children->first()->id]);
-        $expected = $children->modelKeys();
-        sort($expected);
+        $expected = $this->shuffledCategories(['parent_id' => $parent->id]);
+        Product::factory()->count(2)->create(['category_id' => $expected[0]]);
 
         $this->assertSame($expected, $this->adminIds("/api/v1/admin/categories/{$parent->id}/children?paginate=0&limit=16"));
     }

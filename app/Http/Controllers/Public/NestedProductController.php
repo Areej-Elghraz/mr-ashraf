@@ -161,7 +161,7 @@ class NestedProductController extends Controller
         // Apply shared filters/sort
         $query->applyIndexFilters($request, 'public');
         $totalCount = (clone $query)->distinct()->count('suppliers.id');
-        $query->applyIndexSort(true, $request);
+        $query->applyIndexSort('public', $request);
         $suppliers = $query->paginateOrLimit($request);
 
         if ($request->has('includes') && in_array('categories', $request->includes, true)) {

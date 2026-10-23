@@ -467,7 +467,10 @@ class IncludePreviewConsistencyTest extends TestCase
         $ids = $this->categoryPreview($index, $parent->id);
         $row = collect($index->json('data'))->firstWhere('id', $parent->id);
         $this->assertEqualsCanonicalizing($caused, $ids);
-        $this->assertSame($tree['featured']->id, $ids[0]);
+        // Admin/Trashed previews are newest first (the Featured Product does not lead).
+        $newest = Product::withTrashed()->whereIn('id', $caused)->orderByDesc('created_at')->orderByDesc('id')->value('id');
+        $this->assertSame($newest, $ids[0]);
+        $this->assertNotSame($tree['featured']->id, $ids[0]);
         $this->assertSame(count($caused), $row['products_count']);
         $this->assertNoForeignKeys($row['products']);
         $this->assertEqualsCanonicalizing($caseB->modelKeys(), $this->categoryPreview($index, $selfDeletedChild->id));

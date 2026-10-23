@@ -131,12 +131,11 @@ class PublicSearchRelevanceTest extends TestCase
         $this->productFixture();
         $token = User::factory()->create()->createToken('admin', ['access'])->plainTextToken;
 
-        // Same filter in Admin (featured-first order there): the same set, unchanged order rules.
+        // Same filter in Admin: the same set, ranked by the same relevance (Featured does not lead).
         $admin = collect($this->withHeaders(['Authorization' => "Bearer {$token}"])
             ->getJson('/api/v1/admin/products?search=sofa&limit=16')->assertOk()->json('data'))->pluck('id')->all();
 
-        $this->assertEqualsCanonicalizing($this->productOrder(), $admin);
-        $this->assertSame($this->p['prefix']->id, $admin[0], 'Admin search keeps currently Featured first.');
+        $this->assertSame($this->productOrder(), $admin);
     }
 
     public function test_equal_product_relevance_breaks_ties_by_created_at_then_id(): void

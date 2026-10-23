@@ -65,7 +65,7 @@ class ProductController extends Controller
             ->distinct()
             ->count('products.id');
 
-        $query->applyIndexSort($request, $referenceTime);
+        $query->applyIndexSort($request, $referenceTime, 'trashed');
 
         $products = $query->paginateOrLimit($request);
 

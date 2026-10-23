@@ -15,7 +15,7 @@ class SocialLinkController extends Controller
     public function index(): JsonResponse
     {
         return $this->successResponse(
-            PublicSocialLinkResource::collection(SocialLink::where('is_visible', true)->get()),
+            PublicSocialLinkResource::collection(SocialLink::where('is_visible', true)->orderBy('id')->get()),
             'تم جلب روابط التواصل الاجتماعي بنجاح.'
         );
     }

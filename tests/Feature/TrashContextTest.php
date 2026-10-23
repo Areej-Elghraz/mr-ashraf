@@ -212,8 +212,9 @@ class TrashContextTest extends TestCase
     {
         $parentOne = Category::factory()->create();
         $childOne = Category::factory()->create(['parent_id' => $parentOne->id]);
-        $parentTwo = Category::factory()->create();
-        $parentThree = Category::factory()->create();
+        // Older than parentOne: the derived Category order (Trashed/Admin) is newest first.
+        $parentTwo = Category::factory()->create(['created_at' => now()->subMinute()]);
+        $parentThree = Category::factory()->create(['created_at' => now()->subMinute()]);
         Product::factory()->create(['category_id' => $parentOne->id]); // other Supplier, active
 
         $suppliers = Supplier::factory()->count(2)->create();
@@ -254,7 +255,7 @@ class TrashContextTest extends TestCase
             $this->assertSame(2, $row['parent_categories_count']);   // Child maps to Parent, deduped; parentThree excluded
             $this->assertCount(2, $row['products']);
             $this->assertCount(1, $row['categories']);
-            $this->assertSame($parentOne->id, $row['categories'][0]['id']); // Trashed/Admin order: id ASC
+            $this->assertSame($parentOne->id, $row['categories'][0]['id']); // Trashed/Admin order: newest first
             // Active derived Category => row-state Admin (global) counts: only the other Supplier's active Product.
             $this->assertSame(1, $row['categories'][0]['products_count']);
         }

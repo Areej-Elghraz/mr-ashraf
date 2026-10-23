@@ -26,7 +26,7 @@ class SupplierController extends Controller
         }
 
         $totalCount = (clone $query)->distinct()->count('suppliers.id');
-        $query->applyIndexSort(true, $request);
+        $query->applyIndexSort('public', $request);
 
         $suppliers = $query->paginateOrLimit($request);
 

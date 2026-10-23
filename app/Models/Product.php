@@ -366,17 +366,16 @@ class Product extends Model
     }
 
     /**
-     * Public order: created_at DESC -> id DESC (Featured does not lead); with an active search
-     * term, search_relevance DESC first (searchRelevance()). Admin/Trashed order: currently
-     * Featured -> created_at DESC -> id DESC (also for `new=1` and search).
+     * Public and Admin order: created_at DESC -> id DESC (Featured does not lead, also for
+     * `new=1`). Trashed order: deleted_at DESC -> id DESC. In every context an active search term
+     * puts search_relevance DESC first (searchRelevance()).
      *
      * `current_featured_sort` is selected in every context: ProductResource serializes
      * is_featured from it at the same reference time as the Featured filter.
      */
     public function scopeApplyIndexSort($query, $request, $referenceTime = null, string $context = 'admin')
     {
-        $isPublic = $context === 'public';
-        [$relevanceSql, $relevanceBindings] = $isPublic ? self::searchRelevance($request) : [null, []];
+        [$relevanceSql, $relevanceBindings] = self::searchRelevance($request);
 
         $referenceTime = $referenceTime ?? self::resolveFeaturedReferenceTime($request);
         $timeObj = Carbon::createFromTimestamp($referenceTime);
@@ -400,22 +399,19 @@ class Product extends Model
             $query->orderByDesc(SearchRelevance::COLUMN);
         }
 
-        if (! $isPublic) {
-            $query->orderByDesc('current_featured_sort');
-        }
-
-        return $query->orderByDesc('created_at')
+        return $query->orderByDesc($context === 'trashed' ? 'deleted_at' : 'created_at')
             ->orderByDesc('id');
     }
 
     /**
-     * Public search relevance over a `products` row, or [null, []] without an active term
-     * (absent, null or empty: the filter then matches every row and the default order applies).
+     * Search relevance over a `products` row, or [null, []] without an active term (absent, null
+     * or empty: the filter then matches every row and the default order applies).
      *
      * 7 exact name, 6 name prefix, 5 name contains, 4 assigned Category name, 3 Parent Category
-     * name, 2 Supplier name, 1 the remaining searched field (Supplier manager). In the public
-     * context an eligible Product always has an eligible Supplier, Category and Parent, so the
-     * lookups need no eligibility conditions to agree with applyIndexFilters().
+     * name, 2 Supplier name, 1 the remaining searched field (Supplier manager). The lookups need
+     * no eligibility or trashed conditions to agree with applyIndexFilters(): it only ranks rows
+     * the filter already matched, and a matched Product's Supplier / Category / Parent are the
+     * ones the filter checked (public: eligible; admin: active; trashed: any).
      *
      * @return array{0: string|null, 1: array<int, string>}
      */
@@ -464,16 +460,11 @@ class Product extends Model
 
     /**
      * Canonical Product listing order as plain ORDER BY expressions for queries that cannot be
-     * wrapped, e.g. per-parent eager-load previews: Admin/Trashed currently Featured, latest
-     * created_at, id; Public ($featuredFirst = false) latest created_at, id. One consistent
-     * internal reference time is used; it is not exposed.
+     * wrapped, e.g. per-parent eager-load previews: latest created_at, id (every context;
+     * Featured does not lead).
      */
-    public function scopeOrderByCanonicalListing($query, Carbon $referenceTime, bool $featuredFirst = true)
+    public function scopeOrderByCanonicalListing($query)
     {
-        if ($featuredFirst) {
-            $query->orderByRaw(self::CURRENTLY_FEATURED_SQL.' desc', [$referenceTime, $referenceTime]);
-        }
-
         return $query->orderByDesc('products.created_at')
             ->orderByDesc('products.id');
     }

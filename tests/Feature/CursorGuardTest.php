@@ -270,7 +270,7 @@ class CursorGuardTest extends TestCase
         $this->assertInvalidCursor($this->getJson("/api/v1/public/categories?limit=1&cursor={$search->json('meta.next_cursor')}"));
         $this->getJson($search->json('links.next'))->assertOk()->assertJsonCount(1, 'data');
 
-        // Admin: id ASC ordering (`categories.id` cursor key).
+        // Admin: newest first (`categories.created_at`, `categories.id` cursor keys).
         $adminPage = $this->admin('/api/v1/admin/categories?limit=2')->assertOk();
         $this->admin($adminPage->json('links.next'))->assertOk()->assertJsonCount(1, 'data');
         $this->assertInvalidCursor($this->admin('/api/v1/admin/categories?cursor='.$this->cursor(['effective_products_count' => 1, 'id' => 1])));
@@ -284,9 +284,13 @@ class CursorGuardTest extends TestCase
         $page2 = $this->admin($page1->json('links.next'))->assertOk();
         $this->assertCount(6, array_unique([...$page1->json('data.*.id'), ...$page2->json('data.*.id')]));
 
-        // A public-shaped cursor (no current_featured_sort) is not an Admin cursor.
-        $publicCursor = $this->getJson('/api/v1/public/products?limit=2')->json('meta.next_cursor');
-        $this->assertInvalidCursor($this->admin("/api/v1/admin/products?limit=2&cursor={$publicCursor}&featured_reference_time=".now()->timestamp));
+        // A cursor of the former Admin order (Featured first) is rejected: the client restarts.
+        $formerAdminCursor = $this->cursor(['current_featured_sort' => 1, 'created_at' => now()->toDateTimeString(), 'id' => 1]);
+        $this->assertInvalidCursor($this->admin("/api/v1/admin/products?limit=2&cursor={$formerAdminCursor}&featured_reference_time=".now()->timestamp));
+        // An Admin search cursor carries search_relevance; reused without search it is rejected.
+        $search = $this->admin('/api/v1/admin/products?limit=1&search=Sofa')->assertOk();
+        $this->assertNotNull($search->json('meta.next_cursor'));
+        $this->assertInvalidCursor($this->admin('/api/v1/admin/products?limit=1&cursor='.$search->json('meta.next_cursor').'&featured_reference_time='.$search->json('meta.featured_reference_time')));
 
         foreach (Product::all() as $product) {
             app(ProductService::class)->softDeleteProduct($product);

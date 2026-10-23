@@ -227,7 +227,8 @@ class Category extends Model
      * Deterministic Children preview order (window-safe expressions, no select aliases).
      *
      * Public: effective public Product count DESC (for a Child: its direct publicly eligible
-     * Products), then id DESC — the Public Category order. Admin/Trashed: id ASC.
+     * Products), then id DESC — the Public Category order. Admin/Trashed: newest first
+     * (created_at DESC, id DESC).
      */
     private static function orderChildrenPreview($query, string $context): void
     {
@@ -242,7 +243,7 @@ class Category extends Model
             return;
         }
 
-        $query->orderBy('categories.id');
+        $query->orderByDesc('categories.created_at')->orderByDesc('categories.id');
     }
 
     /**
@@ -259,9 +260,9 @@ class Category extends Model
      *            definition; a trashed row uses deletion provenance (direct Products caused by
      *            this Category or its Parent; Children and their Products caused by this Category).
      *
-     * Canonical Product order evaluated at one internal reference time (not exposed), limited per
-     * Category with ROW_NUMBER() in ONE query: Public created_at DESC, id DESC; Admin/Trashed
-     * currently Featured, created_at DESC, id DESC.
+     * Canonical Product order (created_at DESC, id DESC in every context), limited per Category
+     * with ROW_NUMBER() in ONE query; is_featured is evaluated at one internal reference time
+     * (not exposed).
      */
     public static function loadProductsPreview(EloquentCollection $categories, string $context, int $limit): void
     {
@@ -297,22 +298,15 @@ class Category extends Model
 
         $referenceTime = now();
         $featured = Product::CURRENTLY_FEATURED_SQL;
-        // Public previews follow the public Product order (no Featured priority).
-        [$featuredOrder, $featuredOrderBindings] = $context === QueryContext::PUBLIC
-            ? ['', []]
-            : ["{$featured} DESC, ", [$referenceTime, $referenceTime]];
 
         $ranked = Product::query()
             ->withTrashed()
             ->joinSub($candidates, 'preview_candidates', 'preview_candidates.preview_product_id', '=', 'products.id')
             ->select('products.*', 'preview_candidates.preview_owner_id')
-            // Serialized is_featured uses the same internal evaluation time as the order.
+            // Serialized is_featured is evaluated once for the whole preview.
             ->selectRaw("{$featured} as current_featured_sort", [$referenceTime, $referenceTime])
             ->withAllGovernoratesFlag()
-            ->selectRaw(
-                "ROW_NUMBER() OVER (PARTITION BY preview_candidates.preview_owner_id ORDER BY {$featuredOrder}products.created_at DESC, products.id DESC) as preview_rank",
-                $featuredOrderBindings
-            );
+            ->selectRaw('ROW_NUMBER() OVER (PARTITION BY preview_candidates.preview_owner_id ORDER BY products.created_at DESC, products.id DESC) as preview_rank');
 
         $previews = Product::query()
             ->withTrashed()
@@ -554,27 +548,20 @@ class Category extends Model
 
     /**
      * Public ordering: greatest EFFECTIVE public Product count, then id DESC.
-     * Admin active ordering: id ASC (explicit, so cursor and paginate=0 agree).
-     * Trashed collections apply their own ordering and do not use this scope.
+     * Admin active ordering: newest first (created_at DESC, id DESC).
+     * Trashed ordering: latest deletion first (deleted_at DESC, id DESC).
      *
      * The effective count is derived from the same prepared aggregates CategoryResource uses
      * (products_count + children_products_count; the latter is 0 for Child rows). The query is
      * wrapped so the sum becomes a plain column, keeping cursor pagination on real columns.
      *
-     * Public with an active search term (pass the index request): search_relevance DESC first,
-     * 4 exact name, 3 name prefix, 2 name contains, 1 the remaining matches (Parent / Child name).
+     * With an active search term (pass the index request), every context puts search_relevance
+     * DESC first: 4 exact name, 3 name prefix, 2 name contains, 1 the remaining matches (Parent /
+     * Child name).
      */
     public function scopeApplyIndexSort($query, string $context, $request = null)
     {
         QueryContext::ensureValid($context);
-
-        if ($context === QueryContext::ADMIN) {
-            return $query->orderBy('categories.id');
-        }
-
-        if ($context !== QueryContext::PUBLIC) {
-            return $query;
-        }
 
         $baseQuery = $query->getQuery();
         $search = self::activeSearchTerm($request);
@@ -584,6 +571,21 @@ class Category extends Model
 
             // Selected below the wrappers, so the cursor compares a real column.
             $baseQuery->selectRaw("{$sql} as ".SearchRelevance::COLUMN, $bindings);
+        }
+
+        if ($context !== QueryContext::PUBLIC) {
+            if ($search !== null) {
+                $query->setQuery(
+                    $baseQuery->newQuery()
+                        ->fromSub($baseQuery, 'categories')
+                        ->select('categories.*')
+                );
+                $query->orderByDesc(SearchRelevance::COLUMN);
+            }
+
+            $column = $context === QueryContext::TRASHED ? 'deleted_at' : 'created_at';
+
+            return $query->orderByDesc("categories.{$column}")->orderByDesc('categories.id');
         }
 
         $withEffectiveCount = self::withEffectiveProductsCount($baseQuery);

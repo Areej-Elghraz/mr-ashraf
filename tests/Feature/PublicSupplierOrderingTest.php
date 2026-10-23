@@ -315,16 +315,26 @@ class PublicSupplierOrderingTest extends TestCase
         $this->assertSame($before, $after);
     }
 
-    // ---------------------------------------------------------------- Admin unchanged
+    // ---------------------------------------------------------------- Admin
 
-    public function test_admin_order_and_filters_are_unchanged(): void
+    public function test_admin_order_is_unchanged_and_verified_has_three_states(): void
     {
         $expected = $this->ids(['E', 'B', 'G', 'D', 'C', 'F', 'A']);
         $headers = $this->adminHeaders();
 
         $this->assertSame($expected, $this->withHeaders($headers)->getJson('/api/v1/admin/suppliers?limit=16')->assertOk()->json('data.*.id'));
-        // Admin has no verified filter; the parameter is ignored as before.
-        $this->assertSame($expected, $this->withHeaders($headers)->getJson('/api/v1/admin/suppliers?limit=16&verified=1')->assertOk()->json('data.*.id'));
+        $this->assertSame($expected, $this->withHeaders($headers)->getJson('/api/v1/admin/suppliers?limit=16&verified=')->assertOk()->json('data.*.id'));
+
+        // Admin verified filter: 1 => verified only, 0 => unverified only (same order).
+        $verified = collect($expected)->filter(fn ($id) => Supplier::find($id)->is_verified)->values()->all();
+        $unverified = collect($expected)->reject(fn ($id) => Supplier::find($id)->is_verified)->values()->all();
+        $this->assertNotEmpty($verified);
+        $this->assertNotEmpty($unverified);
+        $this->withHeaders($headers)->getJson('/api/v1/admin/suppliers?limit=16&verified=1')->assertOk()
+            ->assertJsonPath('data.*.id', $verified)->assertJsonPath('meta.total_count', count($verified));
+        $this->withHeaders($headers)->getJson('/api/v1/admin/suppliers?limit=16&verified=0')->assertOk()
+            ->assertJsonPath('data.*.id', $unverified)->assertJsonPath('meta.total_count', count($unverified));
+        $this->withHeaders($headers)->getJson('/api/v1/admin/suppliers?verified=yes')->assertStatus(422)->assertJsonValidationErrors('verified');
 
         $first = $this->withHeaders($headers)->getJson('/api/v1/admin/suppliers?limit=4')->assertOk();
         $second = $this->withHeaders($headers)->getJson('/api/v1/admin/suppliers?limit=4&cursor='.$first->json('meta.next_cursor'))->assertOk();

@@ -15,7 +15,7 @@ class FaqController extends Controller
     public function index(): JsonResponse
     {
         return $this->successResponse(
-            PublicFaqResource::collection(Faq::where('is_visible', true)->get()),
+            PublicFaqResource::collection(Faq::where('is_visible', true)->orderBy('id')->get()),
             'تم جلب الأسئلة الشائعة بنجاح.'
         );
     }

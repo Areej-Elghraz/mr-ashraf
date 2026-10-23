@@ -3,10 +3,10 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Supplier\AdminSupplierIndexRequest;
 use App\Http\Requests\Supplier\DeleteSupplierRequest;
 use App\Http\Requests\Supplier\StoreSupplierRequest;
 use App\Http\Requests\Supplier\SupplierGetRequest;
-use App\Http\Requests\Supplier\SupplierIndexRequest;
 use App\Http\Requests\Supplier\UpdateSupplierRequest;
 use App\Http\Resources\SupplierResource;
 use App\Models\Product;
@@ -29,11 +29,12 @@ class SupplierController extends Controller
         $this->supplierService = $supplierService;
     }
 
-    public function index(SupplierIndexRequest $request): JsonResponse
+    public function index(AdminSupplierIndexRequest $request): JsonResponse
     {
         $query = Supplier::query()->applyIndexFilters($request, 'admin');
+        $this->applyVerifiedFilter($query, $request);
         $totalCount = (clone $query)->distinct()->count('suppliers.id');
-        $query->applyIndexSort(false);
+        $query->applyIndexSort('admin', $request);
 
         $suppliers = $query->paginateOrLimit($request);
 
@@ -52,14 +53,15 @@ class SupplierController extends Controller
         );
     }
 
-    public function trashed(SupplierIndexRequest $request): JsonResponse
+    public function trashed(AdminSupplierIndexRequest $request): JsonResponse
     {
         $baseQuery = Supplier::onlyTrashed();
         $totalTrashed = (clone $baseQuery)->count('suppliers.id');
 
         $query = (clone $baseQuery)->applyIndexFilters($request, 'trashed');
+        $this->applyVerifiedFilter($query, $request);
         $totalCount = (clone $query)->distinct()->count('suppliers.id');
-        $query->orderByDesc('deleted_at')->orderByDesc('id'); // override sort for trashed
+        $query->applyIndexSort('trashed', $request);
 
         $suppliers = $query->paginateOrLimit($request);
 
@@ -253,5 +255,17 @@ class SupplierController extends Controller
             new SupplierResource(Supplier::findForResource($supplier->id, QueryContext::ADMIN)),
             'تم إلغاء توثيق المورد بنجاح.'
         );
+    }
+
+    /**
+     * Admin `verified` filter (index and trash): applied before total_count and pagination.
+     */
+    private function applyVerifiedFilter($query, AdminSupplierIndexRequest $request): void
+    {
+        match ($request->verifiedFilter()) {
+            true => $query->verified(),
+            false => $query->unverified(),
+            null => null,
+        };
     }
 }

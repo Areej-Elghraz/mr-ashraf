@@ -150,7 +150,7 @@ class Supplier extends Model
                     ->select('products.*')
                     ->selectRaw(Product::CURRENTLY_FEATURED_SQL.' as current_featured_sort', [$referenceTime, $referenceTime])
                     ->withAllGovernoratesFlag()
-                    ->orderByCanonicalListing($referenceTime, $context !== QueryContext::PUBLIC)
+                    ->orderByCanonicalListing()
                     ->limit($productsLimit);
             }]);
         }
@@ -193,44 +193,51 @@ class Supplier extends Model
      * (verification does not affect the order). The query must already carry the prepared
      * products_count (prepareResourceContext); it is wrapped so the count becomes a plain
      * column, keeping cursor pagination on real columns (as Category::scopeApplyIndexSort).
+     * Admin ordering: created_at DESC, id DESC. Trashed ordering: deleted_at DESC, id DESC.
      *
-     * With an active search term (pass the index request), search_relevance DESC comes first:
-     * 5 exact name, 4 name prefix, 3 name contains, 2 manager contains, 1 the remaining matches
-     * (Category / Parent Category names through Products).
+     * With an active search term (pass the index request), every context puts search_relevance
+     * DESC first: 5 exact name, 4 name prefix, 3 name contains, 2 manager contains, 1 the
+     * remaining matches (Category / Parent Category names through Products).
      */
-    public function scopeApplyIndexSort($query, $isPublic = true, $request = null)
+    public function scopeApplyIndexSort($query, string $context, $request = null)
     {
-        if ($isPublic) {
-            $baseQuery = $query->getQuery();
-            $search = self::activeSearchTerm($request);
+        QueryContext::ensureValid($context);
 
-            if ($search !== null) {
-                [$sql, $bindings] = SearchRelevance::expression([
-                    ...SearchRelevance::nameConditions('suppliers.name', $search),
-                    [LikeSearch::condition('suppliers.manager'), LikeSearch::containsPattern($search)],
-                ]);
+        $baseQuery = $query->getQuery();
+        $search = self::activeSearchTerm($request);
 
-                // Selected below the wrapper, so the cursor compares a real column.
-                $baseQuery->selectRaw("{$sql} as ".SearchRelevance::COLUMN, $bindings);
-            }
+        if ($search !== null) {
+            [$sql, $bindings] = SearchRelevance::expression([
+                ...SearchRelevance::nameConditions('suppliers.name', $search),
+                [LikeSearch::condition('suppliers.manager'), LikeSearch::containsPattern($search)],
+            ]);
 
+            // Selected below the wrapper, so the cursor compares a real column.
+            $baseQuery->selectRaw("{$sql} as ".SearchRelevance::COLUMN, $bindings);
+        }
+
+        if ($context === QueryContext::PUBLIC || $search !== null) {
             $query->setQuery(
                 $baseQuery->newQuery()
                     ->fromSub($baseQuery, 'suppliers')
                     ->select('suppliers.*')
             );
-
-            if ($search !== null) {
-                $query->orderByDesc(SearchRelevance::COLUMN);
-            }
-
-            return $query->orderByDesc('products_count')
-                ->orderByDesc('created_at')
-                ->orderByDesc('id');
         }
 
-        // Trashed endpoints override the sorting (deleted_at), but regular admin uses this:
-        return $query->orderByDesc('created_at')
+        if ($search !== null) {
+            $query->orderByDesc(SearchRelevance::COLUMN);
+        }
+
+        if ($context === QueryContext::PUBLIC) {
+            $query->orderByDesc('products_count');
+        }
+
+        return $query->orderByDesc($context === QueryContext::TRASHED ? 'deleted_at' : 'created_at')
             ->orderByDesc('id');
+    }
+
+    public function scopeUnverified($query)
+    {
+        return $query->where('suppliers.is_verified', false);
     }
 }

@@ -56,7 +56,7 @@ class CategoryController extends Controller
     {
         $query = Category::query()->applyIndexFilters($request, 'admin');
         $totalCount = (clone $query)->distinct()->count('categories.id');
-        $query->applyIndexSort('admin');
+        $query->applyIndexSort('admin', $request);
 
         $categories = $query->paginateOrLimit($request);
 
@@ -104,9 +104,7 @@ class CategoryController extends Controller
             ->distinct()
             ->count('categories.id');
 
-        $query
-            ->orderByDesc('deleted_at')
-            ->orderByDesc('id');
+        $query->applyIndexSort('trashed', $request);
 
         $categories = $query->paginateOrLimit($request);
 

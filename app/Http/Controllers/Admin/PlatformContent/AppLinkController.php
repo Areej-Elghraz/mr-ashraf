@@ -16,7 +16,7 @@ class AppLinkController extends Controller
     public function index(): JsonResponse
     {
         return $this->successResponse(
-            AdminAppLinkResource::collection(AppLink::all()),
+            AdminAppLinkResource::collection(AppLink::query()->orderBy('id')->get()),
             'تم جلب روابط التطبيق بنجاح.'
         );
     }

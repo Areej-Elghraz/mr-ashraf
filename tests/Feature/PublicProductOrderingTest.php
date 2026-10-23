@@ -181,23 +181,27 @@ class PublicProductOrderingTest extends TestCase
         $this->assertTrue(collect($parentPreview->json('data.products'))->firstWhere('id', $this->p['featuredOld']->id)['is_featured']);
     }
 
-    public function test_admin_orders_keep_featured_first(): void
+    public function test_admin_orders_are_newest_first_and_featured_does_not_lead(): void
     {
         $headers = $this->adminHeaders();
-        $featuredFirst = $this->idsOf('featuredMid', 'featuredOld', 'otherCatOld', 'newest', 'twinB', 'twinA', 'otherCatNew', 'older');
+        $newestFirst = $this->allNewestFirst();
 
-        $this->assertSame($featuredFirst, $this->ids('/api/v1/admin/products?limit=16', $headers));
-        $this->assertSame($featuredFirst, $this->ids('/api/v1/admin/products?paginate=0&limit=16', $headers));
+        $this->assertSame($newestFirst, $this->ids('/api/v1/admin/products?limit=16', $headers));
+        $this->assertSame($newestFirst, $this->ids('/api/v1/admin/products?paginate=0&limit=16', $headers));
 
         $supplier = collect($this->withHeaders($headers)->getJson('/api/v1/admin/suppliers?includes[]=products&products_limit=3')->assertOk()->json('data'))
             ->firstWhere('id', $this->supplier->id);
-        $this->assertSame(array_slice($featuredFirst, 0, 3), collect($supplier['products'])->pluck('id')->all());
+        $this->assertSame(array_slice($newestFirst, 0, 3), collect($supplier['products'])->pluck('id')->all());
 
         $category = $this->withHeaders($headers)->getJson("/api/v1/admin/categories/{$this->parent->id}?includes[]=products&products_limit=16")->assertOk();
         $this->assertSame(
-            $this->idsOf('featuredMid', 'featuredOld', 'newest', 'twinB', 'twinA', 'older'),
+            $this->idsOf('newest', 'twinB', 'twinA', 'featuredMid', 'older', 'featuredOld'),
             collect($category->json('data.products'))->pluck('id')->all()
         );
+
+        // is_featured is still serialized at the reference time.
+        $featured = collect($this->withHeaders($headers)->getJson('/api/v1/admin/products?limit=16')->json('data'))->firstWhere('id', $this->p['featuredMid']->id);
+        $this->assertTrue($featured['is_featured']);
     }
 
     public function test_cursor_traversal_is_complete_in_both_directions(): void

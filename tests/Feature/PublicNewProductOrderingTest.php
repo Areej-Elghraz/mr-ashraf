@@ -97,7 +97,7 @@ class PublicNewProductOrderingTest extends TestCase
         $this->assertTrue($row['is_new']);
     }
 
-    public function test_general_and_other_public_listings_are_newest_first_while_admin_keeps_featured_first(): void
+    public function test_general_public_and_admin_listings_are_newest_first(): void
     {
         $newestFirst = $this->idsOf('newestPlain', 'twinB', 'twinA', 'newFeatured', 'oldestNewPlain', 'oldPlain', 'oldFeatured');
 
@@ -105,15 +105,12 @@ class PublicNewProductOrderingTest extends TestCase
         $this->assertSame($newestFirst, $this->ids('/api/v1/public/products?paginate=0&limit=16'));
         $this->assertSame($this->idsOf('oldPlain', 'oldFeatured'), $this->ids('/api/v1/public/products?new=0&limit=16'));
 
-        // Admin is unchanged: currently Featured first, also with new=1.
+        // Admin: newest first as well (Featured does not lead), also with new=1.
         $token = User::factory()->create()->createToken('admin', ['access'])->plainTextToken;
         $headers = ['Authorization' => "Bearer {$token}"];
+        $this->assertSame($newestFirst, $this->ids('/api/v1/admin/products?limit=16', $headers));
         $this->assertSame(
-            $this->idsOf('newFeatured', 'oldFeatured', 'newestPlain', 'twinB', 'twinA', 'oldestNewPlain', 'oldPlain'),
-            $this->ids('/api/v1/admin/products?limit=16', $headers)
-        );
-        $this->assertSame(
-            $this->idsOf('newFeatured', 'newestPlain', 'twinB', 'twinA', 'oldestNewPlain'),
+            $this->idsOf('newestPlain', 'twinB', 'twinA', 'newFeatured', 'oldestNewPlain'),
             $this->ids('/api/v1/admin/products?new=1&limit=16', $headers)
         );
     }

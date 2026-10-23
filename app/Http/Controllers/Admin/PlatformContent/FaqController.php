@@ -17,7 +17,7 @@ class FaqController extends Controller
     public function index(): JsonResponse
     {
         return $this->successResponse(
-            AdminFaqResource::collection(Faq::all()),
+            AdminFaqResource::collection(Faq::query()->orderByDesc('created_at')->orderByDesc('id')->get()),
             'تم جلب الأسئلة الشائعة بنجاح.'
         );
     }

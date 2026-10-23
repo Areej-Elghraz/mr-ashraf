@@ -203,8 +203,11 @@ class CollectionLimitsAndPreviewsTest extends TestCase
             $adminRow = $admin->firstWhere('id', $supplier->id);
             $this->assertCount(3, $adminRow['categories']);
             $this->assertSame(7, $adminRow['parent_categories_count']);
-            // Admin order: id ASC.
-            $this->assertSame($parents->take(3)->pluck('id')->all(), collect($adminRow['categories'])->pluck('id')->all());
+            // Admin order: newest first (created_at DESC, id DESC) over the mapped Parent set.
+            $mapped = Product::where('supplier_id', $supplier->id)->with('category')->get()
+                ->map(fn (Product $p) => $p->category->parent_id ?? $p->category_id)->unique()->all();
+            $expectedAdmin = Category::whereIn('id', $mapped)->orderByDesc('created_at')->orderByDesc('id')->limit(3)->pluck('id')->all();
+            $this->assertSame($expectedAdmin, collect($adminRow['categories'])->pluck('id')->all());
         }
 
         // Full distinct mapping (Child Products map to their Parent once).
