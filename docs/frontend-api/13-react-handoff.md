@@ -49,7 +49,7 @@ React مسؤول عن **الموقع العام** و**لوحة تحكم الأد
 |---|---|
 | الداشبورد (إحصائيات، عدّادات السلة) | [05](05-platform-content.md) |
 | حدود الإدخال للفورمز (`maxlength`، عدّ الحروف) — اقرأها من `GET admin/validation-limits` | [05](05-platform-content.md) |
-| التصنيفات: Parent / Child، الصورة و `catalog_cover`، قواعد التحويل | [02](02-categories.md) |
+| التصنيفات: Parent / Child، الصورة (هي كمان غلاف القسم في الكتالوج)، قواعد التحويل | [02](02-categories.md) |
 | الموردين: التوثيق، التليفونات، الصور | [04](04-suppliers.md) |
 | المنتجات: الإنشاء بالصور، التعديل، التمييز، الصور (إضافة/حذف/رئيسية/استبدال) | [03](03-products.md)، [07 §6–7](07-complete-frontend-flows.md#6-create-product-مع-الصور) |
 | الإخفاء/الإظهار، الحذف، السلة، الاستعادة، الحذف النهائي | [07 §8](07-complete-frontend-flows.md#8-deletions-soft--trash--restore--force)، [02](02-categories.md)، [03](03-products.md)، [04](04-suppliers.md) |

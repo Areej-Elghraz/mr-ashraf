@@ -92,8 +92,9 @@ MD, [
         adm([
             'route' => 'GET admin/validation-limits', 'path' => 'admin/validation-limits', 'title' => 'limits for the boundary tests', 'status' => 200,
             'tests' => [
-                t_keys('j.data', ['product', 'category', 'supplier', 'hero', 'phone', 'images']),
+                t_keys('j.data', ['product', 'category', 'supplier', 'hero', 'faq', 'about', 'contact', 'links', 'auth', 'phone', 'images']),
                 t("images exclude SVG; phone length includes '+'", "pm.expect(j.data.images.mimes).to.not.include('svg'); pm.expect(j.data.phone.max_length_includes_plus).to.eql(true);"),
+                t('image hard limits and informational recommendations', "pm.expect(j.data.images).to.include.all.keys('max_width', 'max_height', 'max_pixels', 'max_megapixels', 'color', 'recommendations'); pm.expect(j.data.images.max_width * j.data.images.max_height).to.be.at.least(j.data.images.max_pixels); pm.expect(j.data.images.color.rejected).to.include('cmyk'); pm.expect(j.data.images.recommendations.enforced).to.eql(false);"),
                 t('specification_fields are the six fixed fields', "pm.expect(j.data.product.specification_fields).to.have.members(['base_material', 'color', 'size', 'style_pattern', 'pieces_count', 'manufacturing_origin_country']);"),
                 save('lim_category_name', 'j.data.category.name_max_length'),
                 save('lim_product_name', 'j.data.product.name_max_length'),
@@ -618,8 +619,8 @@ function folder_admin_read(): array
             adm(['route' => 'GET admin/platform/faqs/{faq}', 'path' => 'admin/platform/faqs/{{missing_id}}', 'title' => 'unknown FAQ', 'status' => 404, 'tests' => [t_msg(MSG_404)]]),
         ]),
         folder('Categories', '', [
-            adm(['route' => 'GET admin/categories', 'path' => 'admin/categories', 'title' => 'admin index (hidden included, catalog_cover_url exposed)', 'status' => 200, 'tests' => [
-                ...t_collection(true, false), t_no_fk(), t('items expose catalog_cover_url', "j.data.forEach((c) => pm.expect(c).to.have.property('catalog_cover_url'));"),
+            adm(['route' => 'GET admin/categories', 'path' => 'admin/categories', 'title' => 'admin index (hidden included; no catalog_cover_url)', 'status' => 200, 'tests' => [
+                ...t_collection(true, false), t_no_fk(), t('no catalog_cover_url (the image is the catalog cover)', "j.data.forEach((c) => pm.expect(c).to.not.have.property('catalog_cover_url'));"),
             ]]),
             adm(['route' => 'GET admin/categories', 'path' => 'admin/categories', 'title' => 'Parent dropdown: parent_only=1 + children, paginate=0', 'status' => 200, 'query' => [['parent_only', '1'], ['includes[]', 'children'], ['paginate', '0'], ['limit', '16']], 'tests' => t_collection(false, null, 16)]),
             adm(['route' => 'GET admin/categories', 'path' => 'admin/categories', 'title' => 'parent_id that does not exist', 'status' => 422, 'query' => [['parent_id', '{{missing_id}}']], 'tests' => [t_errors(['parent_id'])]]),
@@ -634,11 +635,20 @@ function folder_admin_read(): array
             adm(['route' => 'GET admin/categories/{id}/delete-impact', 'path' => 'admin/categories/{{missing_id}}/delete-impact', 'title' => 'unknown id', 'status' => 404]),
         ]),
         folder('Suppliers', '', [
-            adm(['route' => 'GET admin/suppliers', 'path' => 'admin/suppliers', 'title' => 'admin index (catalog_cover exposed)', 'status' => 200, 'tests' => [
-                ...t_collection(true, false), t_no_fk(), t('items expose catalog_cover', "j.data.forEach((s) => pm.expect(s).to.have.property('catalog_cover'));"),
+            adm(['route' => 'GET admin/suppliers', 'path' => 'admin/suppliers', 'title' => 'admin index (catalog_cover exposed: custom URL or null = default cover)', 'status' => 200, 'tests' => [
+                ...t_collection(true, false), t_no_fk(), t('items expose catalog_cover (string or null)', "j.data.forEach((s) => { pm.expect(s).to.have.property('catalog_cover'); pm.expect(s.catalog_cover === null || typeof s.catalog_cover === 'string').to.be.true; });"),
             ]]),
             adm(['route' => 'GET admin/suppliers', 'path' => 'admin/suppliers', 'title' => 'categories include, paginate=0', 'status' => 200, 'query' => [['includes[]', 'categories'], ['paginate', '0'], ['limit', '16']], 'tests' => t_collection(false)]),
-            adm(['route' => 'GET admin/suppliers', 'path' => 'admin/suppliers', 'title' => 'verified is public-only (ignored here)', 'status' => 200, 'query' => [['verified', '1']], 'tests' => t_collection()]),
+            adm(['route' => 'GET admin/suppliers', 'path' => 'admin/suppliers', 'title' => 'verified=1 → verified only', 'status' => 200, 'query' => [['verified', '1'], ['paginate', '0'], ['limit', '16']], 'tests' => [
+                ...t_collection(false), t('every supplier is verified', 'j.data.forEach((s) => pm.expect(s.is_verified).to.eql(true));'),
+            ]]),
+            adm(['route' => 'GET admin/suppliers', 'path' => 'admin/suppliers', 'title' => 'verified=0 → unverified only (Admin meaning)', 'status' => 200, 'query' => [['verified', '0'], ['paginate', '0'], ['limit', '16']], 'tests' => [
+                ...t_collection(false), t('every supplier is unverified', 'j.data.forEach((s) => pm.expect(s.is_verified).to.eql(false));'),
+            ]]),
+            adm(['route' => 'GET admin/suppliers', 'path' => 'admin/suppliers', 'title' => 'verified=2', 'status' => 422, 'query' => [['verified', '2']], 'tests' => [t_errors(['verified'])]]),
+            adm(['route' => 'GET admin/suppliers/trashed', 'path' => 'admin/suppliers/trashed', 'title' => 'trash: verified=0 → unverified only', 'status' => 200, 'query' => [['verified', '0']], 'tests' => [
+                ...t_collection(true), t('every trashed supplier is unverified', 'j.data.forEach((s) => pm.expect(s.is_verified).to.eql(false));'),
+            ]]),
             adm(['route' => 'GET admin/suppliers', 'path' => 'admin/suppliers', 'title' => 'category id that does not exist', 'status' => 422, 'query' => [['category_ids[]', '{{missing_id}}']], 'tests' => [t_errors(['category_ids.0'])]]),
             adm(['route' => 'GET admin/suppliers', 'path' => 'admin/suppliers', 'title' => '51 category_ids', 'status' => 422, 'query' => rep('category_ids[]', 51, fn ($i) => (string) ($i + 1)), 'tests' => [t_errors(['category_ids'])]]),
             ...admin_index_cases('GET admin/suppliers', 'admin/suppliers'),
@@ -648,7 +658,7 @@ function folder_admin_read(): array
             adm(['route' => 'GET admin/suppliers/{id}/delete-impact', 'path' => 'admin/suppliers/{{missing_id}}/delete-impact', 'title' => 'unknown id', 'status' => 404]),
         ]),
         folder('Products', '', [
-            adm(['route' => 'GET admin/products', 'path' => 'admin/products', 'title' => 'admin index: Featured first, admin fields', 'status' => 200, 'tests' => [
+            adm(['route' => 'GET admin/products', 'path' => 'admin/products', 'title' => 'admin index: newest first (Featured does not lead), admin fields', 'status' => 200, 'tests' => [
                 ...t_collection(true, true), t_no_fk(), $adminSpecs,
                 t('admin lifecycle fields present', "j.data.forEach((p) => pm.expect(p).to.include.all.keys('is_visible', 'featured_from', 'featured_until', 'featured_cancelled_at', 'deleted_at'));"),
             ]]),
@@ -657,7 +667,7 @@ function folder_admin_read(): array
             adm(['route' => 'GET admin/products', 'path' => 'admin/products', 'title' => 'cursor traversal: page 2', 'status' => 200, 'query' => [['limit', '1'], ['cursor', '{{c_admin_products}}'], ['featured_reference_time', '{{frt_admin_products}}']], 'tests' => [
                 ...t_collection(true, true, 1), t('reference time reused', "pm.expect(String(j.meta.featured_reference_time)).to.eql(pm.variables.get('frt_admin_products'));"),
             ]]),
-            adm(['route' => 'GET admin/products', 'path' => 'admin/products', 'title' => 'search does not change the admin ordering: cursor still accepted (not detected)', 'status' => 200, 'query' => [['limit', '1'], ['search', 'ا'], ['cursor', '{{c_admin_products}}'], ['featured_reference_time', '{{frt_admin_products}}']], 'tests' => t_collection(true, true, 1), 'desc' => 'Admin search keeps Featured → created_at → id, so the guard has nothing to detect (CLAUDE.md §4: a cursor reused with other search values but the same sort columns). Always restart without a cursor when search changes.']),
+            adm(['route' => 'GET admin/products', 'path' => 'admin/products', 'title' => 'search toggled on with a no-search cursor → INVALID_CURSOR', 'status' => 422, 'query' => [['limit', '1'], ['search', 'ا'], ['cursor', '{{c_admin_products}}'], ['featured_reference_time', '{{frt_admin_products}}']], 'tests' => [t_invalid_cursor()], 'desc' => 'Admin search ranks by search_relevance first (then created_at → id), so a cursor from the no-search order is rejected and the client restarts from the first page (CLAUDE.md §4, §8).']),
             ...admin_index_cases('GET admin/products', 'admin/products', true),
             adm(['route' => 'GET admin/products/trashed', 'path' => 'admin/products/trashed', 'title' => 'trash with total_trashed + reference time', 'status' => 200, 'tests' => [...t_collection(true, true), t('total_trashed integer', 'pm.expect(Number.isInteger(j.meta.total_trashed)).to.be.true;')]]),
             ...admin_index_cases('GET admin/products/trashed', 'admin/products/trashed', true, 'trash: '),

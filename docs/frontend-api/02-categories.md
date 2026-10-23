@@ -46,7 +46,7 @@
 | Field | ملاحظات |
 |---|---|
 | `image_url` | URL كامل أو `null`. الـ Parent لازم له صورة؛ الـ Child صورته اختيارية (`null` = اعرض placeholder من عندك) |
-| `catalog_cover_url` | **Admin و Trashed بس** (مش موجود في الـ public). غلاف الكتالوج: URL كامل أو `null`. دايماً `null` للـ Child. قسم Parent قديم ممكن يرجع `null` لحد ما الأدمن يرفع غلاف |
+| ~~`catalog_cover_url`~~ | **اتشال.** مفيش غلاف كتالوج منفصل للتصنيف: **صورة الـ Parent (`image_url`) هي صورته في فهرس الكتالوج وصفحة غلاف القسم** |
 | `is_visible` | في الـ public دايماً `true` |
 | `deleted_at` | `null` إلا في سلة المحذوفات |
 | `children_count` | Parent: عدد الأبناء المباشرين حسب السياق. Child: دايماً `0` |
@@ -94,8 +94,9 @@
 |---|---|
 | Public | الأكتر منتجات (effective products count) ثم `id` تنازلي |
 | Public مع `search` (مش فاضي) | الأقرب الأول: الاسم = الكلمة بالظبط ← بيبدأ بيها ← فيه الكلمة ← المطابقة عن طريق اسم الأب / الابن؛ ولو متساويين: الأكتر منتجات ثم `id` تنازلي. بيطبق على `/public/categories` و `/{id}/children` و `/public/suppliers/{id}/categories`. اللي بيطابق ما اتغيرش |
-| Admin | `id` تصاعدي |
+| Admin (index و `/children` و include `children`) | **الأحدث الأول**: `created_at` تنازلي ثم `id` تنازلي |
 | Trashed | الأحدث حذفاً: `deleted_at` تنازلي ثم `id` تنازلي |
+| Admin / Trashed مع `search` (مش فاضي) | نفس درجات الأقرب بتاعة الـ Public الأول، ولو متساويين: الترتيب العادي للسياق (`created_at` أو `deleted_at`) ثم `id` تنازلي. اللي بيطابق ما اتغيرش (المخفي بيظهر في الأدمن عادي) |
 
 الـ cursor: ابعت `links.next` مع نفس الـ params. cursor من ترتيب تاني (البحث اتشغّل/اتشال بين الصفحات) ⇒ **422** `errors.code: "INVALID_CURSOR"` ⇒ ابدأ من الأول ([08](08-errors-and-shared-rules.md#invalid_cursor)). العدد بيتحسب على البيانات الحالية، فتصنيف عدده اتغير وانت بتقلّب ممكن يتكرر أو يتخطّى (اتجاهل الـ `id` المكرر).
 
@@ -207,7 +208,7 @@ GET /api/v1/public/categories?parent_id=1&limit=8
 
 ## 4) GET `/api/v1/admin/categories`
 
-**A.** كل التصنيفات غير المحذوفة (بما فيها المخفي). نفس الـ params. ترتيب `id` تصاعدي.
+**A.** كل التصنيفات غير المحذوفة (بما فيها المخفي). نفس الـ params. الترتيب: الأحدث الأول (`created_at` ثم `id` تنازلي)؛ ومع `search`: الأقرب الأول ثم الأحدث. cursor قديم من ترتيب `id` ⇒ `INVALID_CURSOR` مرة واحدة ⇒ ابدأ من الأول.
 
 **D. 200** — `is_visible` ممكن يبقى `false`، والعدّ بيشمل المخفي. مثال `?paginate=0&includes[]=children`:
 ```json
@@ -252,8 +253,8 @@ GET /api/v1/public/categories?parent_id=1&limit=8
 |---|---|---|
 | `name` | string | required, max **20** حرف (`CATEGORY_NAME_MAX_LENGTH`، Parent و Child) ⇒ 422 `يجب ألا يكون طول الاسم أكبر من 20 حرفًا.` (مفيش قص تلقائي). الحد الحالي من `GET /api/v1/admin/validation-limits` |
 | `parent_id` | integer | nullable — لازم يكون **Parent** صالح (مش Child، مش محذوف). لو مش مبعوت ⇒ التصنيف Parent |
-| `image` | file | **required لو Parent**، اختياري لو Child. jpeg/jpg/png/gif/webp، max 2048 KB |
-| `catalog_cover` | file | غلاف الكتالوج (منفصل عن `image`). **required لو Parent**، و**ممنوع** لو Child ⇒ 422. نفس سياسة الصور (jpeg/jpg/png/gif/webp، max 2048 KB، SVG مرفوض) |
+| `image` | file | **required لو Parent** (هي كمان صفحة غلاف القسم في الكتالوج — مقاس مقترح ≥ 1588×2246، من `validation-limits` ⇒ `images.recommendations.by_type.category_image`)، اختياري لو Child. jpeg/jpg/png/gif/webp، max 2048 KB، وحدود الأبعاد في [08 §7](08-errors-and-shared-rules.md) |
+| ~~`catalog_cover`~~ | — | **اتشال.** لو اتبعت بيتجاهل (مش بيتخزن ومش بيرجع 422) — شيله من الفورم |
 | `is_visible` | boolean | nullable — لو مش مبعوت ⇒ ظاهر. في multipart ابعت `1`/`0` |
 
 **C.**
@@ -261,7 +262,6 @@ GET /api/v1/public/categories?parent_id=1&limit=8
 POST /api/v1/admin/categories   (multipart)
 name=غرف نوم
 image=<file>
-catalog_cover=<file>
 
 POST /api/v1/admin/categories   (multipart أو JSON لو مفيش صورة)
 name=دواليب
@@ -285,8 +285,6 @@ parent_id=1
 | Status | Body |
 |---|---|
 | 422 | Parent بدون صورة: `errors.image: ["حقل الصورة مطلوب."]` |
-| 422 | Parent بدون غلاف كتالوج: `errors.catalog_cover: ["غلاف الكتالوج مطلوب للقسم الرئيسي."]` |
-| 422 | Child معاه `catalog_cover`: `errors.catalog_cover: ["غلاف الكتالوج متاح للأقسام الرئيسية فقط."]` |
 | 422 | `parent_id` = Child أو مش موجود: `errors.parent_id: ["إن التصنيف الرئيسي المحدد غير صالح."]` |
 | 422 | صورة أكبر من 2MB: `errors.image: ["يجب ألا يكون حجم الصورة أكبر من 2048 كيلوبايت."]` |
 | 422 | نوع ملف غلط: `["يجب أن يكون الصورة ملفًا من نوع: jpeg, jpg, png, gif, webp.", "يجب أن يكون الصورة صورة."]` |
@@ -313,7 +311,6 @@ Query: `includes[]` + limits. **200** `message: "تم جلب التصنيف بن
 | `name` | sometimes, string, max **20** حرف (Parent و Child) | omitted ⇒ مفيش تغيير. اسم قديم أطول من 20 حرف لو اتبعت **زي ما هو بالظبط** بيعدّي (عشان الـ full payload)؛ أي اسم جديد أو متعدل لازم ≤ 20 |
 | `parent_id` | nullable, Parent صالح | **omitted ⇒ مفيش تغيير**؛ **`null` صريح ⇒ يتحول Parent**؛ رقم ⇒ يبقى Child تحت الأب ده |
 | `image` | required **فقط** لو النتيجة النهائية Parent ومفيش صورة حالياً | omitted ⇒ الصورة تفضل |
-| `catalog_cover` | اختياري لو القسم **فاضل** Parent (قسم Parent قديم من غير غلاف ينفع يتعدّل عادي). required لو بيتحول **Child ⇒ Parent** ومالوش غلاف متخزن. ممنوع لو النتيجة النهائية Child ⇒ 422 | omitted / `null` ⇒ الغلاف يفضل (مفيش مسح، التغيير بالرفع بس). Parent ⇒ Child: الغلاف بيفضل متخزن ومش بيظهر (`catalog_cover_url: null`)، ولو رجع Parent بيرجع يستخدمه |
 | `is_visible` | nullable boolean | omitted/null ⇒ مفيش تغيير؛ `false` = يضيف سبب إخفاء مصدره التصنيف ده (زي `hide`)؛ `true` = يشيل سبب الإخفاء اللي مصدره التصنيف ده بس — ⚠️ **مش زي `POST …/show`** (شوف تحت) |
 
 **C.**
@@ -323,7 +320,7 @@ _method=PATCH
 name=دواليب ملابس
 ```
 ```json
-// تحويل Child ⇒ Parent (لو هو أصلاً بدون صورة لازم تبعت image، ولو مالوش غلاف كتالوج لازم تبعت catalog_cover — multipart)
+// تحويل Child ⇒ Parent (لو هو أصلاً بدون صورة لازم تبعت image — multipart)
 { "parent_id": null }
 ```
 
@@ -361,7 +358,6 @@ name=دواليب ملابس
 | Status | Body |
 |---|---|
 | 422 | تحويل لـ Parent بدون صورة: `errors.image: ["صورة القسم الرئيسي مطلوبة."]` |
-| 422 | تحويل لـ Parent بدون غلاف كتالوج: `errors.catalog_cover: ["غلاف الكتالوج مطلوب للقسم الرئيسي."]`؛ رفع غلاف لـ Child: `["غلاف الكتالوج متاح للأقسام الرئيسية فقط."]` |
 | 422 | `parent_id` غير صالح: `errors.parent_id: ["إن التصنيف الرئيسي المحدد غير صالح."]` |
 | 404 | محذوف/مش موجود |
 

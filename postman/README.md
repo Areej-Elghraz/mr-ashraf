@@ -1,7 +1,7 @@
 # MR Ashraf API — Postman collection
 
 A Postman Collection **v2.1** for the MR Ashraf backend API v1. It covers **all 96 routes** with
-611 requests: happy paths, validation and boundary values, 401 / 403 / 404 / 409 / 422 / 429,
+617 requests: happy paths, validation and boundary values, 401 / 403 / 404 / 409 / 422 / 429,
 pagination and cursor recovery, uploads, lifecycle (hide, show, soft delete, restore, force
 delete), Featured and verification notifications, catalog states and security checks.
 
@@ -411,7 +411,7 @@ Run with Newman 6.2.1 against the local API (`php -S 127.0.0.1:8001`) on an isol
 scoped grants, READ-COMMITTED). The database was reset and seeded, and given a small sample
 catalog created through the admin API. Mail went to the `log` mailer; FCM and the catalog were off.
 
-- All 611 requests and all 96 routes were executed and passed, including:
+- All 611 requests (the collection at that date) and all 96 routes were executed and passed. The requests added afterwards (Admin `verified` filter, Admin search cursor, optional / removable Supplier catalog cover, Category without catalog cover) have passed the static checks only, not yet a runtime run. Including:
   - the default pass;
   - every write group, with fixtures fully cleaned up;
   - the OTP folder, driven in one run with codes read from the log mailer;
