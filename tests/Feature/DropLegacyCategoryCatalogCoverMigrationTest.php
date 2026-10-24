@@ -42,7 +42,7 @@ class DropLegacyCategoryCatalogCoverMigrationTest extends TestCase
         // A database migrated before the removal.
         Schema::table('categories', fn (Blueprint $table) => $table->string('catalog_cover')->nullable()->after('image'));
         $category = Category::factory()->create(['image' => 'categories/kept.jpg']);
-        DB::table('categories')->whereKey($category->id)->update(['catalog_cover' => 'categories/catalog_covers/old.jpg']);
+        $this->assertSame(1, DB::table('categories')->where('id', $category->id)->update(['catalog_cover' => 'categories/catalog_covers/old.jpg']));
         $supplier = Supplier::factory()->create(['catalog_cover' => 'suppliers/catalog_covers/kept.jpg']);
 
         $this->migration()->up();
