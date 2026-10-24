@@ -25,3 +25,7 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Credentials never belong in the repository (FCM service-account JSON files)
+*firebase-adminsdk*.json
+*service-account*.json

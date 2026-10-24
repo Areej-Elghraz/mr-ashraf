@@ -65,7 +65,7 @@ Report possible improvements outside the request separately and wait for approva
 - If the current task asks to fix behavior that conflicts with a requirement here, fix it — do not preserve the bug.
 - Do NOT opportunistically fix unrelated bugs; report them separately.
 - Commented-out code is NOT authoritative.
-- Root-level scratch/debug/fix scripts (`scratch*.php`, `test_*.php`, `fix_*.php`, `fix_*.py`) and `plan.md` are NOT architectural guidance. Never run the `fix_*` scripts (they rewrite source files).
+- `plan.md` (an old audit plan, kept as history) is NOT architectural guidance. The former root-level scratch/debug/fix scripts (`scratch*.php`, `test_*.php`, `fix_*.php`, `fix_*.py`) were removed from the repository (git history keeps them); never re-add or run such scripts (the `fix_*` ones rewrote source files).
 - The existence of a canonical helper does not prove it is correct; verify its behavior against this file.
 
 ## 4. API response contract
