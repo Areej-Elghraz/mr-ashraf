@@ -1,5 +1,8 @@
 # Deployment requirements
 
+Step-by-step first production deployment on Hostinger (Egyptian Arabic, with commands and
+checks): [`docs/deployment/hostinger-production-runbook.md`](deployment/hostinger-production-runbook.md).
+
 The application enforces the image policy (`config/mr_ashraf.php` → `images`, via
 `App\Support\ImagePolicy`), but the limits and headers below live **outside** the
 application and must be configured on every server.
@@ -31,9 +34,9 @@ and GIF only affect images of that type), `curl` for outbound HTTPS (Cloudflare 
 FCM; see the checks in those sections). Check with `php -m` (CLI) and a `phpinfo()` page
 removed right after use (web).
 
-**MariaDB 11.8.9 (verified).** On an isolated local MariaDB 11.8.9 instance (2026-10-21) all
-**39 migrations** ran on a clean database, and the MariaDB test groups passed under both
-REPEATABLE-READ and READ-COMMITTED.
+**MariaDB 11.8.9 (verified).** On an isolated local MariaDB 11.8.9 instance all **40 migrations**
+ran on a clean database (2026-10-24; the 39 earlier ones also on 2026-10-21), and the MariaDB test
+groups passed under both REPEATABLE-READ and READ-COMMITTED.
 
 - Observed on Hostinger: `11.8.9-MariaDB-log`, `@@tx_isolation = READ-COMMITTED`,
   `@@innodb_snapshot_isolation = 1`, `utf8mb4_unicode_ci`. The application does not set an
@@ -58,9 +61,16 @@ asserts the gate itself: run another suite against MariaDB only with the same ve
 environment, and exclude tests that run DDL inside the test transaction (MariaDB commits DDL
 implicitly): `ContactLocationTest`, `GovernorateArabicNamesTest`, `HeroTest`,
 `NotificationPushTest`, `ProductColorSizeTest`, `ProductNewFeaturedTest`,
-`SupplierDescriptionTest`, `MaintenanceHygieneTest::test_a_database_failure_fails_the_command`
-and `OrphanImageCleanerTest::test_database_failure_is_a_hard_stop`
-(`PlatformNotificationTest` skips its DDL tests itself on MariaDB).
+`SupplierDescriptionTest`, `DropLegacyCategoryCatalogCoverMigrationTest`,
+`MaintenanceHygieneTest::test_a_database_failure_fails_the_command`,
+`OrphanImageCleanerTest::test_database_failure_is_a_hard_stop` and
+`ProductForceDeleteTest::test_failed_force_delete_rolls_back_and_keeps_files`
+(`PlatformNotificationTest` skips its DDL tests itself on MariaDB). Four other tests still
+assume SQLite (quoting `"x"`, fresh auto-increment ids, an in-memory default connection) and
+fail on MariaDB without a product defect: `AdminCategoryOrderingTest::test_admin_index_query_has_an_explicit_newest_first_order`,
+`GovernorateEndpointTest::test_lists_governorates_for_the_admin_as_id_and_name_only`,
+`ProductForceDeleteTest::test_force_delete_cleans_overlapping_provenance_but_not_other_entities_with_the_same_id`
+and `PhoneNumberValidationTest::test_audit_command_fails_clearly_when_the_database_is_unavailable`.
 
 ## Fresh database initialization
 
@@ -90,7 +100,7 @@ deployment approval**; the order matters.
    regenerate `APP_KEY` afterwards: OTP and grant HMACs, the orphan-cleanup owner marker and
    encrypted values depend on it).
 3. `php artisan migrate --force` on the empty database, then `php artisan migrate:status`:
-   all 39 migrations `Ran`. `DB_TIMEZONE` stays **unset** for the whole run. The only dated row
+   all **40** migrations `Ran`. `DB_TIMEZONE` stays **unset** for the whole run. The only dated row
    the TIMESTAMP → DATETIME migration (`2026_10_16_100000_convert_timestamp_columns_to_datetime`)
    converts is the `heroes` row (id 1) that the earlier migration
    `2026_10_09_000000_rename_hero_banners_to_heroes` inserted into its then-`TIMESTAMP` columns;
