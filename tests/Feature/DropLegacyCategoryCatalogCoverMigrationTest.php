@@ -20,6 +20,17 @@ class DropLegacyCategoryCatalogCoverMigrationTest extends TestCase
 {
     use RefreshDatabase;
 
+    /**
+     * DDL inside the test transaction: MariaDB commits it implicitly, so these run on SQLite
+     * only (the MariaDB path is verified separately on a disposable database).
+     */
+    private function skipUnlessSqlite(): void
+    {
+        if (DB::getDriverName() !== 'sqlite') {
+            $this->markTestSkipped('Re-running DDL inside the test transaction is SQLite-only.');
+        }
+    }
+
     private function migration(): Migration
     {
         return require database_path('migrations/2026_10_24_000000_drop_legacy_catalog_cover_from_categories.php');
@@ -39,6 +50,8 @@ class DropLegacyCategoryCatalogCoverMigrationTest extends TestCase
 
     public function test_up_drops_the_legacy_column_and_keeps_the_rows_and_images(): void
     {
+        $this->skipUnlessSqlite();
+
         // A database migrated before the removal.
         Schema::table('categories', fn (Blueprint $table) => $table->string('catalog_cover')->nullable()->after('image'));
         $category = Category::factory()->create(['image' => 'categories/kept.jpg']);
@@ -56,6 +69,8 @@ class DropLegacyCategoryCatalogCoverMigrationTest extends TestCase
 
     public function test_down_restores_only_the_empty_column_and_both_directions_are_repeatable(): void
     {
+        $this->skipUnlessSqlite();
+
         $category = Category::factory()->create(['image' => 'categories/kept.jpg']);
 
         $this->migration()->down();

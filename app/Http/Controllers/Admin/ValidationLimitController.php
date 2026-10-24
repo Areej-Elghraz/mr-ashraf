@@ -10,6 +10,7 @@ use App\Support\Catalog\Images\CatalogImagePreparer;
 use App\Support\Catalog\Images\IccProfile;
 use App\Support\Catalog\Images\ImageRole;
 use App\Support\ImagePolicy;
+use App\Support\LimitPolicy;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 
@@ -71,6 +72,33 @@ class ValidationLimitController extends Controller
             'auth' => [
                 'password_min_length' => $rules['password_min'],
                 'otp_length' => OtpService::OTP_LENGTH,
+            ],
+            // Index query parameters (App\Support\LimitPolicy), shared by the Admin, Public and
+            // nested collections. Without `limit` a collection returns `limit.default` items.
+            'collections' => [
+                'limit' => [
+                    'min' => 1,
+                    'default' => (int) config('mr_ashraf.collection_limit.default'),
+                    'max' => (int) config('mr_ashraf.collection_limit.max'),
+                ],
+                // The relation previews of an `includes[]` (`<relation>_limit` per entity).
+                'preview_limit' => [
+                    'min' => 1,
+                    'default' => LimitPolicy::defaultPreviewLimit(),
+                    'max' => (int) config('mr_ashraf.relationship_preview_limit.max'),
+                    'parameters' => [
+                        'supplier' => ['categories_limit', 'products_limit'],
+                        'category' => ['children_limit', 'products_limit'],
+                    ],
+                ],
+                'search_max_length' => (int) config('mr_ashraf.index_filters.search_max_length'),
+                'filter_array_max_items' => (int) config('mr_ashraf.index_filters.array_max_items'),
+                'filter_arrays' => [
+                    'product' => ['supplier_ids', 'category_ids', 'price_ranges'],
+                    'supplier' => ['category_ids'],
+                ],
+                // price_ranges[n][min] / [max]: numeric >= 0, max >= min.
+                'price_range_min' => 0,
             ],
             // Admin phone, Supplier phone/WhatsApp, platform contact phone/WhatsApp.
             'phone' => [

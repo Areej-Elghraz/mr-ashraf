@@ -61,16 +61,11 @@ asserts the gate itself: run another suite against MariaDB only with the same ve
 environment, and exclude tests that run DDL inside the test transaction (MariaDB commits DDL
 implicitly): `ContactLocationTest`, `GovernorateArabicNamesTest`, `HeroTest`,
 `NotificationPushTest`, `ProductColorSizeTest`, `ProductNewFeaturedTest`,
-`SupplierDescriptionTest`, `DropLegacyCategoryCatalogCoverMigrationTest`,
-`MaintenanceHygieneTest::test_a_database_failure_fails_the_command`,
-`OrphanImageCleanerTest::test_database_failure_is_a_hard_stop` and
-`ProductForceDeleteTest::test_failed_force_delete_rolls_back_and_keeps_files`
-(`PlatformNotificationTest` skips its DDL tests itself on MariaDB). Four other tests still
-assume SQLite (quoting `"x"`, fresh auto-increment ids, an in-memory default connection) and
-fail on MariaDB without a product defect: `AdminCategoryOrderingTest::test_admin_index_query_has_an_explicit_newest_first_order`,
-`GovernorateEndpointTest::test_lists_governorates_for_the_admin_as_id_and_name_only`,
-`ProductForceDeleteTest::test_force_delete_cleans_overlapping_provenance_but_not_other_entities_with_the_same_id`
-and `PhoneNumberValidationTest::test_audit_command_fails_clearly_when_the_database_is_unavailable`.
+`SupplierDescriptionTest`, `MaintenanceHygieneTest::test_a_database_failure_fails_the_command`
+and `OrphanImageCleanerTest::test_database_failure_is_a_hard_stop`
+(`PlatformNotificationTest` and `DropLegacyCategoryCatalogCoverMigrationTest` skip their DDL
+tests themselves on MariaDB; the MariaDB path of the 2026_10_24 migration was checked on a
+disposable database).
 
 ## Fresh database initialization
 

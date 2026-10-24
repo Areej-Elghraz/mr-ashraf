@@ -96,6 +96,20 @@ class ProductionHttpPolicyTest extends TestCase
         }
     }
 
+    public function test_the_production_list_with_the_vercel_testing_site_allows_exactly_that_origin(): void
+    {
+        $vercel = 'https://mr-ashraf.vercel.app';
+        config(['cors.allowed_origins' => $this->corsConfigWith(self::PUBLIC.','.self::ADMIN.','.$vercel)['allowed_origins']]);
+
+        foreach ([self::PUBLIC, self::ADMIN, $vercel] as $origin) {
+            $this->preflight($origin, '/api/v1/public/products')->assertNoContent()->assertHeader('Access-Control-Allow-Origin', $origin);
+        }
+        // No wildcard: other Vercel deployments and look-alike hosts stay rejected.
+        foreach (['https://evil.vercel.app', 'https://mr-ashraf-git-x.vercel.app', 'http://mr-ashraf.vercel.app', 'http://localhost:5173'] as $origin) {
+            $this->preflight($origin, '/api/v1/public/products')->assertHeaderMissing('Access-Control-Allow-Origin');
+        }
+    }
+
     public function test_actual_requests_from_an_allowed_origin_carry_the_origin(): void
     {
         $this->withHeaders(['Origin' => self::PUBLIC])->getJson('/api/v1/public/platform/hero')

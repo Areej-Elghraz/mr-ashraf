@@ -195,9 +195,10 @@ APP_FALLBACK_LOCALE=en
 APP_MAINTENANCE_DRIVER=file
 
 # CORS: الأصول المسموحة بالظبط (من غير / في الآخر)
-CORS_ALLOWED_ORIGINS=https://mrashraf.net,https://manage8.mrashraf.net
-# لو قررت إن نسخة Vercel تكلم الـ API الحقيقي (✋ قرار):
-# CORS_ALLOWED_ORIGINS=https://mrashraf.net,https://manage8.mrashraf.net,https://mr-ashraf.vercel.app
+# نسخة Vercel للاختبار (نسخة الموقع العام) مبنية على baseURL = https://api.mrashraf.net/api/v1
+# (اتأكدنا من الـ bundle المنشور بتاريخ 2026-10-24)، فلازم تتحط هنا عشان تشتغل.
+# لو بطّلت تستخدم الـ API الحقيقي، شيلها. ما تحطش localhost هنا.
+CORS_ALLOWED_ORIGINS=https://mrashraf.net,https://manage8.mrashraf.net,https://mr-ashraf.vercel.app
 
 BCRYPT_ROUNDS=12
 

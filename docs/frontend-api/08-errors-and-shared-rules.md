@@ -31,6 +31,7 @@ Content-Type: multipart/form-data        ← ملفات (سيبه للـ browser
 
 - بس الـ origins اللي في القايمة (مطابقة بالظبط: scheme + host + port) تقدر تكلّم الـ API من الـ browser بـ `Authorization: Bearer …`. أي origin تاني (منهم `https://www.mrashraf.net` — بيتحوّل لـ `https://mrashraf.net` قبل ما الصفحة تفتح) الـ browser بيمنعه.
 - التطوير المحلي: ضيف الـ origin بتاعك في `.env` بتاع الـ backend، مثلاً `CORS_ALLOWED_ORIGINS=http://localhost:5173,http://localhost:5174`. الموبايل مالوش علاقة بالـ CORS.
+- الإنتاج (Hostinger): `CORS_ALLOWED_ORIGINS=https://mrashraf.net,https://manage8.mrashraf.net,https://mr-ashraf.vercel.app`. نسخة Vercel للاختبار بتكلم الـ API الحقيقي (`baseURL = https://api.mrashraf.net/api/v1`)، فلازم تتحط صراحة. من غير localhost ومن غير `*`. الـ CORS مش authentication: الأدمن لسه محتاج Bearer token.
 - ⚠️ **متبعتش `withCredentials: true`** (axios) / `credentials: 'include'` (fetch) — مش محتاجينه (مفيش cookies، الـ auth بالـ Bearer)، ومع `supports_credentials: false` الـ browser هيرفض الـ response.
 - مفيش response headers مكشوفة غير الافتراضية (مثلاً `Retry-After` مش متاح — ومش موجود أصلاً؛ استخدم `errors.retry_after_seconds`).
 

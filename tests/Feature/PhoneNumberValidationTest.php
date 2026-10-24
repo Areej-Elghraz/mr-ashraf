@@ -365,6 +365,7 @@ class PhoneNumberValidationTest extends TestCase
 
     public function test_audit_command_fails_clearly_when_the_database_is_unavailable(): void
     {
+        $default = config('database.default');
         config([
             'database.connections.unreachable' => ['driver' => 'mysql', 'host' => '127.0.0.1', 'port' => 1, 'database' => 'x', 'username' => 'x', 'password' => 'secret-value'],
             'database.default' => 'unreachable',
@@ -375,6 +376,7 @@ class PhoneNumberValidationTest extends TestCase
             ->doesntExpectOutputToContain('secret-value')
             ->assertFailed();
 
-        config(['database.default' => 'sqlite']);
+        // Back to the suite's own connection (SQLite or MariaDB) for RefreshDatabase's rollback.
+        config(['database.default' => $default]);
     }
 }

@@ -268,6 +268,15 @@ JSON:
   "contact":  { "email_max_length": 255, "location_max_length": 500 },
   "links":    { "url_max_length": 255 },
   "auth":     { "password_min_length": 8, "otp_length": 6 },
+  "collections": { "limit": { "min": 1, "default": 4, "max": 16 },
+                   "preview_limit": { "min": 1, "default": 4, "max": 16,
+                     "parameters": { "supplier": ["categories_limit", "products_limit"],
+                                     "category": ["children_limit", "products_limit"] } },
+                   "search_max_length": 100,
+                   "filter_array_max_items": 50,
+                   "filter_arrays": { "product": ["supplier_ids", "category_ids", "price_ranges"],
+                                      "supplier": ["category_ids"] },
+                   "price_range_min": 0 },
   "phone":    { "max_length": 20, "max_length_includes_plus": true,
                 "allowed": "ascii_digits_optional_leading_plus", "pattern": "^\\+?[0-9]+$" },
   "images":   { "max_size_kb": 2048, "mimes": ["jpeg", "jpg", "png", "gif", "webp"],
@@ -294,6 +303,13 @@ JSON:
 - **الداشبورد:** فورمات المنتج والمورد لازم تقرا الحدود دي من الـ endpoint (مش أرقام ثابتة زي 255 القديمة)؛ الحقول الجديدة إضافة بس، وكل الحقول القديمة زي ما هي.
 - **مفاتيح جديدة (إضافة بس):** `product.images_min_count` / `price_min` / `price_max` (السعر: رقم من 0 لـ 99,999,999.99)، `supplier.manager_max_length`، `faq` (السؤال 255، **الإجابة 2000 — حد جديد**)، `about` (الاسم 255، **النبذة 5000 — حد جديد**، سنة بداية الخبرة من 1900 للسنة الحالية)، `contact` (الإيميل 255، المكان 500)، `links.url_max_length` (روابط السوشيال والتطبيقات)، `auth.password_min_length` (8 لتغيير/استعادة كلمة السر؛ الـ login بيقبل 6 عشان كلمات السر القديمة) و `auth.otp_length` (6 أرقام).
 - `about.experience_start_year_max` = السنة الحالية (بتتغير كل سنة)، فاقراها من الـ endpoint.
+- **`collections` (جديد، إضافة بس):** حدود الـ query params بتاعة كل الـ collections (الأدمن والعام والـ nested؛ `App\Support\LimitPolicy`):
+  - `limit`: `limit` بين `min` و`max`. من غير `limit` بيرجع `default` عنصر. ونفس الحد بيتطبق على `paginate=0`.
+  - `preview_limit`: حدود `<relation>_limit` للـ previews اللي جوه `includes[]`، وأسماء الـ params لكل كيان في `parameters`.
+  - `search_max_length`: أقصى طول لـ `search` بعدّ code points.
+  - `filter_array_max_items`: أقصى عدد عناصر لكل array في `filter_arrays`. مثلاً `category_ids[]` في المنتجات والموردين.
+  - `price_range_min`: أقل قيمة لـ `price_ranges[n][min]` و`[max]`، ولازم `max` ≥ `min`.
+  - أي قيمة برّه الحدود ⇒ **422** على اسم الـ param.
 - **`images` (جديد، إضافة بس):** `max_width` / `max_height` / `max_pixels` (و`max_megapixels`) و`color` **حدود متطبقة** على كل رفع (422 لو اتعدّت) — التفاصيل في [08 §7](08-errors-and-shared-rules.md). `recommendations` **معلومة بس** (`enforced: false`): `max_side` مقاس مقترح تصغّر عليه قبل الرفع، و`by_type` أقل مقاس الكتالوج بيستخدمه من غير تكبير (محسوب من مقاسات صفحات الكتالوج الفعلية)؛ صورة أصغر بتترفع عادي بس ممكن تبان أقل حدة في الكتالوج. صور الموقع اللي مالهاش مكان في الكتالوج (غلاف المورد، الـ Hero، عن المنصة) مالهاش مقاس مقترح.
 - قيم قديمة أطول من الحد ممكن تكون موجودة: في التعديل لو اتبعتت زي ما هي بالظبط بتعدّي، وأي قيمة جديدة أو متعدلة لازم تلتزم بالحد (422 بالعربي على الحقل). متقصّش القيم القديمة في الفرونت.
 - 401 من غير token، 403 لو الـ token مش `access`.

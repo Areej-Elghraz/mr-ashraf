@@ -69,7 +69,9 @@ class AdminCategoryOrderingTest extends TestCase
 
         DB::enableQueryLog();
         $this->adminIds('/api/v1/admin/categories?paginate=0');
+        // Identifier quoting differs (SQLite "x", MariaDB `x`); compare in one form.
         $select = collect(DB::getQueryLog())->pluck('query')
+            ->map(fn ($sql) => str_replace('`', '"', $sql))
             ->first(fn ($sql) => str_starts_with($sql, 'select "categories".*') || str_starts_with($sql, 'select * from "categories"'));
 
         $this->assertNotNull($select);

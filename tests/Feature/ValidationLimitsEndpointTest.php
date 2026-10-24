@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Category;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -49,6 +50,25 @@ class ValidationLimitsEndpointTest extends TestCase
                     'contact' => ['email_max_length' => 255, 'location_max_length' => 500],
                     'links' => ['url_max_length' => 255],
                     'auth' => ['password_min_length' => 8, 'otp_length' => 6],
+                    'collections' => [
+                        'limit' => ['min' => 1, 'default' => 4, 'max' => 16],
+                        'preview_limit' => [
+                            'min' => 1,
+                            'default' => 4,
+                            'max' => 16,
+                            'parameters' => [
+                                'supplier' => ['categories_limit', 'products_limit'],
+                                'category' => ['children_limit', 'products_limit'],
+                            ],
+                        ],
+                        'search_max_length' => 100,
+                        'filter_array_max_items' => 50,
+                        'filter_arrays' => [
+                            'product' => ['supplier_ids', 'category_ids', 'price_ranges'],
+                            'supplier' => ['category_ids'],
+                        ],
+                        'price_range_min' => 0,
+                    ],
                     'phone' => ['max_length' => 20, 'max_length_includes_plus' => true, 'allowed' => 'ascii_digits_optional_leading_plus', 'pattern' => '^\+?[0-9]+$'],
                     'images' => [
                         'max_size_kb' => 2048,
@@ -83,6 +103,12 @@ class ValidationLimitsEndpointTest extends TestCase
             'mr_ashraf.content_limits.product_description' => 120,
             'mr_ashraf.content_limits.supplier_name' => 25,
             'mr_ashraf.content_limits.phone' => 15,
+            'mr_ashraf.collection_limit.default' => 6,
+            'mr_ashraf.collection_limit.max' => 12,
+            'mr_ashraf.relationship_preview_limit.default' => 3,
+            'mr_ashraf.relationship_preview_limit.max' => 8,
+            'mr_ashraf.index_filters.search_max_length' => 60,
+            'mr_ashraf.index_filters.array_max_items' => 20,
         ]);
 
         $this->asAdminWith(['access'])->getJson(self::URL)
@@ -92,7 +118,42 @@ class ValidationLimitsEndpointTest extends TestCase
             ->assertJsonPath('data.product.name_max_length', 30)
             ->assertJsonPath('data.product.description_max_length', 120)
             ->assertJsonPath('data.supplier.name_max_length', 25)
-            ->assertJsonPath('data.phone.max_length', 15);
+            ->assertJsonPath('data.phone.max_length', 15)
+            ->assertJsonPath('data.collections.limit', ['min' => 1, 'default' => 6, 'max' => 12])
+            ->assertJsonPath('data.collections.preview_limit.default', 3)
+            ->assertJsonPath('data.collections.preview_limit.max', 8)
+            ->assertJsonPath('data.collections.search_max_length', 60)
+            ->assertJsonPath('data.collections.filter_array_max_items', 20);
+    }
+
+    public function test_collection_limits_match_what_the_index_endpoints_enforce(): void
+    {
+        $limits = $this->asAdminWith(['access'])->getJson(self::URL)->assertOk()->json('data.collections');
+        $admin = $this->asAdminWith(['access']);
+        $query = fn (array $params) => '/api/v1/admin/products?'.http_build_query($params);
+
+        // At the exposed bounds: accepted; one past them: the standard 422 on that key.
+        $admin->getJson($query(['limit' => $limits['limit']['max'], 'search' => str_repeat('a', $limits['search_max_length']), 'category_ids' => range(1, $limits['filter_array_max_items'])]))->assertOk();
+        $admin->getJson($query(['limit' => $limits['limit']['max'] + 1]))->assertUnprocessable()->assertJsonValidationErrors('limit');
+        $admin->getJson($query(['search' => str_repeat('a', $limits['search_max_length'] + 1)]))->assertUnprocessable()->assertJsonValidationErrors('search');
+        foreach ($limits['filter_arrays']['product'] as $filter) {
+            $items = $filter === 'price_ranges' ? array_fill(0, $limits['filter_array_max_items'] + 1, ['min' => 1]) : range(1, $limits['filter_array_max_items'] + 1);
+            $admin->getJson($query([$filter => $items]))->assertUnprocessable()->assertJsonValidationErrors($filter);
+        }
+        $admin->getJson($query(['price_ranges' => [['min' => $limits['price_range_min'] - 1]]]))->assertUnprocessable()->assertJsonValidationErrors('price_ranges.0.min');
+        $admin->getJson('/api/v1/admin/suppliers?'.http_build_query(['category_ids' => range(1, $limits['filter_array_max_items'] + 1)]))->assertUnprocessable()->assertJsonValidationErrors('category_ids');
+
+        $collections = ['supplier' => '/api/v1/admin/suppliers', 'category' => '/api/v1/admin/categories'];
+        foreach ($limits['preview_limit']['parameters'] as $entity => $parameters) {
+            foreach ($parameters as $parameter) {
+                $admin->getJson("{$collections[$entity]}?{$parameter}=".$limits['preview_limit']['max'])->assertOk();
+                $admin->getJson("{$collections[$entity]}?{$parameter}=".($limits['preview_limit']['max'] + 1))->assertUnprocessable()->assertJsonValidationErrors($parameter);
+            }
+        }
+
+        // Without `limit` a collection returns limit.default items.
+        Category::factory()->count($limits['limit']['default'] + 1)->create(['image' => 'categories/c.jpg']);
+        $admin->getJson('/api/v1/admin/categories')->assertOk()->assertJsonPath('meta.count', $limits['limit']['default']);
     }
 
     public function test_requires_an_admin_access_token(): void

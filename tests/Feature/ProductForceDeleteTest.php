@@ -10,12 +10,14 @@ use App\Models\Supplier;
 use App\Models\User;
 use App\Models\VisibilityBlock;
 use App\Services\CategoryService;
+use App\Services\LifecycleService;
 use App\Services\ProductService;
 use App\Services\SupplierService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 use Tests\TestCase;
 
 /**
@@ -153,8 +155,11 @@ class ProductForceDeleteTest extends TestCase
 
         $this->assertGreaterThanOrEqual(3, VisibilityBlock::where('blockable_type', 'product')->where('blockable_id', $product->id)->count());
 
-        // The Parent Category shares the Product's numeric id; its own causes must survive.
-        $this->assertSame($parent->id, $product->id);
+        // A Category shares the Product's numeric id; its own causes must survive. On a fresh
+        // SQLite database that is the Parent (both ids are 1); elsewhere (MariaDB keeps
+        // AUTO_INCREMENT across rolled-back tests) it is created with that id.
+        $sameId = Category::find($product->id) ?? Category::factory()->create(['id' => $product->id, 'image' => 'categories/same-id.jpg']);
+        $this->assertSame($product->id, $sameId->id);
         VisibilityBlock::create(['blockable_type' => 'category', 'blockable_id' => $product->id, 'source_type' => 'category', 'source_id' => $product->id]);
         DeletionBlock::create(['blockable_type' => 'category', 'blockable_id' => $product->id, 'source_type' => 'category', 'source_id' => $product->id]);
 
@@ -179,8 +184,12 @@ class ProductForceDeleteTest extends TestCase
         $product = $this->product();
         $paths = $product->images()->pluck('path')->all();
 
-        // Make the provenance cleanup (last DB step) fail inside the transaction.
-        DB::statement('DROP TABLE deletion_blocks');
+        // Make the provenance cleanup (last DB step) fail inside the transaction. A mock instead
+        // of dropping a table: DDL would commit the test transaction implicitly on MariaDB.
+        $this->partialMock(LifecycleService::class, fn ($mock) => $mock
+            ->shouldReceive('cleanProvenanceForForceDeletedRecords')
+            ->once()
+            ->andThrow(new RuntimeException('simulated provenance cleanup failure')));
 
         $this->forceDelete($product->id)->assertStatus(500);
 
