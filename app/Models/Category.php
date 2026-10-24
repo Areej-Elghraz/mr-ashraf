@@ -71,21 +71,24 @@ class Category extends Model
     public function scopeWithPublicProducts($query)
     {
         $table = self::queryTableAlias($query);
+        $eligibleProductsOf = fn (string $categoryId) => Product::query()
+            ->publiclyEligible()
+            ->selectRaw('1')
+            ->whereColumn('products.category_id', $categoryId)
+            ->toBase();
 
-        return $query->whereExists(
-            Product::query()
-                ->publiclyEligible()
-                ->selectRaw('1')
-                ->where(function ($products) use ($table) {
-                    $products->whereColumn('products.category_id', "{$table}.id")
-                        ->orWhereIn('products.category_id', function ($children) use ($table) {
-                            $children->select('non_empty_child_categories.id')
-                                ->from('categories as non_empty_child_categories')
-                                ->whereColumn('non_empty_child_categories.parent_id', "{$table}.id");
-                        });
-                })
-                ->toBase()
-        );
+        // Two EXISTS instead of one EXISTS with `category_id = … OR category_id IN (…)`: each
+        // looks Products up by the category_id index, where the OR made MariaDB scan the
+        // eligible Products of every Category for each outer row.
+        return $query->where(function ($categories) use ($table, $eligibleProductsOf) {
+            $categories->whereExists($eligibleProductsOf("{$table}.id"))
+                ->orWhereExists(function ($children) use ($table, $eligibleProductsOf) {
+                    $children->selectRaw('1')
+                        ->from('categories as non_empty_child_categories')
+                        ->whereColumn('non_empty_child_categories.parent_id', "{$table}.id")
+                        ->whereExists($eligibleProductsOf('non_empty_child_categories.id'));
+                });
+        });
     }
 
     /**
