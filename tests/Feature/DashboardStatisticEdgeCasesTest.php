@@ -104,9 +104,10 @@ class DashboardStatisticEdgeCasesTest extends TestCase
             DB::flushQueryLog();
             DB::enableQueryLog();
             $this->stats();
-            // Statistics queries only (the first request also resolves the Sanctum token).
+            // Statistics queries only (the first request also resolves the Sanctum token). The
+            // users table is matched with SQLite "x" and MariaDB `x` quoting.
             $n = collect(DB::getQueryLog())
-                ->reject(fn ($q) => str_contains($q['query'], 'personal_access_tokens') || str_contains($q['query'], '"users"'))
+                ->reject(fn ($q) => preg_match('/personal_access_tokens|["`]users["`]/', $q['query']) === 1)
                 ->count();
             DB::disableQueryLog();
 
