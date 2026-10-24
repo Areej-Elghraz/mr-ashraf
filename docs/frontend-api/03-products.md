@@ -188,7 +188,7 @@ GET /api/v1/public/products?search=دولاب%20زان
   "meta": {
     "path": "http://localhost:8000/api/v1/public/products",
     "per_page": 2,
-    "next_cursor": "eyJjdXJyZW50X2ZlYXR1cmVkX3NvcnQiOjAs…",
+    "next_cursor": "eyJjcmVhdGVkX2F0IjoiMjAyNi0xMC0yMCAwOToxNTowMCIsImlkIjo0LCJfcG9pbnRzVG9OZXh0SXRlbXMiOnRydWV9",
     "prev_cursor": null,
     "featured_reference_time": 1791490507,
     "total_count": 4,
