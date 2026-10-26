@@ -58,7 +58,7 @@ Flutter مسؤول عن **تطبيق الموبايل العام بس**: الت�
 
 ### 5.1 اللي التطبيق لازم يعمله
 - `firebase_messaging` (+ `flutter_local_notifications` للـ foreground) وملفات Firebase بتاعة التطبيق (`google-services.json` / `GoogleService-Info.plist`) — **مش** الـ service account بتاع السيرفر.
-- اشترك في **topic واحد** حسب الـ flavor: `mr_ashraf_testing` للـ debug/test/staging، و `mr_ashraf_production` لبناء المتجر بس. غيّرت الـ flavor ⇒ `unsubscribeFromTopic` للتاني. مفيش أي endpoint تبعت له token.
+- اشترك في **topic واحد** حسب الـ flavor: `mr_ashraf_testing` للـ debug/test/staging، و `mr_ashraf_updates` لبناء المتجر بس. غيّرت الـ flavor ⇒ `unsubscribeFromTopic` للتاني. مفيش أي endpoint تبعت له token.
 - Android: notification channel بالـ id **`mr_ashraf_notifications`** (القيمة الافتراضية لـ `FCM_ANDROID_CHANNEL_ID`)، وإذن `POST_NOTIFICATIONS` على Android 13+.
 - iOS: مفتاح APNs (`.p8`) في Firebase، Push Notifications + Background Modes (Remote notifications)، و **Notification Service Extension** عشان الصورة. الصوت `default` (`FCM_IOS_SOUND`).
 
@@ -75,12 +75,12 @@ Flutter مسؤول عن **تطبيق الموبايل العام بس**: الت�
 | الضغط (`onMessageOpenedApp` / `getInitialMessage`) | `subject_type` + `subject_id` (حوّله int) ⇒ `GET public/products/{id}` أو `GET public/suppliers/{id}`. **404 ⇒ "العنصر غير متاح حالياً"** (ممكن يكون اتخفى/اتحذف بعد الإرسال) |
 
 - **مفيش ضمان توصيل:** السيرفر بيبعت كل إشعار مرة واحدة بالكتير، وبس خلال 60 دقيقة من نشره؛ إخفاء/إظهار العنصر مبيعيدش الإرسال. الـ badge والقايمة من الـ API دايماً، مش من عدد الـ pushes.
-- مينفعش build تجريبي يشترك في `mr_ashraf_production`.
+- مينفعش build تجريبي يشترك في `mr_ashraf_updates`.
 
 ### 5.4 متطلبات السيرفر + تجربة push واحدة متحكم فيها (لاحقاً)
 الـ push مقفول افتراضياً. عشان يشتغل في بيئة منشورة لازم كله ده (مش متفعّل دلوقتي — محتاج إذن):
 1. `FCM_ENABLED=true`، `FCM_PROJECT_ID`، `FCM_CREDENTIALS_PATH` (ملف الـ service account برا الـ web root)، و `FCM_TOPIC`.
-2. **حارس الـ topic:** لو `APP_ENV=production` لازم `FCM_TOPIC=mr_ashraf_production`، وفي أي environment تاني لازم `mr_ashraf_testing`؛ والـ production topic مرفوض برا الـ production. أي حاجة تانية ⇒ الإرسال بيتوقف قبل أي request. **اتأكدوا من `APP_ENV` بتاع البيئة قبل التجربة** عشان تعرفوا الـ build التجريبي هيشترك في أنهي topic.
+2. **حارس الـ topic:** لو `APP_ENV=production` لازم `FCM_TOPIC=mr_ashraf_updates`، وفي أي environment تاني لازم `mr_ashraf_testing`؛ والـ production topic مرفوض برا الـ production. أي حاجة تانية ⇒ الإرسال بيتوقف قبل أي request. **اتأكدوا من `APP_ENV` بتاع البيئة قبل التجربة** عشان تعرفوا الـ build التجريبي هيشترك في أنهي topic.
 3. **الـ scheduler:** cron واحد `schedule:run` كل دقيقة بيشغّل `notifications:push` (الإرسال) و `notifications:sync` (نشر التمييز المستقبلي والعناصر اللي ظهرت بعدين) — [deployment.md](../deployment.md#cron-and-scheduler). **الـ cron مقفول حالياً.**
 
 تجربة واحدة متحكم فيها (بعد الإذن بالإعداد):

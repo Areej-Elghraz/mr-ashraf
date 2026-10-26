@@ -46,7 +46,7 @@
 - **الطريقة:** HTTP v1 على `https://fcm.googleapis.com/v1/projects/{FCM_PROJECT_ID}/messages:send`.
 - **الـ OAuth2:** من service account عن طريق `google/auth` (`ServiceAccountCredentials`، scope `https://www.googleapis.com/auth/firebase.messaging`).
 - **الإرسال لـ topic واحد:**
-  - production: `mr_ashraf_production`، وأي بيئة تانية: `mr_ashraf_testing`.
+  - production: `mr_ashraf_updates`، وأي بيئة تانية: `mr_ashraf_testing`.
   - الأسماء ثابتة في `config/mr_ashraf.php`، وأي topic مش مطابق للبيئة **بيوقف الإرسال** قبل أي حاجة.
   - **مفيش device tokens على السيرفر.**
 - **التشغيل:** `notifications:push` من الـ scheduler كل دقيقة (`withoutOverlapping(10)`). **مش جوه أي web request.**
@@ -84,7 +84,7 @@
 ## 6. الإعداد والتفعيل (مختصر، والتفاصيل في الـ runbook الخطوة 21)
 1. **Firebase console:** الـ Project ID، وبعدين Service accounts ← Generate new private key.
 2. ارفع الـ JSON لـ `<HOME>/private/` بصلاحية `chmod 600` (**مش** جوه المشروع).
-3. اكتب في `.env`: `FCM_PROJECT_ID`، و`FCM_TOPIC=mr_ashraf_production`، و`FCM_CREDENTIALS_PATH`. واختياري: `FCM_ANDROID_CHANNEL_ID` و`FCM_IOS_SOUND`، و`FCM_CONNECT_TIMEOUT` و`FCM_TIMEOUT`، و`PUSH_*`.
+3. اكتب في `.env`: `FCM_PROJECT_ID`، و`FCM_TOPIC=mr_ashraf_updates`، و`FCM_CREDENTIALS_PATH`. واختياري: `FCM_ANDROID_CHANNEL_ID` و`FCM_IOS_SOUND`، و`FCM_CONNECT_TIMEOUT` و`FCM_TIMEOUT`، و`PUSH_*`.
 4. `php artisan config:cache`، وبعدين `php artisan notifications:push --dry-run` (من غير token ولا إرسال ولا كتابة).
 5. جرّب الأول على `mr_ashraf_testing` في بيئة مش production، وبعدين `FCM_ENABLED=true` في الإنتاج **بموافقة**، لأن الإرسال بيوصل لكل المشتركين.
 6. **محتاج:** `schedule:run` كل دقيقة، و`CACHE_STORE=database`، واتصال خارج على 443 لـ `oauth2.googleapis.com` و`fcm.googleapis.com`، وساعة السيرفر مظبوطة.

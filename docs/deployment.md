@@ -496,11 +496,11 @@ It does nothing until `FCM_ENABLED=true`. Settings (`.env`):
 |---|---|
 | `FCM_ENABLED` | `false` by default. Set `true` only after the checks below |
 | `FCM_PROJECT_ID` | the Firebase project id |
-| `FCM_TOPIC` | **production: `mr_ashraf_production`; every other environment: `mr_ashraf_testing`** |
+| `FCM_TOPIC` | **production: `mr_ashraf_updates`; every other environment: `mr_ashraf_testing`** |
 | `FCM_CREDENTIALS_PATH` | absolute path of the service-account JSON file |
 
-Topic guard: when `APP_ENV=production` the topic must be `mr_ashraf_production`; in any
-other environment it must be `mr_ashraf_testing`, and `mr_ashraf_production` is refused
+Topic guard: when `APP_ENV=production` the topic must be `mr_ashraf_updates`; in any
+other environment it must be `mr_ashraf_testing`, and `mr_ashraf_updates` is refused
 outside production whatever the configuration says. Both names are fixed in
 `config/mr_ashraf.php` (no environment override). A mismatch blocks pushing **before
 anything else** — no recovery/expiry write, no token request, no claim, no HTTP request;

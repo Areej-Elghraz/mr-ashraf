@@ -380,7 +380,7 @@ CLOUDFLARE_BROWSER_RUN_TOKEN=
 ORPHAN_CLEANUP_ENABLED=false
 FCM_ENABLED=false
 FCM_PROJECT_ID=
-FCM_TOPIC=mr_ashraf_production
+FCM_TOPIC=mr_ashraf_updates
 FCM_CREDENTIALS_PATH=
 ```
 
@@ -392,7 +392,7 @@ FCM_CREDENTIALS_PATH=
     - حدود المحتوى (`*_MAX_LENGTH`)، و`PUBLIC_API_RATE_LIMIT_PER_MINUTE` (120)، و`CATALOG_RENDER_DAILY_BUDGET_SECONDS` (540).
   - **`APP_ENV=production`** إجباري: الـ FCM topic guard والـ seeder معتمدين عليه.
   - **`APP_URL`** لازم `https://api.mrashraf.net` بالظبط، لأن الـ CLI (الـ cron وFCM) بيبني منه روابط الصور.
-  - **`FCM_TOPIC`** في الإنتاج لازم `mr_ashraf_production`. أي قيمة تانية بتوقف الـ push (topic guard ✅).
+  - **`FCM_TOPIC`** في الإنتاج لازم `mr_ashraf_updates`. أي قيمة تانية بتوقف الـ push (topic guard ✅).
   - **ليه localhost مش في الإنتاج:**
     - الـ CORS بيحدد مين يقدر **يقرا** ردود الـ API من المتصفح. لو localhost مسموح، أي حاجة شغالة على جهاز حد على البورت ده تقدر تكلّم الـ API الحقيقي بتوكن حقيقي.
     - التطوير المحلي بيستخدم backend محلي.
@@ -690,7 +690,7 @@ $middleware->trustProxies(
 4. في `.env`:
    ```dotenv
    FCM_PROJECT_ID=<PROJECT_ID>
-   FCM_TOPIC=mr_ashraf_production
+   FCM_TOPIC=mr_ashraf_updates
    FCM_CREDENTIALS_PATH=/home/<SSH_USER>/private/fcm-service-account.json
    ```
    (اختياري: `FCM_ANDROID_CHANNEL_ID` الافتراضي `mr_ashraf_notifications`، و`FCM_IOS_SOUND` الافتراضي `default`. لازم يطابقوا تطبيق الموبايل.)
@@ -703,7 +703,7 @@ $PHP artisan notifications:push --dry-run   # الحالة والـ topic وال
 ```
 
 **التفعيل المتحكم فيه ✋:**
-- **في production الـ topic لازم `mr_ashraf_production`** (الكود بيرفض غيره)، يعني أي إرسال بيوصل **لكل المشتركين**.
+- **في production الـ topic لازم `mr_ashraf_updates`** (الكود بيرفض غيره)، يعني أي إرسال بيوصل **لكل المشتركين**.
   - **الطريقة الأأمن:** جرّب الأول على بيئة **مش production** بـ `mr_ashraf_testing` ونسخة اختبار من التطبيق.
   - **أو في الإنتاج:** قبل ما التطبيق يتنشر للناس، والمشتركين نسخ اختبار بس.
 - **الخطوات:**

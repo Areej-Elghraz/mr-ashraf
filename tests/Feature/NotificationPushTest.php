@@ -732,7 +732,7 @@ class NotificationPushTest extends TestCase
     {
         [, $notification] = $this->publishedProduct();
 
-        $this->enableFcm(['services.fcm.topic' => 'mr_ashraf_production']);
+        $this->enableFcm(['services.fcm.topic' => 'mr_ashraf_updates']);
         $this->assertSame(['status' => 'topic_not_allowed_for_environment'], $this->push());
         $this->artisan('notifications:push')->assertFailed();
 
@@ -748,10 +748,10 @@ class NotificationPushTest extends TestCase
         $this->assertSame([PlatformNotification::PUSH_PENDING, 0, null], $this->state($notification));
 
         // Production + production topic is allowed (still faked here).
-        $this->enableFcm(['services.fcm.topic' => 'mr_ashraf_production']);
+        $this->enableFcm(['services.fcm.topic' => 'mr_ashraf_updates']);
         $this->fcmResponds(Http::response(['name' => 'm']));
         $this->push();
-        Http::assertSent(fn (Request $request) => $request['message']['topic'] === 'mr_ashraf_production');
+        Http::assertSent(fn (Request $request) => $request['message']['topic'] === 'mr_ashraf_updates');
     }
 
     public function test_missing_configuration_blocks_without_leaking_secrets(): void
@@ -1020,7 +1020,7 @@ class NotificationPushTest extends TestCase
             }
         }
 
-        $this->assertSame('mr_ashraf_production', $config['push']['production_topic']);
+        $this->assertSame('mr_ashraf_updates', $config['push']['production_topic']);
         $this->assertSame('mr_ashraf_testing', $config['push']['testing_topic']);
     }
 

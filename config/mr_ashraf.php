@@ -320,7 +320,7 @@ return [
         'stale_sending_minutes' => (int) env('PUSH_STALE_SENDING_MINUTES', 5),
         'run_deadline_seconds' => (int) env('PUSH_RUN_DEADLINE_SECONDS', 45),
         'breaker_failures' => (int) env('PUSH_BREAKER_FAILURES', 3),
-        'production_topic' => 'mr_ashraf_production',
+        'production_topic' => 'mr_ashraf_updates',
         'testing_topic' => 'mr_ashraf_testing',
         'android_channel_id' => env('FCM_ANDROID_CHANNEL_ID', 'mr_ashraf_notifications'),
         'ios_sound' => env('FCM_IOS_SOUND', 'default'),

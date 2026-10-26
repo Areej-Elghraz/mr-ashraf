@@ -115,11 +115,11 @@ Feed إشعارات **عام ومشترك** (مفيش حسابات للمستخ�
 ### الـ Topic
 | Build | Topic |
 |---|---|
-| Production (المتجر) | `mr_ashraf_production` |
+| Production (المتجر) | `mr_ashraf_updates` |
 | Debug / Test / Staging | `mr_ashraf_testing` |
 
 - اشترك في topic **واحد بس** حسب الـ flavor (`FirebaseMessaging.instance.subscribeToTopic(...)`)، ولو الـ flavor اتغير اعمل `unsubscribeFromTopic` للتاني.
-- **مينفعش** build تجريبي يشترك في `mr_ashraf_production`.
+- **مينفعش** build تجريبي يشترك في `mr_ashraf_updates`.
 
 ### الإعداد
 - package `firebase_messaging` (+ `flutter_local_notifications` لعرض الإشعار والتطبيق مفتوح).
@@ -167,4 +167,4 @@ Feed إشعارات **عام ومشترك** (مفيش حسابات للمستخ�
 - ممكن push يوصل لعنصر اتخفى أو اتحذف بعدها بثواني ⇐ الـ 404 اللي فوق.
 
 ### الاختبار
-- استخدم build تجريبي مشترك في `mr_ashraf_testing` بس، مع سيرفر غير الـ production (`FCM_TOPIC=mr_ashraf_testing`). السيرفر بيرفض يبعت لـ `mr_ashraf_production` من أي بيئة غير الـ production.
+- استخدم build تجريبي مشترك في `mr_ashraf_testing` بس، مع سيرفر غير الـ production (`FCM_TOPIC=mr_ashraf_testing`). السيرفر بيرفض يبعت لـ `mr_ashraf_updates` من أي بيئة غير الـ production.
