@@ -19,6 +19,47 @@ return [
     ],
 
     /*
+    | Admin SPA session authentication (Sanctum stateful). Read ONLY through
+    | App\Support\AuthPolicy (bounded like the values above). `origins` are the exact React Admin
+    | origins (scheme + host [+ port]); they are also the Sanctum stateful domains and the only
+    | origins that receive CORS credentials. Disabled ⇒ no request ever becomes stateful.
+    */
+    'admin_session' => [
+        'enabled' => (bool) env('AUTH_SESSION_ENABLED', true),
+        'origins' => array_values(array_filter(array_map(
+            fn (string $origin) => rtrim(trim($origin), '/'),
+            explode(',', (string) env('ADMIN_SPA_ORIGINS', 'https://manage8.mrashraf.net'))
+        ))),
+        'idle_minutes' => env('ADMIN_SESSION_IDLE_MINUTES', 30),
+        'absolute_minutes' => env('ADMIN_SESSION_ABSOLUTE_MINUTES', 720),
+        'remember_idle_minutes' => env('ADMIN_SESSION_REMEMBER_IDLE_MINUTES', 10080),
+        'remember_absolute_minutes' => env('ADMIN_SESSION_REMEMBER_ABSOLUTE_MINUTES', 43200),
+        'pending_minutes' => env('ADMIN_SESSION_PENDING_MINUTES', 5),
+        'recent_auth_minutes' => env('ADMIN_SESSION_RECENT_AUTH_MINUTES', 10),
+        'same_site' => env('ADMIN_SESSION_SAME_SITE', 'strict'),
+    ],
+
+    /*
+    | Mandatory Email OTP for every Admin login (SPA, Bearer) and for step-up confirmation. The
+    | code lifetime, resend cooldown and attempts per code are the shared OTP settings above.
+    | Read ONLY through App\Support\AuthPolicy. `lockout_*`: wrong codes per account (all
+    | challenges) before a temporary lockout; `max_resends`: re-issues per challenge;
+    | `sends_per_hour`: codes mailed per account and hour (mail-bomb guard).
+    */
+    'login_otp' => [
+        'lockout_failures' => env('LOGIN_OTP_LOCKOUT_FAILURES', 10),
+        'lockout_minutes' => env('LOGIN_OTP_LOCKOUT_MINUTES', 15),
+        'max_resends' => env('LOGIN_OTP_MAX_RESENDS', 5),
+        'sends_per_hour' => env('LOGIN_OTP_SENDS_PER_HOUR', 6),
+    ],
+
+    /*
+    | Failed logins per identifier (any IP), on top of the per-IP `auth-login` limiter.
+    */
+    'login_identifier_max_attempts' => env('LOGIN_IDENTIFIER_MAX_ATTEMPTS', 10),
+    'login_identifier_decay_minutes' => env('LOGIN_IDENTIFIER_DECAY_MINUTES', 15),
+
+    /*
     | Product "New" window length in hours, measured from products.new_started_at
     | (App\Models\Product::isNewAt is the single definition).
     */

@@ -1,6 +1,13 @@
 <?php
 
+use App\Exceptions\AuthFlowException;
 use App\Exceptions\InvalidCursorException;
+use App\Http\Middleware\AdminAccess;
+use App\Http\Middleware\AdminSpa;
+use App\Http\Middleware\BearerOnly;
+use App\Http\Middleware\EnsureAdminSpaRequestsAreStateful;
+use App\Http\Middleware\HandleCors;
+use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -9,6 +16,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Exceptions\PostTooLargeException;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
+use Illuminate\Http\Middleware\HandleCors as BaseHandleCors;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\Http\Middleware\CheckAbilities;
@@ -31,7 +39,16 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'abilities' => CheckAbilities::class,
             'ability' => CheckForAnyAbility::class,
+            'admin.access' => AdminAccess::class,
+            'admin.spa' => AdminSpa::class,
+            'auth.bearer-only' => BearerOnly::class,
         ]);
+
+        // Admin SPA session authentication (Sanctum stateful pipeline: cookies, session, CSRF)
+        // for requests from an exact ADMIN_SPA_ORIGINS origin only; Bearer requests unchanged.
+        $middleware->api(prepend: [EnsureAdminSpaRequestsAreStateful::class]);
+        $middleware->replace(BaseHandleCors::class, HandleCors::class);
+        $middleware->api(append: [SecurityHeaders::class]);
 
         $middleware->redirectGuestsTo(fn (Request $request) => ($request->is('api/*') || $request->expectsJson()) ? null : route('login')
         );
@@ -47,6 +64,15 @@ return Application::configure(basePath: dirname(__DIR__))
                 $status = 500;
                 $message = 'حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى لاحقًا.';
                 $errors = (object) [];
+
+                // Authentication-flow outcomes carry a machine-readable errors.code.
+                if ($e instanceof AuthFlowException) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => $e->getMessage(),
+                        'errors' => $e->errors(),
+                    ], $e->getStatusCode(), $e->getHeaders());
+                }
 
                 if ($e instanceof ValidationException) {
                     $status = 422;
@@ -96,6 +122,11 @@ return Application::configure(basePath: dirname(__DIR__))
                                 default => 'الطلب غير صالح.',
                             };
                     }
+
+                    // SPA CSRF failure: fetch GET /auth/csrf once and retry the request once.
+                    if ($status === 419) {
+                        $errors = ['code' => 'CSRF_TOKEN_MISMATCH'];
+                    }
                 }
 
                 // 429 (route throttle or OTP cooldown): the ACTUAL remaining wait in seconds,
@@ -113,7 +144,7 @@ return Application::configure(basePath: dirname(__DIR__))
                     'success' => false,
                     'message' => $message,
                     'errors' => $errors,
-                ], $status);
+                ], $status, $status === 429 && $e instanceof HttpException ? $e->getHeaders() : []);
             }
         });
     })->create();

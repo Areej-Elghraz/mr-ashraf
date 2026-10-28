@@ -38,3 +38,10 @@ Schedule::command('sanctum:prune-expired --hours=24')
     ->dailyAt('03:25')
     ->timezone('UTC')
     ->withoutOverlapping(30);
+
+// Admin SPA session rows past every timeout (expiry itself is enforced per request); after the
+// token prune. Database session driver only.
+Schedule::command('auth:prune-sessions')
+    ->dailyAt('03:35')
+    ->timezone('UTC')
+    ->withoutOverlapping(30);

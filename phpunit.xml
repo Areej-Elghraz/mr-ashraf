@@ -30,6 +30,10 @@
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
+        <!-- Auth V2: production defaults, whatever a local .env sets for development. -->
+        <env name="AUTH_SESSION_ENABLED" value="true" force="true"/>
+        <env name="ADMIN_SPA_ORIGINS" value="https://manage8.mrashraf.net" force="true"/>
+        <env name="SESSION_LIFETIME" value="10080" force="true"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>

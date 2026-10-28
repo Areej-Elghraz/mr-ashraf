@@ -19,6 +19,7 @@ use App\Http\Controllers\Public\PlatformContent\SocialLinkController;
 use App\Http\Controllers\Public\ProductController;
 use App\Http\Controllers\Public\SupplierCatalogController;
 use App\Http\Controllers\Public\SupplierController;
+use App\Http\Controllers\SessionAuthController;
 use App\Http\Middleware\CatalogResponseHeaders;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Route;
@@ -27,18 +28,52 @@ Route::prefix('v1')->group(function () {
     Route::prefix('auth')->group(function () {
         // Independent per-IP budgets (login 5, forgot-password 3, verify-otp 5, reset-password 5
         // per minute): named limiters in AppServiceProvider (AUTH_RATE_LIMITS).
-        Route::post('login', [AuthController::class, 'login'])->middleware('throttle:auth-login');
         Route::post('forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:auth-forgot-password');
         Route::post('verify-otp', [AuthController::class, 'verifyOtp'])->middleware('throttle:auth-verify-otp');
         Route::post('reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:auth-reset-password');
 
-        Route::middleware(['auth:sanctum', 'abilities:refresh'])->group(function () {
+        // Legacy Bearer tokens (temporary compatibility): never reachable by the SPA session
+        // (`auth.bearer-only`), and a token pair is issued only after the Email OTP (login → login/verify).
+        Route::middleware('auth.bearer-only')->group(function () {
+            Route::post('login', [AuthController::class, 'login'])->middleware('throttle:auth-login');
+            Route::post('login/verify', [AuthController::class, 'loginVerify'])->middleware('throttle:auth-otp');
+            Route::post('login/resend', [AuthController::class, 'loginResend'])->middleware('throttle:auth-otp-resend');
+        });
+
+        Route::middleware(['auth:sanctum', 'auth.bearer-only', 'abilities:refresh'])->group(function () {
             Route::post('refresh', [AuthController::class, 'refresh']);
         });
 
-        Route::middleware(['auth:sanctum', 'abilities:access'])->group(function () {
-            Route::get('me', [AuthController::class, 'me']);
+        Route::middleware(['auth:sanctum', 'auth.bearer-only', 'abilities:access'])->group(function () {
             Route::post('logout', [AuthController::class, 'logout']);
+        });
+
+        // Admin SPA session (Sanctum stateful, exact Admin origin, CSRF on every write). The
+        // whole group shares one per-IP budget (`auth-spa`): these routes may create sessions.
+        Route::middleware(['admin.spa', 'throttle:auth-spa'])->group(function () {
+            Route::get('csrf', [SessionAuthController::class, 'csrf']);
+
+            Route::prefix('session')->group(function () {
+                Route::get('/', [SessionAuthController::class, 'show']);
+                Route::post('login', [SessionAuthController::class, 'login'])->middleware('throttle:auth-session-login');
+                // Email OTP: 5 attempts per code, 2-minute resend cooldown, per-account lockout.
+                Route::post('otp/verify', [SessionAuthController::class, 'verifyOtp'])->middleware('throttle:auth-otp');
+                Route::post('otp/resend', [SessionAuthController::class, 'resendOtp'])->middleware('throttle:auth-otp-resend');
+                Route::post('logout', [SessionAuthController::class, 'logout']);
+
+                Route::middleware(['auth:sanctum', 'admin.access'])->group(function () {
+                    Route::post('confirm/otp', [SessionAuthController::class, 'sendStepUpOtp'])->middleware('throttle:auth-otp-resend');
+                    Route::post('confirm', [SessionAuthController::class, 'confirm'])->middleware('throttle:auth-session-confirm');
+                    Route::post('logout-all', [SessionAuthController::class, 'logoutAll'])->middleware('throttle:auth-sensitive');
+                });
+            });
+        });
+
+        // Both credentials: a Bearer `access` token or a full (Email-OTP-verified) SPA session.
+        Route::middleware(['auth:sanctum', 'admin.access'])->group(function () {
+            Route::get('me', [AuthController::class, 'me']);
+
+            // Wrong current passwords are limited per account (AuthService::checkCurrentPassword).
             Route::post('change-password', [AuthController::class, 'changePassword']);
 
             // Initiation
@@ -114,7 +149,7 @@ Route::prefix('v1')->group(function () {
     });
 
     // Admin Routes
-    Route::prefix('admin')->middleware(['auth:sanctum', 'abilities:access'])->group(function () {
+    Route::prefix('admin')->middleware(['auth:sanctum', 'admin.access'])->group(function () {
         Route::get('dashboard/statistics', [DashboardStatisticController::class, 'index']);
 
         Route::get('governorates', [GovernorateController::class, 'index']);

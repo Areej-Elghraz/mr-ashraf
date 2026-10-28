@@ -41,6 +41,75 @@ final class AuthPolicy
         return self::bounded('mr_ashraf.auth_tokens.refresh_expiration_days', 14, 1, 90);
     }
 
+    /** Admin SPA session idle timeout (sliding, genuine activity only). */
+    public static function sessionIdleSeconds(bool $remember): int
+    {
+        return $remember
+            ? self::bounded('mr_ashraf.admin_session.remember_idle_minutes', 10080, 5, 43200) * 60
+            : self::bounded('mr_ashraf.admin_session.idle_minutes', 30, 1, 1440) * 60;
+    }
+
+    /** Admin SPA session absolute lifetime (fixed at full authentication, never extended). */
+    public static function sessionAbsoluteSeconds(bool $remember): int
+    {
+        return $remember
+            ? self::bounded('mr_ashraf.admin_session.remember_absolute_minutes', 43200, 60, 129600) * 60
+            : self::bounded('mr_ashraf.admin_session.absolute_minutes', 720, 5, 2880) * 60;
+    }
+
+    /** Lifetime of a password-verified session waiting for its Email OTP. */
+    public static function pendingSessionSeconds(): int
+    {
+        return self::bounded('mr_ashraf.admin_session.pending_minutes', 5, 1, 15) * 60;
+    }
+
+    /** How long a password + Email OTP confirmation counts as "recent" (Logout All). */
+    public static function recentAuthSeconds(): int
+    {
+        return self::bounded('mr_ashraf.admin_session.recent_auth_minutes', 10, 1, 60) * 60;
+    }
+
+    /** Session cookie SameSite: only "strict" or "lax"; anything else is "strict". */
+    public static function sessionSameSite(): string
+    {
+        $value = strtolower(trim((string) config('mr_ashraf.admin_session.same_site')));
+
+        return $value === 'lax' ? 'lax' : 'strict';
+    }
+
+    /** Wrong Email OTP codes per account (all challenges) within the lockout window before a lockout. */
+    public static function loginOtpLockoutFailures(): int
+    {
+        return self::bounded('mr_ashraf.login_otp.lockout_failures', 10, 3, 50);
+    }
+
+    public static function loginOtpLockoutSeconds(): int
+    {
+        return self::bounded('mr_ashraf.login_otp.lockout_minutes', 15, 1, 1440) * 60;
+    }
+
+    /** Re-issues (resend) allowed for one login / step-up challenge. */
+    public static function loginOtpMaxResends(): int
+    {
+        return self::bounded('mr_ashraf.login_otp.max_resends', 5, 0, 20);
+    }
+
+    /** Login / step-up codes mailed per account and hour. */
+    public static function loginOtpSendsPerHour(): int
+    {
+        return self::bounded('mr_ashraf.login_otp.sends_per_hour', 6, 2, 60);
+    }
+
+    public static function loginIdentifierMaxAttempts(): int
+    {
+        return self::bounded('mr_ashraf.login_identifier_max_attempts', 10, 3, 100);
+    }
+
+    public static function loginIdentifierDecaySeconds(): int
+    {
+        return self::bounded('mr_ashraf.login_identifier_decay_minutes', 15, 1, 1440) * 60;
+    }
+
     private static function bounded(string $key, int $default, int $min, int $max): int
     {
         $value = config($key);

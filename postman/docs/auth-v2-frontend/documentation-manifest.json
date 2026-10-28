@@ -1,0 +1,2757 @@
+{
+  "requestCount": 160,
+  "responseCount": 164,
+  "requests": [
+    {
+      "step": "00.01",
+      "name": "00.01 GET /auth/csrf — health & configuration check (resets the runtime state) → 200",
+      "route": "GET auth/csrf",
+      "folder": [
+        "00 – Setup & Health Checks"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0001",
+          "name": "GET /auth/csrf — health & configuration check (resets the runtime state) → 200",
+          "code": 200,
+          "sha256": "1ce2936fb15782eeff2a2cb3dbd27986737a8b22b9897ba52d79ac5cdbf0b473"
+        }
+      ]
+    },
+    {
+      "step": "00.02",
+      "name": "00.02 GET /auth/session — guest: not authenticated → 401",
+      "route": "GET auth/session",
+      "folder": [
+        "00 – Setup & Health Checks"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0002",
+          "name": "GET /auth/session — guest: not authenticated → 401",
+          "code": 401,
+          "sha256": "17a80f671c2f22a019c7016764c970389e8b7064f788d8112127db89a08c726c"
+        }
+      ]
+    },
+    {
+      "step": "00.03",
+      "name": "00.03 GET /auth/me — no token → 401",
+      "route": "GET auth/me",
+      "folder": [
+        "00 – Setup & Health Checks"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0003",
+          "name": "GET /auth/me — no token → 401",
+          "code": 401,
+          "sha256": "497cd606f92ec19cbac80bed3b303d5ddf6cc9622c9e7d70ebffbb28cf607a92"
+        }
+      ]
+    },
+    {
+      "step": "01.01",
+      "name": "01.01 GET /auth/csrf — device a: CSRF bootstrap → 200",
+      "route": "GET auth/csrf",
+      "folder": [
+        "01 – SPA Session Login"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0004",
+          "name": "GET /auth/csrf — device a: CSRF bootstrap → 200",
+          "code": 200,
+          "sha256": "f01c8492c7a4b8efa9138026fff3560233f902a82b21a90bd892f664bbf97041"
+        }
+      ]
+    },
+    {
+      "step": "01.02",
+      "name": "[SPA-LOGIN] 01.02 POST /auth/session/login — device a: password step (Remember Me OFF) → Email OTP mailed → 200",
+      "route": "POST auth/session/login",
+      "folder": [
+        "01 – SPA Session Login"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0005",
+          "name": "[SPA-LOGIN] POST /auth/session/login — device a: password step (Remember Me OFF) → Email OTP mailed → 200",
+          "code": 200,
+          "sha256": "d30f2af578226388233c601a340d0fe00494ae3c3ce4a73631e22102ec1581b1"
+        }
+      ]
+    },
+    {
+      "step": "01.03",
+      "name": "01.03 GET /admin/products — device a: pending OTP is not authenticated → 401",
+      "route": "GET admin/products",
+      "folder": [
+        "01 – SPA Session Login"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0006",
+          "name": "GET /admin/products — device a: pending OTP is not authenticated → 401",
+          "code": 401,
+          "sha256": "c59ae3ac2c095f8dcf84d0436d3f2703ecea11b398ee4e5c5c9c07e952eeca48"
+        }
+      ]
+    },
+    {
+      "step": "02.01",
+      "name": "02.01 GET /auth/csrf — CSRF bootstrap → 200",
+      "route": "GET auth/csrf",
+      "folder": [
+        "02 – Email OTP Challenge"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0007",
+          "name": "GET /auth/csrf — CSRF bootstrap → 200",
+          "code": 200,
+          "sha256": "479304a7df8fbe4ac879507eda24544195a4f4767d3847aa2fb075b718e16818"
+        }
+      ]
+    },
+    {
+      "step": "02.02",
+      "name": "[SPA-LOGIN] 02.02 POST /auth/session/login — password step: Email OTP mailed to the account address → 200",
+      "route": "POST auth/session/login",
+      "folder": [
+        "02 – Email OTP Challenge"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0008",
+          "name": "[SPA-LOGIN] POST /auth/session/login — password step: Email OTP mailed to the account address → 200",
+          "code": 200,
+          "sha256": "335ad990dab045a24202fadc0a5401ef7605d0d074c3e88241ca2fdf9b90dd8d"
+        }
+      ]
+    },
+    {
+      "step": "02.03",
+      "name": "02.03 GET /auth/session — pending login is not authenticated (OTP_REQUIRED + countdowns) → 401",
+      "route": "GET auth/session",
+      "folder": [
+        "02 – Email OTP Challenge"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0009",
+          "name": "GET /auth/session — pending login is not authenticated (OTP_REQUIRED + countdowns) → 401",
+          "code": 401,
+          "sha256": "a9a32a15d70816b25f6fbfb95e29f121b4eda576dcc1203f367f5ce4129a9f98"
+        }
+      ]
+    },
+    {
+      "step": "02.04",
+      "name": "02.04 GET /admin/products — admin route during the pending login → 401",
+      "route": "GET admin/products",
+      "folder": [
+        "02 – Email OTP Challenge"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0010",
+          "name": "GET /admin/products — admin route during the pending login → 401",
+          "code": 401,
+          "sha256": "da704eebe5d68adac480a40f91d6790e48bcc48733f326d99fe1fad84e6738c0"
+        }
+      ]
+    },
+    {
+      "step": "02.05",
+      "name": "02.05 GET /auth/me — profile during the pending login → 401",
+      "route": "GET auth/me",
+      "folder": [
+        "02 – Email OTP Challenge"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0011",
+          "name": "GET /auth/me — profile during the pending login → 401",
+          "code": 401,
+          "sha256": "4597424d00279c383f737d68c9d23245de4e04821e4de6693e8b39d5cb7ce4b9"
+        }
+      ]
+    },
+    {
+      "step": "02.06",
+      "name": "[SPA-LOGIN] 02.06 POST /auth/session/otp/verify — code that is not 6 digits → 422",
+      "route": "POST auth/session/otp/verify",
+      "folder": [
+        "02 – Email OTP Challenge"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0012",
+          "name": "[SPA-LOGIN] POST /auth/session/otp/verify — code that is not 6 digits → 422",
+          "code": 422,
+          "sha256": "7b7872d078858e64ee4a6de668a26128dfa25e6c3f447ea25c421beeb550162f"
+        },
+        {
+          "index": 2,
+          "anchor": "example-0013",
+          "name": "[SPA-LOGIN] POST /auth/session/otp/verify — code that is not 6 digits → 422",
+          "code": 422,
+          "sha256": "7b7872d078858e64ee4a6de668a26128dfa25e6c3f447ea25c421beeb550162f"
+        }
+      ]
+    },
+    {
+      "step": "02.07",
+      "name": "[SPA-LOGIN] 02.07 POST /auth/session/otp/verify — wrong code (counts one of 5 attempts) → 422",
+      "route": "POST auth/session/otp/verify",
+      "folder": [
+        "02 – Email OTP Challenge"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0014",
+          "name": "[SPA-LOGIN] POST /auth/session/otp/verify — wrong code (counts one of 5 attempts) → 422",
+          "code": 422,
+          "sha256": "199a4f565ba7ae80957b52933fb1d43395f9fa1c64edf86a053a09e9ca3731ea"
+        }
+      ]
+    },
+    {
+      "step": "02.08",
+      "name": "[SPA-LOGIN] 02.08 POST /auth/session/otp/resend — immediate resend: 2-minute cooldown → 429",
+      "route": "POST auth/session/otp/resend",
+      "folder": [
+        "02 – Email OTP Challenge"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0015",
+          "name": "[SPA-LOGIN] POST /auth/session/otp/resend — immediate resend: 2-minute cooldown → 429",
+          "code": 429,
+          "sha256": "c87ad2c23d0452feea2e9abb2aca6c7216ddb5fa8ae94380f2d803bb8dc4787d"
+        }
+      ]
+    },
+    {
+      "step": "02.09",
+      "name": "[SPA-LOGIN] 02.09 POST /auth/session/otp/verify — MANUAL: the e-mailed code → full session (new session id + CSRF token) → 200",
+      "route": "POST auth/session/otp/verify",
+      "folder": [
+        "02 – Email OTP Challenge"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0016",
+          "name": "[SPA-LOGIN] POST /auth/session/otp/verify — MANUAL: the e-mailed code → full session (new session id + CSRF token) → 200",
+          "code": 200,
+          "sha256": "7b7491bd45799020048f89d753e152d618709b164d13ba46f322e781a3ba8e50"
+        }
+      ]
+    },
+    {
+      "step": "02.10",
+      "name": "02.10 GET /auth/session — full session after the code → 200",
+      "route": "GET auth/session",
+      "folder": [
+        "02 – Email OTP Challenge"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0017",
+          "name": "GET /auth/session — full session after the code → 200",
+          "code": 200,
+          "sha256": "1ee8de6e2bccc23adeaa49e903705af413de963da56a9dba025b975e7f76a01e"
+        }
+      ]
+    },
+    {
+      "step": "02.11",
+      "name": "02.11 GET /admin/products — admin route with the new session → 200",
+      "route": "GET admin/products",
+      "folder": [
+        "02 – Email OTP Challenge"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0018",
+          "name": "GET /admin/products — admin route with the new session → 200",
+          "code": 200,
+          "sha256": "360a5d03b07caf287ed626206f23dbf8321252f6d0364606c65ff30d4ecc05ea"
+        }
+      ]
+    },
+    {
+      "step": "03.01",
+      "name": "[SPA-LOGIN] 03.01 POST /auth/session/otp/verify — device a: wrong code (one of 5 attempts) → 422",
+      "route": "POST auth/session/otp/verify",
+      "folder": [
+        "03 – Email OTP Login & Multi-device"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0019",
+          "name": "[SPA-LOGIN] POST /auth/session/otp/verify — device a: wrong code (one of 5 attempts) → 422",
+          "code": 422,
+          "sha256": "e8246a503ca45465bd31ea2d442e4853d5b8c9dc27046e671bd212df7191fce8"
+        }
+      ]
+    },
+    {
+      "step": "03.02",
+      "name": "[SPA-LOGIN] 03.02 POST /auth/session/otp/verify — device a: email OTP code → full session (new session id + CSRF token) → 200",
+      "route": "POST auth/session/otp/verify",
+      "folder": [
+        "03 – Email OTP Login & Multi-device"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0020",
+          "name": "[SPA-LOGIN] POST /auth/session/otp/verify — device a: email OTP code → full session (new session id + CSRF token) → 200",
+          "code": 200,
+          "sha256": "cd92eb4391145e9f916143b9706d05ca5f11bd0168addea428250e65b12c2e07"
+        }
+      ]
+    },
+    {
+      "step": "03.03",
+      "name": "03.03 GET /auth/csrf — device b: CSRF bootstrap → 200",
+      "route": "GET auth/csrf",
+      "folder": [
+        "03 – Email OTP Login & Multi-device"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0021",
+          "name": "GET /auth/csrf — device b: CSRF bootstrap → 200",
+          "code": 200,
+          "sha256": "41b26228534d2d5f77877a720ffb92fe73fd5fdb8bed395d038a6ade9c418df2"
+        }
+      ]
+    },
+    {
+      "step": "03.04",
+      "name": "[SPA-LOGIN] 03.04 POST /auth/session/login — device b: password step (Remember Me ON) → 200",
+      "route": "POST auth/session/login",
+      "folder": [
+        "03 – Email OTP Login & Multi-device"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0022",
+          "name": "[SPA-LOGIN] POST /auth/session/login — device b: password step (Remember Me ON) → 200",
+          "code": 200,
+          "sha256": "c12879ee7f3b269126a35d75e80de523afea090c0371ec61ddfbd8f2b16b9b06"
+        }
+      ]
+    },
+    {
+      "step": "03.05",
+      "name": "[SPA-LOGIN] 03.05 POST /auth/session/otp/verify — device b: email OTP code → second simultaneous session → 200",
+      "route": "POST auth/session/otp/verify",
+      "folder": [
+        "03 – Email OTP Login & Multi-device"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0023",
+          "name": "[SPA-LOGIN] POST /auth/session/otp/verify — device b: email OTP code → second simultaneous session → 200",
+          "code": 200,
+          "sha256": "7f2344a7efe748f589d8ef293baebdf98f6f4d75ce62c6ffd2fbe811e8b51ac7"
+        }
+      ]
+    },
+    {
+      "step": "03.06",
+      "name": "03.06 GET /admin/products — device a still signed in (multi-device) → 200",
+      "route": "GET admin/products",
+      "folder": [
+        "03 – Email OTP Login & Multi-device"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0024",
+          "name": "GET /admin/products — device a still signed in (multi-device) → 200",
+          "code": 200,
+          "sha256": "ad7e12b3968c05a7d9cd8fcf141a966240fe5df6530ada880f2c19b6161ae916"
+        }
+      ]
+    },
+    {
+      "step": "04.01",
+      "name": "04.01 GET /auth/session — device a: session status (passive) → 200",
+      "route": "GET auth/session",
+      "folder": [
+        "04 – Session Management"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0025",
+          "name": "GET /auth/session — device a: session status (passive) → 200",
+          "code": 200,
+          "sha256": "7e2aa1ecc7010513a7c543d83a7f3517a545bb912fc17b0692b5781e433b2f4a"
+        }
+      ]
+    },
+    {
+      "step": "04.02",
+      "name": "04.02 GET /admin/products — device a: admin read with the session → 200",
+      "route": "GET admin/products",
+      "folder": [
+        "04 – Session Management"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0026",
+          "name": "GET /admin/products — device a: admin read with the session → 200",
+          "code": 200,
+          "sha256": "233af5bf1a6f60ff0640f213c79837be16fc356e3e8b971b109e6723ba8eba5d"
+        }
+      ]
+    },
+    {
+      "step": "04.03",
+      "name": "04.03 GET /auth/me — device a: profile with the session → 200",
+      "route": "GET auth/me",
+      "folder": [
+        "04 – Session Management"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0027",
+          "name": "GET /auth/me — device a: profile with the session → 200",
+          "code": 200,
+          "sha256": "9bd15ab2cd0d295f23cae1277218d8c5a9f294217eb4b268477819c6ef61f72e"
+        }
+      ]
+    },
+    {
+      "step": "04.04",
+      "name": "04.04 GET /admin/products — device a: passive request (X-Passive-Request: 1, no idle extension) → 200",
+      "route": "GET admin/products",
+      "folder": [
+        "04 – Session Management"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0028",
+          "name": "GET /admin/products — device a: passive request (X-Passive-Request: 1, no idle extension) → 200",
+          "code": 200,
+          "sha256": "7e8d93f8181b7e2ae4b5295d845d49e42ad438392ba7add849571a9f0e4a16d2"
+        }
+      ]
+    },
+    {
+      "step": "04.05",
+      "name": "[SPA-LOGIN] 04.05 POST /admin/categories — device a: admin write without CSRF → 419",
+      "route": "POST admin/categories",
+      "folder": [
+        "04 – Session Management"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0029",
+          "name": "[SPA-LOGIN] POST /admin/categories — device a: admin write without CSRF → 419",
+          "code": 419,
+          "sha256": "f574391bb79b18532f14f8bfd3ef59c2b796aa17bcd16f2a899ef567ad5014fe"
+        }
+      ]
+    },
+    {
+      "step": "04.06",
+      "name": "[SPA-LOGIN] 04.06 POST /admin/categories — device a: the pre-login CSRF token is dead → 419",
+      "route": "POST admin/categories",
+      "folder": [
+        "04 – Session Management"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0030",
+          "name": "[SPA-LOGIN] POST /admin/categories — device a: the pre-login CSRF token is dead → 419",
+          "code": 419,
+          "sha256": "5445cd964d3a296425d3c1a771d841f2ba3624db3c22901f9f0309a06ce1c174"
+        }
+      ]
+    },
+    {
+      "step": "04.07",
+      "name": "[SPA-LOGIN] 04.07 POST /admin/categories — device a: valid CSRF reaches validation (nothing created) → 422",
+      "route": "POST admin/categories",
+      "folder": [
+        "04 – Session Management"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0031",
+          "name": "[SPA-LOGIN] POST /admin/categories — device a: valid CSRF reaches validation (nothing created) → 422",
+          "code": 422,
+          "sha256": "46ec9adcc64aaff89db5e5b9e804d30aa6153b4f061a4dc3339e7d8b21c0c20f"
+        }
+      ]
+    },
+    {
+      "step": "04.08",
+      "name": "[SPA-LOGIN] 04.08 POST /auth/session/logout — device a: logout THIS device only → 200",
+      "route": "POST auth/session/logout",
+      "folder": [
+        "04 – Session Management"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0032",
+          "name": "[SPA-LOGIN] POST /auth/session/logout — device a: logout THIS device only → 200",
+          "code": 200,
+          "sha256": "71460f5893bb15ff92a24e6e09db7b1b12f014a21ef1d3dcce323d5580390237"
+        }
+      ]
+    },
+    {
+      "step": "04.09",
+      "name": "04.09 GET /admin/products — device a: signed out → 401",
+      "route": "GET admin/products",
+      "folder": [
+        "04 – Session Management"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0033",
+          "name": "GET /admin/products — device a: signed out → 401",
+          "code": 401,
+          "sha256": "ac2be5a50073d81df0a15d8c313ebd8f6404c922453c838b19963983f9dc6ddf"
+        }
+      ]
+    },
+    {
+      "step": "04.10",
+      "name": "04.10 GET /admin/products — device b: unaffected by device a logout → 200",
+      "route": "GET admin/products",
+      "folder": [
+        "04 – Session Management"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0034",
+          "name": "GET /admin/products — device b: unaffected by device a logout → 200",
+          "code": 200,
+          "sha256": "c77c86cb56c419b6b74fe62db7e93a0a188f45f09ef5b78756d221f230f041e7"
+        }
+      ]
+    },
+    {
+      "step": "04.11",
+      "name": "04.11 GET /auth/session — device b is signed in (run the device b login first) → 200",
+      "route": "GET auth/session",
+      "folder": [
+        "04 – Session Management"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0035",
+          "name": "GET /auth/session — device b is signed in (run the device b login first) → 200",
+          "code": 200,
+          "sha256": "6eb27309ba05a67a90fc3caeb913fcea46ec87ad199ffc0bd8681743e4f536d0"
+        }
+      ]
+    },
+    {
+      "step": "04.12",
+      "name": "[SPA-SESSION] 04.12 POST /auth/session/confirm — step-up with a wrong password (counts toward the account lockout) → 422",
+      "route": "POST auth/session/confirm",
+      "folder": [
+        "04 – Session Management"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0036",
+          "name": "[SPA-SESSION] POST /auth/session/confirm — step-up with a wrong password (counts toward the account lockout) → 422",
+          "code": 422,
+          "sha256": "86d75d16ef32f5332da91eb2e747bc057cdaa74522894b681c4f426e308656e3"
+        }
+      ]
+    },
+    {
+      "step": "04.13",
+      "name": "[SPA-SESSION] 04.13 POST /auth/session/confirm/otp — step-up: Email OTP mailed (type it into step_up_otp) → 200",
+      "route": "POST auth/session/confirm/otp",
+      "folder": [
+        "04 – Session Management"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0037",
+          "name": "[SPA-SESSION] POST /auth/session/confirm/otp — step-up: Email OTP mailed (type it into step_up_otp) → 200",
+          "code": 200,
+          "sha256": "1440cc36ae19f94e0d3d36e7a563b128019e8ecc29817720d28151a339fadeec"
+        }
+      ]
+    },
+    {
+      "step": "04.14",
+      "name": "[SPA-SESSION] 04.14 POST /auth/session/confirm — step-up with a wrong code (right password) → 422",
+      "route": "POST auth/session/confirm",
+      "folder": [
+        "04 – Session Management"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0038",
+          "name": "[SPA-SESSION] POST /auth/session/confirm — step-up with a wrong code (right password) → 422",
+          "code": 422,
+          "sha256": "a6d01e2fd7096eab376930856d711c551faac7827dba2f8c87bf1dc8e502360a"
+        }
+      ]
+    },
+    {
+      "step": "04.15",
+      "name": "[SPA-SESSION] 04.15 POST /auth/session/confirm — step-up: password + email OTP → 200",
+      "route": "POST auth/session/confirm",
+      "folder": [
+        "04 – Session Management"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0039",
+          "name": "[SPA-SESSION] POST /auth/session/confirm — step-up: password + email OTP → 200",
+          "code": 200,
+          "sha256": "3c1aff2c92c599db4550cacdb0dbcbde2dc9e4850b1c9bf0264c9a69bc97c9b9"
+        }
+      ]
+    },
+    {
+      "step": "04.16",
+      "name": "[SPA-SESSION] 04.16 POST /auth/session/logout-all — Logout All (every session and token, this one included) → 200",
+      "route": "POST auth/session/logout-all",
+      "folder": [
+        "04 – Session Management"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0040",
+          "name": "[SPA-SESSION] POST /auth/session/logout-all — Logout All (every session and token, this one included) → 200",
+          "code": 200,
+          "sha256": "8b40f9cec383d166b9e03e009c0229063504ba9efcf1274f77f82d7a60844aa3"
+        }
+      ]
+    },
+    {
+      "step": "04.17",
+      "name": "04.17 GET /admin/products — device b: revoked → 401",
+      "route": "GET admin/products",
+      "folder": [
+        "04 – Session Management"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0041",
+          "name": "GET /admin/products — device b: revoked → 401",
+          "code": 401,
+          "sha256": "5e1388141cb6ec8595560933a7fb6c0a4a36f4341ad580943342a9864ea11f8f"
+        }
+      ]
+    },
+    {
+      "step": "04.18",
+      "name": "04.18 GET /auth/me — Bearer access token revoked by Logout All → 401",
+      "route": "GET auth/me",
+      "folder": [
+        "04 – Session Management"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0042",
+          "name": "GET /auth/me — Bearer access token revoked by Logout All → 401",
+          "code": 401,
+          "sha256": "aec230916fb3b9e5fca09d8828dfbd08bc02f511168ab8f8b9e434032cbc5960"
+        }
+      ]
+    },
+    {
+      "step": "05.01",
+      "name": "[SETUP] 05.01 POST /auth/login — admin login (email or phone from the environment) — password step (Email OTP mailed) → 200",
+      "route": "POST auth/login",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0043",
+          "name": "[SETUP] POST /auth/login — admin login (email or phone from the environment) — password step (Email OTP mailed) → 200",
+          "code": 200,
+          "sha256": "20769a1e22681d926888245d6cb8d997f9e664e8f36fcad8812d32f8d69bf381"
+        }
+      ]
+    },
+    {
+      "step": "05.02",
+      "name": "[SETUP] 05.02 POST /auth/login/verify — admin login (email or phone from the environment) — email OTP step (token pair) → 200",
+      "route": "POST auth/login/verify",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0044",
+          "name": "[SETUP] POST /auth/login/verify — admin login (email or phone from the environment) — email OTP step (token pair) → 200",
+          "code": 200,
+          "sha256": "8ca1945ba0515197c26e32a53cde32566d8265a9b078e64f15897d99bce1021c"
+        }
+      ]
+    },
+    {
+      "step": "05.03",
+      "name": "05.03 GET /auth/me — current Admin with the access token → 200",
+      "route": "GET auth/me",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0045",
+          "name": "GET /auth/me — current Admin with the access token → 200",
+          "code": 200,
+          "sha256": "aae4f17993ac47973e1ad1a001df72142650b7484a9e433239f52778c8f5ccc8"
+        }
+      ]
+    },
+    {
+      "step": "05.04",
+      "name": "[SAFE] 05.04 POST /auth/login — missing identifier and password → 422",
+      "route": "POST auth/login",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0046",
+          "name": "[SAFE] POST /auth/login — missing identifier and password → 422",
+          "code": 422,
+          "sha256": "61e08a6cb63e14032851c00147bdf2c824a4fd7da0c10dda235004efc7e432c7"
+        }
+      ]
+    },
+    {
+      "step": "05.05",
+      "name": "[SAFE] 05.05 POST /auth/login — unknown account / wrong password (same answer, no enumeration) → 422",
+      "route": "POST auth/login",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0047",
+          "name": "[SAFE] POST /auth/login — unknown account / wrong password (same answer, no enumeration) → 422",
+          "code": 422,
+          "sha256": "1dd690d908963ba0225cba38bb3f5131d4b99353f0ee4a89aa67ca3f0120e92b"
+        }
+      ]
+    },
+    {
+      "step": "05.06",
+      "name": "[SAFE] 05.06 POST /auth/login/verify — unknown / expired OTP challenge (no token) → 401",
+      "route": "POST auth/login/verify",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0048",
+          "name": "[SAFE] POST /auth/login/verify — unknown / expired OTP challenge (no token) → 401",
+          "code": 401,
+          "sha256": "c11e3201c054e0c1edbe48195530b8dca54cc48993d44161b3ae59426d1ee34f"
+        }
+      ]
+    },
+    {
+      "step": "05.07",
+      "name": "[SAFE] 05.07 POST /auth/login/verify — code that is not 6 digits → 422",
+      "route": "POST auth/login/verify",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0049",
+          "name": "[SAFE] POST /auth/login/verify — code that is not 6 digits → 422",
+          "code": 422,
+          "sha256": "f972085956c807f4bee802b6feed08fe4ba5a4117b702328cf8f3982a27f6c76"
+        }
+      ]
+    },
+    {
+      "step": "05.08",
+      "name": "[SAFE] 05.08 POST /auth/login/resend — resend for an unknown OTP challenge (no e-mail sent) → 401",
+      "route": "POST auth/login/resend",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0050",
+          "name": "[SAFE] POST /auth/login/resend — resend for an unknown OTP challenge (no e-mail sent) → 401",
+          "code": 401,
+          "sha256": "e782b723f5fe6072ff2c18b12a908af9abba1f045b31396a06b5db962e65660a"
+        }
+      ]
+    },
+    {
+      "step": "05.09",
+      "name": "05.09 GET /auth/me — malformed / unknown token → 401",
+      "route": "GET auth/me",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0051",
+          "name": "GET /auth/me — malformed / unknown token → 401",
+          "code": 401,
+          "sha256": "24b6ff0d078b09b960c7d5e66f196df09f5750b8bd26c9fe12d0fc9eb4d90cee"
+        }
+      ]
+    },
+    {
+      "step": "05.10",
+      "name": "05.10 GET /auth/me — refresh token on an access route → 403",
+      "route": "GET auth/me",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0052",
+          "name": "GET /auth/me — refresh token on an access route → 403",
+          "code": 403,
+          "sha256": "f6cee42438030d6f96870c4978715b3fb827010d789e7cdf10d9703d262eae61"
+        }
+      ]
+    },
+    {
+      "step": "05.11",
+      "name": "[SAFE] 05.11 POST /auth/refresh — access token instead of the refresh token (rejected before rotation) → 403",
+      "route": "POST auth/refresh",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0053",
+          "name": "[SAFE] POST /auth/refresh — access token instead of the refresh token (rejected before rotation) → 403 · captured from the Laravel test stack (not Postman) — recapture to confirm",
+          "code": 403,
+          "sha256": "ed4245684af84f7f400e4d4ed19ec4376b35a2df50b66b14fbdad5e81b07a9af"
+        }
+      ]
+    },
+    {
+      "step": "05.12",
+      "name": "[SAFE] 05.12 POST /auth/refresh — no token → 401",
+      "route": "POST auth/refresh",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0054",
+          "name": "[SAFE] POST /auth/refresh — no token → 401",
+          "code": 401,
+          "sha256": "f9f113c08839d2ff038a673a4eb96feb1c7778bff5cff3ee32f2d8f8e6562f11"
+        }
+      ]
+    },
+    {
+      "step": "05.13",
+      "name": "[SAFE] 05.13 POST /auth/logout — no token → 401",
+      "route": "POST auth/logout",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0055",
+          "name": "[SAFE] POST /auth/logout — no token → 401",
+          "code": 401,
+          "sha256": "42b454051dd760897b0d9307b7eb91ca855f3fa6c92e5c80d7b2e29ab257597d"
+        }
+      ]
+    },
+    {
+      "step": "05.14",
+      "name": "[SAFE] 05.14 POST /auth/logout — refresh token (wrong ability, nothing revoked) → 403",
+      "route": "POST auth/logout",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0056",
+          "name": "[SAFE] POST /auth/logout — refresh token (wrong ability, nothing revoked) → 403",
+          "code": 403,
+          "sha256": "ea0defe182061b837ec8f05849c87bdffd44817ca95b5f190da929fee3c14e23"
+        }
+      ]
+    },
+    {
+      "step": "05.15",
+      "name": "05.15 GET /admin/dashboard/statistics — admin route without a token → 401",
+      "route": "GET admin/dashboard/statistics",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0057",
+          "name": "GET /admin/dashboard/statistics — admin route without a token → 401",
+          "code": 401,
+          "sha256": "220e63c6db93aeb39e4c1ff26a92446bad15b518a6ad95f3af91a026f0061d00"
+        }
+      ]
+    },
+    {
+      "step": "05.16",
+      "name": "05.16 GET /admin/dashboard/statistics — admin route with the refresh token → 403",
+      "route": "GET admin/dashboard/statistics",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0058",
+          "name": "GET /admin/dashboard/statistics — admin route with the refresh token → 403",
+          "code": 403,
+          "sha256": "c1169fcc8468eaeae582f11d62fff6523a05dbce0fef14834033b616deab58ba"
+        }
+      ]
+    },
+    {
+      "step": "05.17",
+      "name": "05.17 GET /admin/products — admin route with a malformed token → 401",
+      "route": "GET admin/products",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0059",
+          "name": "GET /admin/products — admin route with a malformed token → 401",
+          "code": 401,
+          "sha256": "b074aeabdad6aa6e7964c5b2a2451d7f9130fd5c775d9d4ca181a6eb4aefcc1e"
+        }
+      ]
+    },
+    {
+      "step": "05.18",
+      "name": "[SAFE] 05.18 POST /admin/categories — write route without a token (rejected before validation) → 401",
+      "route": "POST admin/categories",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0060",
+          "name": "[SAFE] POST /admin/categories — write route without a token (rejected before validation) → 401",
+          "code": 401,
+          "sha256": "53166cde32672781a30c4e3827e63e43d4b5732111aa53076eaf005096f27034"
+        }
+      ]
+    },
+    {
+      "step": "05.19",
+      "name": "[SAFE] 05.19 DELETE /admin/products/{{missing_id}}/force — destructive route without a token → 401",
+      "route": "DELETE admin/products/{{missing_id}}/force",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0061",
+          "name": "[SAFE] DELETE /admin/products/{{missing_id}}/force — destructive route without a token → 401",
+          "code": 401,
+          "sha256": "a78e8f69a48aa23499b407ba2c46bc76d556320dcbdc65ff224e72aea181ae22"
+        }
+      ]
+    },
+    {
+      "step": "05.20",
+      "name": "[SESSION] 05.20 POST /auth/refresh — rotate the pair → 200",
+      "route": "POST auth/refresh",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0062",
+          "name": "[SESSION] POST /auth/refresh — rotate the pair → 200",
+          "code": 200,
+          "sha256": "dc8fd008e8ce8d1e62cb6935a88de660f5604c8bc3c472b3d79db957df3f9b9c"
+        }
+      ]
+    },
+    {
+      "step": "05.21",
+      "name": "05.21 GET /auth/me — old access token is revoked → 401",
+      "route": "GET auth/me",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0063",
+          "name": "GET /auth/me — old access token is revoked → 401",
+          "code": 401,
+          "sha256": "d25bd903ec1de67af1c0ccb9cbb1ff1493b868b3dbbedebd0a41d2c31f91c2e2"
+        }
+      ]
+    },
+    {
+      "step": "05.22",
+      "name": "[SESSION] 05.22 POST /auth/refresh — replay of the used refresh token → 401",
+      "route": "POST auth/refresh",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0064",
+          "name": "[SESSION] POST /auth/refresh — replay of the used refresh token → 401",
+          "code": 401,
+          "sha256": "f8e7149185cc7efe144e65c63a0e4187c24137160315d49b874266d074f9994a"
+        }
+      ]
+    },
+    {
+      "step": "05.23",
+      "name": "05.23 GET /auth/me — new access token works → 200",
+      "route": "GET auth/me",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0065",
+          "name": "GET /auth/me — new access token works → 200",
+          "code": 200,
+          "sha256": "fbb8adc47efa9c9885cee785ac4038c2108d93caed3a9d0532cc4d2094539424"
+        }
+      ]
+    },
+    {
+      "step": "05.24",
+      "name": "[SESSION] 05.24 POST /auth/change-password — change to the SAME password (revokes every token) → 200",
+      "route": "POST auth/change-password",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0066",
+          "name": "[SESSION] POST /auth/change-password — change to the SAME password (revokes every token) → 200",
+          "code": 200,
+          "sha256": "8a5051825e3dd5150189efde25650844d042a45447c596be8d0e3727d9fc0504"
+        }
+      ]
+    },
+    {
+      "step": "05.25",
+      "name": "05.25 GET /auth/me — token revoked by the password change → 401",
+      "route": "GET auth/me",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0067",
+          "name": "GET /auth/me — token revoked by the password change → 401",
+          "code": 401,
+          "sha256": "d863ae8dd0701eee4f27026f9219d0e268c868c99753c71b20925d8b721c904a"
+        }
+      ]
+    },
+    {
+      "step": "05.26",
+      "name": "[SESSION] 05.26 POST /auth/login — log in again — password step (Email OTP mailed) → 200",
+      "route": "POST auth/login",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0068",
+          "name": "[SESSION] POST /auth/login — log in again — password step (Email OTP mailed) → 200",
+          "code": 200,
+          "sha256": "8ee30879041ba644677ab46dd17b101193a12fc0a2670ce44fedddd0b35b1ea1"
+        }
+      ]
+    },
+    {
+      "step": "05.27",
+      "name": "[SESSION] 05.27 POST /auth/login/verify — log in again — email OTP step (token pair) → 200",
+      "route": "POST auth/login/verify",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0069",
+          "name": "[SESSION] POST /auth/login/verify — log in again — email OTP step (token pair) → 200",
+          "code": 200,
+          "sha256": "901fa9b0011570ab28211a4ba7238d9972f38ccf0360647936f9754aef4b842e"
+        }
+      ]
+    },
+    {
+      "step": "05.28",
+      "name": "[SESSION] 05.28 POST /auth/login — a second login revokes the first session — password step (Email OTP mailed) → 200",
+      "route": "POST auth/login",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0070",
+          "name": "[SESSION] POST /auth/login — a second login revokes the first session — password step (Email OTP mailed) → 200",
+          "code": 200,
+          "sha256": "aa7d1e140393139cf6ced4aad35ead4409e1df1772d2f0d7a9a281232c96cb7c"
+        }
+      ]
+    },
+    {
+      "step": "05.29",
+      "name": "[SESSION] 05.29 POST /auth/login/verify — a second login revokes the first session — email OTP step (token pair) → 200",
+      "route": "POST auth/login/verify",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0071",
+          "name": "[SESSION] POST /auth/login/verify — a second login revokes the first session — email OTP step (token pair) → 200",
+          "code": 200,
+          "sha256": "700d2bda190526ac35dded491ac3b7c6432e1e040ee9aef57b7ff30f7655911f"
+        }
+      ]
+    },
+    {
+      "step": "05.30",
+      "name": "05.30 GET /auth/me — first session revoked → 401",
+      "route": "GET auth/me",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0072",
+          "name": "GET /auth/me — first session revoked → 401",
+          "code": 401,
+          "sha256": "aa1060b229e95f505df896f8b8c8d36adefc273e71f80ed0fa2c55bd74a63922"
+        }
+      ]
+    },
+    {
+      "step": "05.31",
+      "name": "[SESSION] 05.31 POST /auth/logout — logout → 200",
+      "route": "POST auth/logout",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0073",
+          "name": "[SESSION] POST /auth/logout — logout → 200",
+          "code": 200,
+          "sha256": "05dc818647a88b15590897b5772c89ce509bf2f599b5b8a11d0f4fed072b4da0"
+        }
+      ]
+    },
+    {
+      "step": "05.32",
+      "name": "05.32 GET /auth/me — access token revoked by logout → 401",
+      "route": "GET auth/me",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0074",
+          "name": "GET /auth/me — access token revoked by logout → 401",
+          "code": 401,
+          "sha256": "5ce53d73366e17ec376f27c8ab9b3723fef2a6d0c5a9fa9000a79c093501d126"
+        }
+      ]
+    },
+    {
+      "step": "05.33",
+      "name": "[SESSION] 05.33 POST /auth/refresh — refresh token revoked by logout → 401",
+      "route": "POST auth/refresh",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0075",
+          "name": "[SESSION] POST /auth/refresh — refresh token revoked by logout → 401",
+          "code": 401,
+          "sha256": "191d33621c5f69c79545ca3589ee0419c1c10cfed886fbea081301016eaae677"
+        }
+      ]
+    },
+    {
+      "step": "05.34",
+      "name": "[SETUP] 05.34 POST /auth/login — log in again for folders 06–08 (only after the rotation checks) — password step (Email OTP mailed) → 200",
+      "route": "POST auth/login",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0076",
+          "name": "[SETUP] POST /auth/login — log in again for folders 06–08 (only after the rotation checks) — password step (Email OTP mailed) → 200",
+          "code": 200,
+          "sha256": "3e4240654c296c5e98603f06118f01adbb14052e571e2b2a09c2f1fdd5ad1d85"
+        }
+      ]
+    },
+    {
+      "step": "05.35",
+      "name": "[SETUP] 05.35 POST /auth/login/verify — log in again for folders 06–08 (only after the rotation checks) — email OTP step (token pair) → 200",
+      "route": "POST auth/login/verify",
+      "folder": [
+        "05 – Bearer Authentication"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0077",
+          "name": "[SETUP] POST /auth/login/verify — log in again for folders 06–08 (only after the rotation checks) — email OTP step (token pair) → 200",
+          "code": 200,
+          "sha256": "569b0405e91088fe511d1bc2559db12711b069ea9c76adfd237a350134caac8f"
+        }
+      ]
+    },
+    {
+      "step": "06.01",
+      "name": "[SAFE] 06.01 POST /auth/forgot-password — missing identifier (no OTP) → 422",
+      "route": "POST auth/forgot-password",
+      "folder": [
+        "06 – Password Reset & OTP"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0078",
+          "name": "[SAFE] POST /auth/forgot-password — missing identifier (no OTP) → 422",
+          "code": 422,
+          "sha256": "bb1a662a60fd134eaa100897e5afc38cea311a0a9b499253dbb4c3da76a55660"
+        }
+      ]
+    },
+    {
+      "step": "06.02",
+      "name": "[SAFE] 06.02 POST /auth/verify-otp — otp sent as a number with the wrong length → 422",
+      "route": "POST auth/verify-otp",
+      "folder": [
+        "06 – Password Reset & OTP"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0079",
+          "name": "[SAFE] POST /auth/verify-otp — otp sent as a number with the wrong length → 422",
+          "code": 422,
+          "sha256": "513aa0a7e3bd7d8f33cd18634d46051148a73f7c02047d4e0cf905aca398cb52"
+        }
+      ]
+    },
+    {
+      "step": "06.03",
+      "name": "[SAFE] 06.03 POST /auth/verify-otp — unknown account, well-formed code (same 400 as a wrong code) → 400",
+      "route": "POST auth/verify-otp",
+      "folder": [
+        "06 – Password Reset & OTP"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0080",
+          "name": "[SAFE] POST /auth/verify-otp — unknown account, well-formed code (same 400 as a wrong code) → 400",
+          "code": 400,
+          "sha256": "500942a457280980e36251e04d8a2bcaee75bd1ddcad39f4c68244ce55ef2d00"
+        }
+      ]
+    },
+    {
+      "step": "06.04",
+      "name": "[SAFE] 06.04 POST /auth/reset-password — short + unconfirmed password → 422",
+      "route": "POST auth/reset-password",
+      "folder": [
+        "06 – Password Reset & OTP"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0081",
+          "name": "[SAFE] POST /auth/reset-password — short + unconfirmed password → 422",
+          "code": 422,
+          "sha256": "f1aa29f99b5bfc8dafaad0a01134d503bc694bef55727c286c475f0987a3b9fe"
+        }
+      ]
+    },
+    {
+      "step": "06.05",
+      "name": "[SAFE] 06.05 POST /auth/reset-password — unknown account / invalid grant → 400",
+      "route": "POST auth/reset-password",
+      "folder": [
+        "06 – Password Reset & OTP"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0082",
+          "name": "[SAFE] POST /auth/reset-password — unknown account / invalid grant → 400",
+          "code": 400,
+          "sha256": "fec835079652dccd478235f71594649b4d45cdb92e46090fbf9614a910b5eaa6"
+        }
+      ]
+    },
+    {
+      "step": "06.06",
+      "name": "[OTP] 06.06 POST /auth/forgot-password — unknown identifier: same 200 as a real account → 200",
+      "route": "POST auth/forgot-password",
+      "folder": [
+        "06 – Password Reset & OTP"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0083",
+          "name": "[OTP] POST /auth/forgot-password — unknown identifier: same 200 as a real account → 200",
+          "code": 200,
+          "sha256": "ea6b7025664a32f824ee1d1f7f755f43bc8f3d62c1e4819956eb2552f615376f"
+        }
+      ]
+    },
+    {
+      "step": "06.07",
+      "name": "[OTP] 06.07 POST /auth/forgot-password — same identifier again: OTP cooldown → 429",
+      "route": "POST auth/forgot-password",
+      "folder": [
+        "06 – Password Reset & OTP"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0084",
+          "name": "[OTP] POST /auth/forgot-password — same identifier again: OTP cooldown → 429",
+          "code": 429,
+          "sha256": "87ccf940695f42e4386713d3bae9c0f867fe0811e0f93095f82bc8acbfc3947f"
+        }
+      ]
+    },
+    {
+      "step": "06.08",
+      "name": "[OTP] 06.08 POST /auth/forgot-password — real account: OTP e-mailed (read it from the mail log) → 200",
+      "route": "POST auth/forgot-password",
+      "folder": [
+        "06 – Password Reset & OTP"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0085",
+          "name": "[OTP] POST /auth/forgot-password — real account: OTP e-mailed (read it from the mail log) → 200",
+          "code": 200,
+          "sha256": "e6c688f8785f0ee44e6bd1a12585fa1faa2703b561f279534f7c845ff5e95f40"
+        }
+      ]
+    },
+    {
+      "step": "06.09",
+      "name": "[OTP] 06.09 POST /auth/verify-otp — wrong code (uses one of 5 attempts) → 400",
+      "route": "POST auth/verify-otp",
+      "folder": [
+        "06 – Password Reset & OTP"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0086",
+          "name": "[OTP] POST /auth/verify-otp — wrong code (uses one of 5 attempts) → 400",
+          "code": 400,
+          "sha256": "a0c80ecf81180f7051425518a0f29448f820f30a0d305acec51f2b68cde043bc"
+        }
+      ]
+    },
+    {
+      "step": "06.10",
+      "name": "[OTP] 06.10 POST /auth/verify-otp — MANUAL: code from the mail in {{otp}} → 200",
+      "route": "POST auth/verify-otp",
+      "folder": [
+        "06 – Password Reset & OTP"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0087",
+          "name": "[OTP] POST /auth/verify-otp — MANUAL: code from the mail in {{otp}} → 200",
+          "code": 200,
+          "sha256": "7a13d23de6eaa04cc4df8b1734b0d1638f39192559ee652e83d29186f9e5dcde"
+        }
+      ]
+    },
+    {
+      "step": "06.11",
+      "name": "[OTP] 06.11 POST /auth/reset-password — unconfirmed password with the real grant (grant kept) → 422",
+      "route": "POST auth/reset-password",
+      "folder": [
+        "06 – Password Reset & OTP"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0088",
+          "name": "[OTP] POST /auth/reset-password — unconfirmed password with the real grant (grant kept) → 422",
+          "code": 422,
+          "sha256": "d177323bf24a70c8e90853eb8fd04caa03b9eb1d90168aa2a28b30f7d7c9d1bb"
+        }
+      ]
+    },
+    {
+      "step": "06.12",
+      "name": "[OTP] 06.12 POST /auth/reset-password — reset to the SAME password (revokes every token) → 200",
+      "route": "POST auth/reset-password",
+      "folder": [
+        "06 – Password Reset & OTP"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0089",
+          "name": "[OTP] POST /auth/reset-password — reset to the SAME password (revokes every token) → 200",
+          "code": 200,
+          "sha256": "ba695d74547203096f7e98575766039433416361588b74351a05f707bd1d5481"
+        }
+      ]
+    },
+    {
+      "step": "06.13",
+      "name": "[OTP] 06.13 POST /auth/reset-password — grant is single-use → 400",
+      "route": "POST auth/reset-password",
+      "folder": [
+        "06 – Password Reset & OTP"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0090",
+          "name": "[OTP] POST /auth/reset-password — grant is single-use → 400",
+          "code": 400,
+          "sha256": "19b72dff424a8221e94e4df14cefaa201128af17228b79f4b958f57c481332c8"
+        }
+      ]
+    },
+    {
+      "step": "06.14",
+      "name": "06.14 GET /auth/me — old access token revoked by the reset → 401",
+      "route": "GET auth/me",
+      "folder": [
+        "06 – Password Reset & OTP"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0091",
+          "name": "GET /auth/me — old access token revoked by the reset → 401",
+          "code": 401,
+          "sha256": "2439f1d7c08960510eeeef71881cceb3a4084ba9cb8da35417451c1c26cbc890"
+        }
+      ]
+    },
+    {
+      "step": "06.15",
+      "name": "[OTP] 06.15 POST /auth/login — log in again after the reset — password step (Email OTP mailed) → 200",
+      "route": "POST auth/login",
+      "folder": [
+        "06 – Password Reset & OTP"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0092",
+          "name": "[OTP] POST /auth/login — log in again after the reset — password step (Email OTP mailed) → 200",
+          "code": 200,
+          "sha256": "91f03be32383a18668352ff77c670b47f31ddd08cc5deb2e040070f5e02ec60f"
+        }
+      ]
+    },
+    {
+      "step": "06.16",
+      "name": "[OTP] 06.16 POST /auth/login/verify — log in again after the reset — email OTP step (token pair) → 200",
+      "route": "POST auth/login/verify",
+      "folder": [
+        "06 – Password Reset & OTP"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0093",
+          "name": "[OTP] POST /auth/login/verify — log in again after the reset — email OTP step (token pair) → 200",
+          "code": 200,
+          "sha256": "17616bec70084a5fce20b6d7a4c815aa1562bf80187e1f430b5fda4162570a39"
+        }
+      ]
+    },
+    {
+      "step": "07.01",
+      "name": "[SAFE] 07.01 POST /auth/change-password — short + unconfirmed new password → 422",
+      "route": "POST auth/change-password",
+      "folder": [
+        "07 – Profile & Credential Changes"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0094",
+          "name": "[SAFE] POST /auth/change-password — short + unconfirmed new password → 422 · captured from the Laravel test stack (not Postman) — recapture to confirm",
+          "code": 422,
+          "sha256": "26e60803b9aa1efb1262400abc2ad863a18fdc7293c24927d8d9db625ff2ee91"
+        }
+      ]
+    },
+    {
+      "step": "07.02",
+      "name": "[SAFE] 07.02 POST /auth/change-password — wrong current password (nothing changes, no revocation) → 422",
+      "route": "POST auth/change-password",
+      "folder": [
+        "07 – Profile & Credential Changes"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0095",
+          "name": "[SAFE] POST /auth/change-password — wrong current password (nothing changes, no revocation) → 422",
+          "code": 422,
+          "sha256": "5d62586d7412853ef073a452518bebb15669335167cef0a3658e66f79da7e275"
+        }
+      ]
+    },
+    {
+      "step": "07.03",
+      "name": "[SAFE] 07.03 POST /auth/change-password — no token → 401",
+      "route": "POST auth/change-password",
+      "folder": [
+        "07 – Profile & Credential Changes"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0096",
+          "name": "[SAFE] POST /auth/change-password — no token → 401",
+          "code": 401,
+          "sha256": "f4be291ebcc658d213326c584d4139c9182445b9fbf25468d03694d684ce7dc8"
+        }
+      ]
+    },
+    {
+      "step": "07.04",
+      "name": "[SAFE] 07.04 POST /auth/change-email — invalid + unconfirmed new_email (validation runs before any OTP) → 422",
+      "route": "POST auth/change-email",
+      "folder": [
+        "07 – Profile & Credential Changes"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0097",
+          "name": "[SAFE] POST /auth/change-email — invalid + unconfirmed new_email (validation runs before any OTP) → 422 · captured from the Laravel test stack (not Postman) — recapture to confirm",
+          "code": 422,
+          "sha256": "a4b541b1a3de43ffa23d6fc2622b665ffd9bdc0ff29b17d103347409939ef430"
+        }
+      ]
+    },
+    {
+      "step": "07.05",
+      "name": "[SAFE] 07.05 POST /auth/change-email — wrong current password (checked before the OTP is issued) → 422",
+      "route": "POST auth/change-email",
+      "folder": [
+        "07 – Profile & Credential Changes"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0098",
+          "name": "[SAFE] POST /auth/change-email — wrong current password (checked before the OTP is issued) → 422 · captured from the Laravel test stack (not Postman) — recapture to confirm",
+          "code": 422,
+          "sha256": "7bdb48d31e20e1797f5776015c1f1f391b4227fbfdc947b7738980703cb9556d"
+        }
+      ]
+    },
+    {
+      "step": "07.06",
+      "name": "[SAFE] 07.06 POST /auth/change-email — refresh token → 403",
+      "route": "POST auth/change-email",
+      "folder": [
+        "07 – Profile & Credential Changes"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0099",
+          "name": "[SAFE] POST /auth/change-email — refresh token → 403 · captured from the Laravel test stack (not Postman) — recapture to confirm",
+          "code": 403,
+          "sha256": "2833293524e8541abba4131ef2345a0d9f69eba4d63d0aad3aeba26f4e97f83e"
+        }
+      ]
+    },
+    {
+      "step": "07.07",
+      "name": "[SAFE] 07.07 POST /auth/change-email/verify — otp with the wrong length → 422",
+      "route": "POST auth/change-email/verify",
+      "folder": [
+        "07 – Profile & Credential Changes"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0100",
+          "name": "[SAFE] POST /auth/change-email/verify — otp with the wrong length → 422 · captured from the Laravel test stack (not Postman) — recapture to confirm",
+          "code": 422,
+          "sha256": "2b4975978f0b8a5da3ffbf5c09acc7188d82811aa01deb4cce6f8a3e2e022507"
+        }
+      ]
+    },
+    {
+      "step": "07.08",
+      "name": "[SAFE] 07.08 POST /auth/change-phone — phone with spaces / Arabic digits + unconfirmed → 422",
+      "route": "POST auth/change-phone",
+      "folder": [
+        "07 – Profile & Credential Changes"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0101",
+          "name": "[SAFE] POST /auth/change-phone — phone with spaces / Arabic digits + unconfirmed → 422 · captured from the Laravel test stack (not Postman) — recapture to confirm",
+          "code": 422,
+          "sha256": "22072fbf3723a599b0dba81fe28c4dfeb90a7f38b152a36d0b0c9eb83b46ff54"
+        }
+      ]
+    },
+    {
+      "step": "07.09",
+      "name": "[SAFE] 07.09 POST /auth/change-phone — wrong current password → 422",
+      "route": "POST auth/change-phone",
+      "folder": [
+        "07 – Profile & Credential Changes"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0102",
+          "name": "[SAFE] POST /auth/change-phone — wrong current password → 422 · captured from the Laravel test stack (not Postman) — recapture to confirm",
+          "code": 422,
+          "sha256": "bad63409f5231eaf23f865eb7bd466a303635d9344e01ac53934257abf4e1aaa"
+        }
+      ]
+    },
+    {
+      "step": "07.10",
+      "name": "[SAFE] 07.10 POST /auth/change-phone/verify — otp missing → 422",
+      "route": "POST auth/change-phone/verify",
+      "folder": [
+        "07 – Profile & Credential Changes"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0103",
+          "name": "[SAFE] POST /auth/change-phone/verify — otp missing → 422 · captured from the Laravel test stack (not Postman) — recapture to confirm",
+          "code": 422,
+          "sha256": "0b935b24972600339cd1c8a5231cd2c6505a58e0ccae0e05046eb5492ebed595"
+        }
+      ]
+    },
+    {
+      "step": "07.11",
+      "name": "[OTP] 07.11 POST /auth/change-email/verify — verify without a pending change → 400",
+      "route": "POST auth/change-email/verify",
+      "folder": [
+        "07 – Profile & Credential Changes"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0104",
+          "name": "[OTP] POST /auth/change-email/verify — verify without a pending change → 400 · captured from the Laravel test stack (not Postman) — recapture to confirm",
+          "code": 400,
+          "sha256": "df73266f7ac63f02df38ac50322f2cffa7bd1bda2245c07edb41f9246dbfc416"
+        }
+      ]
+    },
+    {
+      "step": "07.12",
+      "name": "[OTP] 07.12 POST /auth/change-email — new e-mail equal to the current one → 422",
+      "route": "POST auth/change-email",
+      "folder": [
+        "07 – Profile & Credential Changes"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0105",
+          "name": "[OTP] POST /auth/change-email — new e-mail equal to the current one → 422 · captured from the Laravel test stack (not Postman) — recapture to confirm",
+          "code": 422,
+          "sha256": "92ff251c1120b72fce64d1d3cb3eaece88711c22107fadd77626402527cf0378"
+        }
+      ]
+    },
+    {
+      "step": "07.13",
+      "name": "[OTP] 07.13 POST /auth/change-email — start: OTP to the NEW e-mail → 200",
+      "route": "POST auth/change-email",
+      "folder": [
+        "07 – Profile & Credential Changes"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0106",
+          "name": "[OTP] POST /auth/change-email — start: OTP to the NEW e-mail → 200",
+          "code": 200,
+          "sha256": "0a38b8c5dedd4e0ade0d57c5879b3660292225d0fd6078322f2ffcca8e8f3095"
+        }
+      ]
+    },
+    {
+      "step": "07.14",
+      "name": "[OTP] 07.14 POST /auth/change-email — resend inside the cooldown → 429",
+      "route": "POST auth/change-email",
+      "folder": [
+        "07 – Profile & Credential Changes"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0107",
+          "name": "[OTP] POST /auth/change-email — resend inside the cooldown → 429",
+          "code": 429,
+          "sha256": "0f3d7a03be66cfd33e77e174f9cc807ec4fc7ac017e34f3e461c6366d393e024"
+        }
+      ]
+    },
+    {
+      "step": "07.15",
+      "name": "[OTP] 07.15 POST /auth/change-email/verify — wrong code → 400",
+      "route": "POST auth/change-email/verify",
+      "folder": [
+        "07 – Profile & Credential Changes"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0108",
+          "name": "[OTP] POST /auth/change-email/verify — wrong code → 400",
+          "code": 400,
+          "sha256": "3045f8391f13212bc4959e87bb0cafa4b6fac8558ddf64083fbca2647bf01f9b"
+        }
+      ]
+    },
+    {
+      "step": "07.16",
+      "name": "[OTP] 07.16 POST /auth/change-email/verify — MANUAL: code from the new mailbox in {{otp}} → 200",
+      "route": "POST auth/change-email/verify",
+      "folder": [
+        "07 – Profile & Credential Changes"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0109",
+          "name": "[OTP] POST /auth/change-email/verify — MANUAL: code from the new mailbox in {{otp}} → 200",
+          "code": 200,
+          "sha256": "796b7751102199582e5ed02177bfaffc7612f8a517b283b3720c7d8de6dfe808"
+        }
+      ]
+    },
+    {
+      "step": "07.17",
+      "name": "[OTP] 07.17 POST /auth/login — log in with the NEW e-mail — password step (Email OTP mailed) → 200",
+      "route": "POST auth/login",
+      "folder": [
+        "07 – Profile & Credential Changes"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0110",
+          "name": "[OTP] POST /auth/login — log in with the NEW e-mail — password step (Email OTP mailed) → 200",
+          "code": 200,
+          "sha256": "6535f9afd7f985b246196cd7a1492183cc25a6bd84b8da98dce09b65dc24f989"
+        }
+      ]
+    },
+    {
+      "step": "07.18",
+      "name": "[OTP] 07.18 POST /auth/login/verify — log in with the NEW e-mail — email OTP step (token pair) → 200",
+      "route": "POST auth/login/verify",
+      "folder": [
+        "07 – Profile & Credential Changes"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0111",
+          "name": "[OTP] POST /auth/login/verify — log in with the NEW e-mail — email OTP step (token pair) → 200",
+          "code": 200,
+          "sha256": "4fef859a28fa892d025908b1eeee8169b6db42eeeb3a0301afd4ba1619b9d277"
+        }
+      ]
+    },
+    {
+      "step": "07.19",
+      "name": "[OTP] 07.19 POST /auth/change-email — REVERT (after the 120 s cooldown): back to the original e-mail → 200",
+      "route": "POST auth/change-email",
+      "folder": [
+        "07 – Profile & Credential Changes"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0112",
+          "name": "[OTP] POST /auth/change-email — REVERT (after the 120 s cooldown): back to the original e-mail → 200",
+          "code": 200,
+          "sha256": "7a610d08b4627270c1ff2ea0b664a177361b5e33f3d867ae2e18df6683df770b"
+        }
+      ]
+    },
+    {
+      "step": "07.20",
+      "name": "[OTP] 07.20 POST /auth/change-email/verify — REVERT MANUAL: code in {{otp}} → 200",
+      "route": "POST auth/change-email/verify",
+      "folder": [
+        "07 – Profile & Credential Changes"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0113",
+          "name": "[OTP] POST /auth/change-email/verify — REVERT MANUAL: code in {{otp}} → 200",
+          "code": 200,
+          "sha256": "c7c6fc6f9621a35aae5768d8d283a81c8903f9b0f2887e72df707d6436c0d8d7"
+        }
+      ]
+    },
+    {
+      "step": "07.21",
+      "name": "[OTP] 07.21 POST /auth/login — log in again (original identifier) — password step (Email OTP mailed) → 200",
+      "route": "POST auth/login",
+      "folder": [
+        "07 – Profile & Credential Changes"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0114",
+          "name": "[OTP] POST /auth/login — log in again (original identifier) — password step (Email OTP mailed) → 200",
+          "code": 200,
+          "sha256": "672e4a378caa21a9ab1c35d7d0c8a179ac2dbd08caa743d7cdbfb653c6639ef7"
+        }
+      ]
+    },
+    {
+      "step": "07.22",
+      "name": "[OTP] 07.22 POST /auth/login/verify — log in again (original identifier) — email OTP step (token pair) → 200",
+      "route": "POST auth/login/verify",
+      "folder": [
+        "07 – Profile & Credential Changes"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0115",
+          "name": "[OTP] POST /auth/login/verify — log in again (original identifier) — email OTP step (token pair) → 200",
+          "code": 200,
+          "sha256": "bce4b24093dc67911738dd1ea7d39a87e9b86bc40c1bafc69149c7e767f3b8ef"
+        }
+      ]
+    },
+    {
+      "step": "07.23",
+      "name": "[OTP] 07.23 POST /auth/change-phone/verify — verify without a pending change → 400",
+      "route": "POST auth/change-phone/verify",
+      "folder": [
+        "07 – Profile & Credential Changes"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0116",
+          "name": "[OTP] POST /auth/change-phone/verify — verify without a pending change → 400 · captured from the Laravel test stack (not Postman) — recapture to confirm",
+          "code": 400,
+          "sha256": "1b39a064e6922133d1ac5f0e00a19a224538f3ef65591676764e02bb0a1c892e"
+        }
+      ]
+    },
+    {
+      "step": "07.24",
+      "name": "[OTP] 07.24 POST /auth/change-phone — new phone equal to the current one → 422",
+      "route": "POST auth/change-phone",
+      "folder": [
+        "07 – Profile & Credential Changes"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0117",
+          "name": "[OTP] POST /auth/change-phone — new phone equal to the current one → 422 · captured from the Laravel test stack (not Postman) — recapture to confirm",
+          "code": 422,
+          "sha256": "32ba1c59cc752808024aacba1d3bac39ce9906feb472783c5a392d3b26266012"
+        },
+        {
+          "index": 2,
+          "anchor": "example-0118",
+          "name": "[OTP] POST /auth/change-phone — new phone equal to the current one → 422",
+          "code": 422,
+          "sha256": "7610f13cb963b812a49e5d73d1aff79413b8dc1427a0fa9dbb1ce842a21f0ed7"
+        }
+      ]
+    },
+    {
+      "step": "07.25",
+      "name": "[OTP] 07.25 POST /auth/change-phone — start: OTP to the CURRENT e-mail → 200",
+      "route": "POST auth/change-phone",
+      "folder": [
+        "07 – Profile & Credential Changes"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0119",
+          "name": "[OTP] POST /auth/change-phone — start: OTP to the CURRENT e-mail → 200",
+          "code": 200,
+          "sha256": "6773d100e45d1dfca6d8d637129d233400051d4f83c4887ec22da83a300148d3"
+        }
+      ]
+    },
+    {
+      "step": "07.26",
+      "name": "[OTP] 07.26 POST /auth/change-phone/verify — MANUAL: code in {{otp}} → 200",
+      "route": "POST auth/change-phone/verify",
+      "folder": [
+        "07 – Profile & Credential Changes"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0120",
+          "name": "[OTP] POST /auth/change-phone/verify — MANUAL: code in {{otp}} → 200",
+          "code": 200,
+          "sha256": "75cad7f26b22f877c45a7af076d6ccf48cc1854fed39dfd5ef07b385ca0635ab"
+        }
+      ]
+    },
+    {
+      "step": "07.27",
+      "name": "[OTP] 07.27 POST /auth/login — log in after the phone change (identifier unchanged if it is the e-mail) — password step (Email OTP mailed) → 200",
+      "route": "POST auth/login",
+      "folder": [
+        "07 – Profile & Credential Changes"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0121",
+          "name": "[OTP] POST /auth/login — log in after the phone change (identifier unchanged if it is the e-mail) — password step (Email OTP mailed) → 200",
+          "code": 200,
+          "sha256": "2d3020b6e572b4d710f91452f9e7620463e439dc00e560e6a91b9228a1458395"
+        }
+      ]
+    },
+    {
+      "step": "07.28",
+      "name": "[OTP] 07.28 POST /auth/login/verify — log in after the phone change (identifier unchanged if it is the e-mail) — email OTP step (token pair) → 200",
+      "route": "POST auth/login/verify",
+      "folder": [
+        "07 – Profile & Credential Changes"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0122",
+          "name": "[OTP] POST /auth/login/verify — log in after the phone change (identifier unchanged if it is the e-mail) — email OTP step (token pair) → 200",
+          "code": 200,
+          "sha256": "db9e26cbe7a45c3fce72f46e27162269d01577d34085b0b6548c6648237ee0d4"
+        }
+      ]
+    },
+    {
+      "step": "07.29",
+      "name": "[OTP] 07.29 POST /auth/change-phone — REVERT (after the 120 s cooldown): back to the original phone → 200",
+      "route": "POST auth/change-phone",
+      "folder": [
+        "07 – Profile & Credential Changes"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0123",
+          "name": "[OTP] POST /auth/change-phone — REVERT (after the 120 s cooldown): back to the original phone → 200",
+          "code": 200,
+          "sha256": "cb8c9523890e56b29e81aaa794dbddbed2aaf8b4cdd2ec7555aea529c0c742eb"
+        }
+      ]
+    },
+    {
+      "step": "07.30",
+      "name": "[OTP] 07.30 POST /auth/change-phone/verify — REVERT MANUAL: code in {{otp}} → 200",
+      "route": "POST auth/change-phone/verify",
+      "folder": [
+        "07 – Profile & Credential Changes"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0124",
+          "name": "[OTP] POST /auth/change-phone/verify — REVERT MANUAL: code in {{otp}} → 200",
+          "code": 200,
+          "sha256": "61ff97851a407838f83665abaff1520ff3b7e7570eb136e00d33cae62661477c"
+        }
+      ]
+    },
+    {
+      "step": "07.31",
+      "name": "[OTP] 07.31 POST /auth/login — final login — password step (Email OTP mailed) → 200",
+      "route": "POST auth/login",
+      "folder": [
+        "07 – Profile & Credential Changes"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0125",
+          "name": "[OTP] POST /auth/login — final login — password step (Email OTP mailed) → 200",
+          "code": 200,
+          "sha256": "570da3ec51b0bf6789d1060184e94f98138c6cfaac43f4a342b21e540f64a8a7"
+        }
+      ]
+    },
+    {
+      "step": "07.32",
+      "name": "[OTP] 07.32 POST /auth/login/verify — final login — email OTP step (token pair) → 200",
+      "route": "POST auth/login/verify",
+      "folder": [
+        "07 – Profile & Credential Changes"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0126",
+          "name": "[OTP] POST /auth/login/verify — final login — email OTP step (token pair) → 200",
+          "code": 200,
+          "sha256": "f3549ca6e14842dbaf29f628181334780f39b35ed2163a5ed466f5a07c81d208"
+        }
+      ]
+    },
+    {
+      "step": "08.01",
+      "name": "08.01 GET /auth/csrf — CSRF bootstrap from the Admin origin (guest session) → 200",
+      "route": "GET auth/csrf",
+      "folder": [
+        "08 – Security & Negative Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0127",
+          "name": "GET /auth/csrf — CSRF bootstrap from the Admin origin (guest session) → 200",
+          "code": 200,
+          "sha256": "dcbff1d631843571d226fd53e0a3d655e34099da7c7bc7b7ff6dbee26bd829f1"
+        }
+      ]
+    },
+    {
+      "step": "08.02",
+      "name": "08.02 GET /auth/csrf — no Origin header (not the SPA) → 403",
+      "route": "GET auth/csrf",
+      "folder": [
+        "08 – Security & Negative Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0128",
+          "name": "GET /auth/csrf — no Origin header (not the SPA) → 403",
+          "code": 403,
+          "sha256": "4ab8125eb3023b5f68fbf141b0245a532e9b4a017c9025116b06fa134c088d91"
+        }
+      ]
+    },
+    {
+      "step": "08.03",
+      "name": "08.03 GET /auth/csrf — untrusted Origin → 403",
+      "route": "GET auth/csrf",
+      "folder": [
+        "08 – Security & Negative Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0129",
+          "name": "GET /auth/csrf — untrusted Origin → 403",
+          "code": 403,
+          "sha256": "dbf56d9b67f671cef7ac0618ace5ab510d4ce65377f9011f2ad9c3cf3ba1f6a6"
+        }
+      ]
+    },
+    {
+      "step": "08.04",
+      "name": "08.04 GET /auth/session — forged session cookie → 401",
+      "route": "GET auth/session",
+      "folder": [
+        "08 – Security & Negative Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0130",
+          "name": "GET /auth/session — forged session cookie → 401",
+          "code": 401,
+          "sha256": "bd03ac8cb8e93e93da8f0446aeee6b5b88297bc12e106addc218d1c557b0fdc5"
+        }
+      ]
+    },
+    {
+      "step": "08.05",
+      "name": "[SPA] 08.05 POST /auth/session/login — no CSRF token → 419",
+      "route": "POST auth/session/login",
+      "folder": [
+        "08 – Security & Negative Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0131",
+          "name": "[SPA] POST /auth/session/login — no CSRF token → 419",
+          "code": 419,
+          "sha256": "5d0a5f261e700c9688292d6a7f155f47dde8eeb2ba1f0079a1404a0093fbf77b"
+        }
+      ]
+    },
+    {
+      "step": "08.06",
+      "name": "[SPA] 08.06 POST /auth/session/login — invalid CSRF token → 419",
+      "route": "POST auth/session/login",
+      "folder": [
+        "08 – Security & Negative Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0132",
+          "name": "[SPA] POST /auth/session/login — invalid CSRF token → 419",
+          "code": 419,
+          "sha256": "1ae740adc4b101c8a0ca0e5ffe85fe501e40e4a8870c37a5d01f9129b7f58731"
+        }
+      ]
+    },
+    {
+      "step": "08.07",
+      "name": "[SPA] 08.07 POST /auth/session/login — unknown account / wrong password (generic, no pending session, no e-mail) → 422",
+      "route": "POST auth/session/login",
+      "folder": [
+        "08 – Security & Negative Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0133",
+          "name": "[SPA] POST /auth/session/login — unknown account / wrong password (generic, no pending session, no e-mail) → 422",
+          "code": 422,
+          "sha256": "6d5a51b3a55338ecec7036379c295ea974f486eade5a69f3912a9024124e1122"
+        }
+      ]
+    },
+    {
+      "step": "08.08",
+      "name": "[SPA] 08.08 POST /auth/session/otp/verify — no pending login → 401",
+      "route": "POST auth/session/otp/verify",
+      "folder": [
+        "08 – Security & Negative Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0134",
+          "name": "[SPA] POST /auth/session/otp/verify — no pending login → 401",
+          "code": 401,
+          "sha256": "f6cb9d0361e3d5cc002352489310dffcbda9a0c136ae8ad8414b2c4351b11638"
+        }
+      ]
+    },
+    {
+      "step": "08.09",
+      "name": "[SPA] 08.09 POST /auth/session/otp/resend — no pending login (no e-mail sent) → 401",
+      "route": "POST auth/session/otp/resend",
+      "folder": [
+        "08 – Security & Negative Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0135",
+          "name": "[SPA] POST /auth/session/otp/resend — no pending login (no e-mail sent) → 401",
+          "code": 401,
+          "sha256": "32bb577d986f87b5c2efb729794440168f43ae4dcb668915c233112fd52cb496"
+        }
+      ]
+    },
+    {
+      "step": "08.10",
+      "name": "[SPA] 08.10 POST /auth/session/confirm/otp — guest cannot request a step-up code (no e-mail sent) → 401",
+      "route": "POST auth/session/confirm/otp",
+      "folder": [
+        "08 – Security & Negative Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0136",
+          "name": "[SPA] POST /auth/session/confirm/otp — guest cannot request a step-up code (no e-mail sent) → 401",
+          "code": 401,
+          "sha256": "137e81439e6d4a1f648301b0756aa0013633d00d379c630a90f517c03898fa0c"
+        }
+      ]
+    },
+    {
+      "step": "08.11",
+      "name": "[SPA] 08.11 POST /auth/session/confirm — guest cannot confirm → 401",
+      "route": "POST auth/session/confirm",
+      "folder": [
+        "08 – Security & Negative Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0137",
+          "name": "[SPA] POST /auth/session/confirm — guest cannot confirm → 401",
+          "code": 401,
+          "sha256": "83d686a697254621086ac2ec5c2d0bb637a1a6f0565d6269c91271f85b3d404d"
+        }
+      ]
+    },
+    {
+      "step": "08.12",
+      "name": "[SPA] 08.12 POST /auth/session/logout-all — guest cannot Logout All → 401",
+      "route": "POST auth/session/logout-all",
+      "folder": [
+        "08 – Security & Negative Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0138",
+          "name": "[SPA] POST /auth/session/logout-all — guest cannot Logout All → 401",
+          "code": 401,
+          "sha256": "39ddb6babf7d96ad6286de6f7af9a6acf57401d0ac063c96c23c68862a8f24f4"
+        }
+      ]
+    },
+    {
+      "step": "08.13",
+      "name": "08.13 GET /admin/products — admin route with a guest session → 401",
+      "route": "GET admin/products",
+      "folder": [
+        "08 – Security & Negative Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0139",
+          "name": "GET /admin/products — admin route with a guest session → 401",
+          "code": 401,
+          "sha256": "790a7a2bcda9b7847053e186adcdcdb15951f30cc67495f09a9630202bd92143"
+        }
+      ]
+    },
+    {
+      "step": "08.14",
+      "name": "[SPA] 08.14 POST /auth/session/confirm — Bearer access token on a session-only endpoint → 401",
+      "route": "POST auth/session/confirm",
+      "folder": [
+        "08 – Security & Negative Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0140",
+          "name": "[SPA] POST /auth/session/confirm — Bearer access token on a session-only endpoint → 401 · captured from the Laravel test stack (not Postman) — recapture to confirm",
+          "code": 401,
+          "sha256": "6d2288582845abcec39fe56fe26ceecc61bf1e5d23768fa4fabd75bc71c76f4f"
+        }
+      ]
+    },
+    {
+      "step": "08.15",
+      "name": "[SPA] 08.15 POST /auth/login — legacy Bearer login from the SPA origin → 403",
+      "route": "POST auth/login",
+      "folder": [
+        "08 – Security & Negative Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0141",
+          "name": "[SPA] POST /auth/login — legacy Bearer login from the SPA origin → 403",
+          "code": 403,
+          "sha256": "6ff3b4db458570b6e84e0832bfdc3d43f1f5fae651b304156c701df00c647eb0"
+        }
+      ]
+    },
+    {
+      "step": "08.16",
+      "name": "[SPA] 08.16 POST /auth/login/verify — legacy Bearer OTP step from the SPA origin → 403",
+      "route": "POST auth/login/verify",
+      "folder": [
+        "08 – Security & Negative Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0142",
+          "name": "[SPA] POST /auth/login/verify — legacy Bearer OTP step from the SPA origin → 403",
+          "code": 403,
+          "sha256": "a3ee1efe2391e983a0745d816173ae285f0969819dd89f65b08937ae9bb97105"
+        }
+      ]
+    },
+    {
+      "step": "08.17",
+      "name": "[SPA] 08.17 POST /auth/login/resend — legacy Bearer OTP resend from the SPA origin → 403",
+      "route": "POST auth/login/resend",
+      "folder": [
+        "08 – Security & Negative Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0143",
+          "name": "[SPA] POST /auth/login/resend — legacy Bearer OTP resend from the SPA origin → 403",
+          "code": 403,
+          "sha256": "bc297bbcaa1cdcbf0f05580ff0331c78c8dbc9ffebb7094dcd7a69d610a9633f"
+        }
+      ]
+    },
+    {
+      "step": "08.18",
+      "name": "[SPA] 08.18 POST /auth/refresh — legacy token refresh from the SPA origin → 403",
+      "route": "POST auth/refresh",
+      "folder": [
+        "08 – Security & Negative Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0144",
+          "name": "[SPA] POST /auth/refresh — legacy token refresh from the SPA origin → 403",
+          "code": 403,
+          "sha256": "d64941086d257975b01129ba6387ea3ad461298c7174725cf4a305ce51a9b0a9"
+        }
+      ]
+    },
+    {
+      "step": "08.19",
+      "name": "[SPA] 08.19 POST /auth/session/logout — logout without a session is idempotent (fresh CSRF token) → 200",
+      "route": "POST auth/session/logout",
+      "folder": [
+        "08 – Security & Negative Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0145",
+          "name": "[SPA] POST /auth/session/logout — logout without a session is idempotent (fresh CSRF token) → 200",
+          "code": 200,
+          "sha256": "4d201915d4401557a90c794664f2071990239ab5ca729bc4191780af8a52bbf9"
+        }
+      ]
+    },
+    {
+      "step": "08.20",
+      "name": "[IDENTIFIER] 08.20 POST /auth/login — upper-case e-mail → 422",
+      "route": "POST auth/login",
+      "folder": [
+        "08 – Security & Negative Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0146",
+          "name": "[IDENTIFIER] POST /auth/login — upper-case e-mail → 422",
+          "code": 422,
+          "sha256": "5413bfc57d246d4dea5bd4ded980127122806f890283daf72abbe02ffd2f8847"
+        }
+      ]
+    },
+    {
+      "step": "08.21",
+      "name": "[IDENTIFIER] 08.21 POST /auth/login — phone in Arabic-Indic digits → 422",
+      "route": "POST auth/login",
+      "folder": [
+        "08 – Security & Negative Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0147",
+          "name": "[IDENTIFIER] POST /auth/login — phone in Arabic-Indic digits → 422",
+          "code": 422,
+          "sha256": "5ca24413a70498466152ad3a16e90cc6386ac3498ee953477b76f5d02f1dbe05"
+        }
+      ]
+    },
+    {
+      "step": "08.22",
+      "name": "[IDENTIFIER] 08.22 POST /auth/login — phone in full-width digits → 422",
+      "route": "POST auth/login",
+      "folder": [
+        "08 – Security & Negative Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0148",
+          "name": "[IDENTIFIER] POST /auth/login — phone in full-width digits → 422",
+          "code": 422,
+          "sha256": "c76e2a86b1ff820b9cf309feb363239bcbeb8d54eb645b9a7f76da7a16ad7e0a"
+        }
+      ]
+    },
+    {
+      "step": "08.23",
+      "name": "[IDENTIFIER] 08.23 POST /auth/login — phone with internal spaces → 422",
+      "route": "POST auth/login",
+      "folder": [
+        "08 – Security & Negative Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0149",
+          "name": "[IDENTIFIER] POST /auth/login — phone with internal spaces → 422",
+          "code": 422,
+          "sha256": "ceb234fcb43ab59e4afc8870d04c8fda6d7ecc9b09e16e0cb474dfcaee0b5640"
+        }
+      ]
+    },
+    {
+      "step": "09.01",
+      "name": "[MANUAL-EXPIRY] 09.01 GET /auth/csrf — device f: CSRF bootstrap → 200",
+      "route": "GET auth/csrf",
+      "folder": [
+        "09 – Manual / Destructive Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0150",
+          "name": "[MANUAL-EXPIRY] GET /auth/csrf — device f: CSRF bootstrap → 200",
+          "code": 200,
+          "sha256": "2a65cfc652b18e8c187527b3ab4a74460cf807b332999ef0c6caba82515eb6c3"
+        }
+      ]
+    },
+    {
+      "step": "09.02",
+      "name": "[MANUAL-EXPIRY] 09.02 POST /auth/session/login — device f: password step → 200",
+      "route": "POST auth/session/login",
+      "folder": [
+        "09 – Manual / Destructive Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0151",
+          "name": "[MANUAL-EXPIRY] POST /auth/session/login — device f: password step → 200",
+          "code": 200,
+          "sha256": "8f4aa1798231032e4dfc39b2c9525e15f80d3b7dc5b5f7f5ade02018778d6408"
+        }
+      ]
+    },
+    {
+      "step": "09.03",
+      "name": "[MANUAL-EXPIRY] 09.03 POST /auth/session/otp/verify — device f: email OTP code → 200",
+      "route": "POST auth/session/otp/verify",
+      "folder": [
+        "09 – Manual / Destructive Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0152",
+          "name": "[MANUAL-EXPIRY] POST /auth/session/otp/verify — device f: email OTP code → 200",
+          "code": 200,
+          "sha256": "de895d9e23234882fecaa49bf2d510d5aa6ef5a64e831c53c3b24a481028086d"
+        }
+      ]
+    },
+    {
+      "step": "09.04",
+      "name": "[MANUAL-EXPIRY] 09.04 GET /admin/products — after expiry_wait_seconds of inactivity → 401",
+      "route": "GET admin/products",
+      "folder": [
+        "09 – Manual / Destructive Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0153",
+          "name": "[MANUAL-EXPIRY] GET /admin/products — after expiry_wait_seconds of inactivity → 200 [RECAPTURE NEEDED: saved with HTTP 200, the request expects 401]",
+          "code": 200,
+          "sha256": "4b6647dc7a45c627eaea5a29a358d1c336cfde6290e5cbb29c5c85030dde4b3b"
+        }
+      ]
+    },
+    {
+      "step": "09.05",
+      "name": "[MANUAL-CONFIG] 09.05 GET /auth/csrf — unsafe production session configuration fails closed → 503",
+      "route": "GET auth/csrf",
+      "folder": [
+        "09 – Manual / Destructive Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0154",
+          "name": "[MANUAL-CONFIG] GET /auth/csrf — unsafe production session configuration fails closed → 503",
+          "code": 503,
+          "sha256": "a99f77fa5a1788b1f8b3cd00b230c90fda47a1f2861ff6e3504c96fc7b1fd30f"
+        }
+      ]
+    },
+    {
+      "step": "09.06",
+      "name": "[LOCKOUT] 09.06 POST /auth/login — MANUAL account lockout: wrong password for the REAL Admin (repeat ≥ 10× over 2+ min) → 422/429",
+      "route": "POST auth/login",
+      "folder": [
+        "09 – Manual / Destructive Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0155",
+          "name": "[LOCKOUT] POST /auth/login — MANUAL account lockout: wrong password for the REAL Admin (repeat ≥ 10× over 2+ min) → 422/429",
+          "code": 429,
+          "sha256": "5274aa5a8f813b1ad58ec9ffdff07024d3a2eac54964c1e62b8dfee1cbc7141b"
+        }
+      ]
+    },
+    {
+      "step": "09.07",
+      "name": "[RATE-LIMIT] 09.07 POST /auth/login — login: 5 / min per IP (locks the Admin login ~60 s) → 429",
+      "route": "POST auth/login",
+      "folder": [
+        "09 – Manual / Destructive Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0156",
+          "name": "[RATE-LIMIT] POST /auth/login — login: 5 / min per IP (locks the Admin login ~60 s) → 429",
+          "code": 429,
+          "sha256": "1e082112a9e3279853eaf6ea3c5c2fe45c27cb646f224700d4f390f42080b99f"
+        }
+      ]
+    },
+    {
+      "step": "09.08",
+      "name": "[RATE-LIMIT] 09.08 POST /auth/forgot-password — forgot-password: 3 / min per IP (route throttle, not the cooldown) → 429",
+      "route": "POST auth/forgot-password",
+      "folder": [
+        "09 – Manual / Destructive Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0157",
+          "name": "[RATE-LIMIT] POST /auth/forgot-password — forgot-password: 3 / min per IP (route throttle, not the cooldown) → 429",
+          "code": 429,
+          "sha256": "6b82c81319c58ffb5c117517d7fc21c9905d31ad440003a9b87a20ca09eb2779"
+        }
+      ]
+    },
+    {
+      "step": "09.09",
+      "name": "[RATE-LIMIT] 09.09 POST /auth/verify-otp — verify-otp: 5 / min per IP → 429",
+      "route": "POST auth/verify-otp",
+      "folder": [
+        "09 – Manual / Destructive Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0158",
+          "name": "[RATE-LIMIT] POST /auth/verify-otp — verify-otp: 5 / min per IP → 429",
+          "code": 429,
+          "sha256": "728c7bc6eee3cfe6f156547e8bb16c2a8d557c4ef75c5be42ecd5420a10c0ee8"
+        }
+      ]
+    },
+    {
+      "step": "09.10",
+      "name": "[RATE-LIMIT] 09.10 POST /auth/reset-password — reset-password: 5 / min per IP → 429",
+      "route": "POST auth/reset-password",
+      "folder": [
+        "09 – Manual / Destructive Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0159",
+          "name": "[RATE-LIMIT] POST /auth/reset-password — reset-password: 5 / min per IP → 429",
+          "code": 429,
+          "sha256": "7701e07eb71d43a27ab35684eed23fe78069d4ccff5f205a7f6357ff282835fe"
+        }
+      ]
+    },
+    {
+      "step": "09.11",
+      "name": "[RATE-LIMIT] 09.11 GET /auth/csrf — SPA session routes: 60 / min per IP (auth-spa, bounds guest sessions) → 429",
+      "route": "GET auth/csrf",
+      "folder": [
+        "09 – Manual / Destructive Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0160",
+          "name": "[RATE-LIMIT] GET /auth/csrf — SPA session routes: 60 / min per IP (auth-spa, bounds guest sessions) → 429",
+          "code": 429,
+          "sha256": "280eaf7e442ecd3d049ab8dd61bdf17e0d4e1f9d53edb04a3f09f502d3dbc7c2"
+        },
+        {
+          "index": 2,
+          "anchor": "example-0161",
+          "name": "[RATE-LIMIT] GET /auth/csrf — SPA session routes: 60 / min per IP (auth-spa, bounds guest sessions) → 429",
+          "code": 429,
+          "sha256": "280eaf7e442ecd3d049ab8dd61bdf17e0d4e1f9d53edb04a3f09f502d3dbc7c2"
+        },
+        {
+          "index": 3,
+          "anchor": "example-0162",
+          "name": "[RATE-LIMIT] GET /auth/csrf — SPA session routes: 60 / min per IP (auth-spa, bounds guest sessions) → 429",
+          "code": 429,
+          "sha256": "280eaf7e442ecd3d049ab8dd61bdf17e0d4e1f9d53edb04a3f09f502d3dbc7c2"
+        }
+      ]
+    },
+    {
+      "step": "09.12",
+      "name": "[RATE-LIMIT] 09.12 POST /auth/login/verify — Email OTP code steps: 5 / min per IP (auth-otp, shared with the SPA otp/verify route) → 429",
+      "route": "POST auth/login/verify",
+      "folder": [
+        "09 – Manual / Destructive Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0163",
+          "name": "[RATE-LIMIT] POST /auth/login/verify — Email OTP code steps: 5 / min per IP (auth-otp, shared with the SPA otp/verify route) → 429",
+          "code": 429,
+          "sha256": "558226cd595d259cfbf67c9480ff8c62915357191cd20ce882fae39c6281a190"
+        }
+      ]
+    },
+    {
+      "step": "09.13",
+      "name": "[RATE-LIMIT] 09.13 POST /auth/login/resend — Email OTP resend steps: 3 / min per IP (auth-otp-resend, shared with the SPA resend / step-up routes) → 429",
+      "route": "POST auth/login/resend",
+      "folder": [
+        "09 – Manual / Destructive Tests"
+      ],
+      "examples": [
+        {
+          "index": 1,
+          "anchor": "example-0164",
+          "name": "[RATE-LIMIT] POST /auth/login/resend — Email OTP resend steps: 3 / min per IP (auth-otp-resend, shared with the SPA resend / step-up routes) → 429",
+          "code": 429,
+          "sha256": "06eff7e491d21a58b642b2a5fa0724e43b12d228f33715e2444a7319f42205ed"
+        }
+      ]
+    }
+  ],
+  "sourceExportSha256": "e9b5569a8ca80027a56d2ac0516f694b1daafa73e6cc348cd4e403edff9d8168",
+  "safeSha256": "88d4b5488bf6e5e002d01d8b9d57bcff9ab95bc5694b8fd31231f5e0ff291c80",
+  "builtSha256": "4bd6f55c1cc50e0694f99cbfff3a9f49942d14dd34553551bfe175aef5e3d396"
+}

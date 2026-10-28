@@ -29,3 +29,8 @@ Thumbs.db
 # Credentials never belong in the repository (FCM service-account JSON files)
 *firebase-adminsdk*.json
 *service-account*.json
+
+# Private Auth V2 HTTP execution state (publish only sanitized collection examples and summary).
+/postman/docs/auth-v2-frontend/http-*-execution.json
+/postman/docs/auth-v2-frontend/http-execution-latest.json
+/postman/docs/auth-v2-frontend/http-local-server.json

@@ -35,8 +35,9 @@ class AdminSeedCredentialsTest extends TestCase
         $this->assertTrue(Hash::check('a-strong-secret', $admin->password));
         $this->assertSame(27, Governorate::count());
 
-        // The configured Admin can log in.
-        $this->postJson('/api/v1/auth/login', ['identifier' => 'owner@example.com', 'password' => 'a-strong-secret'])->assertOk();
+        // The configured Admin's credentials are accepted (the Email OTP is the mandatory next step).
+        $this->postJson('/api/v1/auth/login', ['identifier' => 'owner@example.com', 'password' => 'a-strong-secret'])
+            ->assertOk()->assertJsonPath('data.otp_required', true);
     }
 
     public function test_missing_or_weak_credentials_fail_before_writing_and_never_echo_the_password(): void
@@ -127,7 +128,8 @@ class AdminSeedCredentialsTest extends TestCase
         // Neither set of seed credentials can log in; the Admin's own credentials still can.
         $this->postJson('/api/v1/auth/login', ['identifier' => 'owner@example.com', 'password' => 'a-strong-secret'])->assertUnprocessable()->assertJsonValidationErrors('identifier');
         $this->postJson('/api/v1/auth/login', ['identifier' => 'other@example.com', 'password' => 'another-secret'])->assertUnprocessable()->assertJsonValidationErrors('identifier');
-        $this->postJson('/api/v1/auth/login', ['identifier' => 'changed@example.com', 'password' => 'admin-chosen-pass'])->assertOk();
+        $this->postJson('/api/v1/auth/login', ['identifier' => 'changed@example.com', 'password' => 'admin-chosen-pass'])
+            ->assertOk()->assertJsonPath('data.otp_required', true);
     }
 
     public function test_existing_admin_skips_admin_seeding_without_seed_credentials_and_still_seeds_platform_data(): void

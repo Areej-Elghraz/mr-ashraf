@@ -9,7 +9,7 @@ use RuntimeException;
 use Tests\TestCase;
 
 /**
- * Production HTTP policy: CORS for the confirmed React origins (Bearer auth, no credentials),
+ * Production HTTP policy: CORS for the confirmed React origins (credentials only for the Admin SPA),
  * secret-free error responses with APP_DEBUG=false, and public image URLs that follow the
  * scheme and host of the incoming request (so HTTPS must reach PHP as HTTPS).
  */
@@ -81,7 +81,10 @@ class ProductionHttpPolicyTest extends TestCase
                 $response->assertHeader('Access-Control-Allow-Origin', $origin);
                 $this->assertStringContainsString('authorization', strtolower((string) $response->headers->get('Access-Control-Allow-Headers')));
                 $this->assertStringContainsString($method, (string) $response->headers->get('Access-Control-Allow-Methods'));
-                $response->assertHeaderMissing('Access-Control-Allow-Credentials');
+                // Credentials (the SPA session cookie) only for the exact Admin SPA origin.
+                $origin === self::ADMIN
+                    ? $response->assertHeader('Access-Control-Allow-Credentials', 'true')
+                    : $response->assertHeaderMissing('Access-Control-Allow-Credentials');
             }
         }
     }

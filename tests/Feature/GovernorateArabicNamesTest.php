@@ -7,12 +7,19 @@ use App\Models\Product;
 use App\Models\User;
 use Database\Seeders\GovernorateSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class GovernorateArabicNamesTest extends TestCase
 {
     use RefreshDatabase;
+
+    /** Fresh-schema assertions require reset auto-increment values on MariaDB too. */
+    protected function beforeRefreshingDatabase(): void
+    {
+        RefreshDatabaseState::$migrated = false;
+    }
 
     private const ENGLISH = [
         'Cairo', 'Giza', 'Alexandria', 'Dakahlia', 'Red Sea', 'Beheira',

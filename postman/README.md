@@ -1,3 +1,5 @@
+> **Auth V2 integration:** For current authentication use [the frontend-safe Collection](mr-ashraf-auth-v2-frontend-safe.postman_collection.json) and [React/Flutter integration guide](docs/auth-v2-frontend/README.md). The preserved legacy collection described below covers the original 96-route revision; its old password-only login expectations are superseded and must not be used for Auth V2. The integrated API has 107 routes, including 23 Auth routes. No collection is imported or executed automatically. See [integration verification and release limits](../docs/auth-v2/INTEGRATION-EXECUTION-REPORT.md).
+
 # MR Ashraf API — Postman collection
 
 A Postman Collection **v2.1** for the MR Ashraf backend API v1. It covers **all 96 routes** with

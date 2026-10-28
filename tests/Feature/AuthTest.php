@@ -6,11 +6,12 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\Sanctum;
+use Tests\Concerns\InteractsWithAdminOtp;
 use Tests\TestCase;
 
 class AuthTest extends TestCase
 {
-    use RefreshDatabase;
+    use InteractsWithAdminOtp, RefreshDatabase;
 
     public function test_admin_can_login_with_email()
     {
@@ -19,10 +20,7 @@ class AuthTest extends TestCase
             'password' => Hash::make('password123'),
         ]);
 
-        $response = $this->postJson('/api/v1/auth/login', [
-            'identifier' => 'admin@test.com',
-            'password' => 'password123',
-        ]);
+        $response = $this->bearerLogin($user, 'admin@test.com', 'password123');
 
         $response->assertStatus(200)
             ->assertJsonStructure(['data' => ['access_token', 'remember_token', 'user']]);
@@ -35,10 +33,7 @@ class AuthTest extends TestCase
             'password' => Hash::make('password123'),
         ]);
 
-        $response = $this->postJson('/api/v1/auth/login', [
-            'identifier' => '1234567890',
-            'password' => 'password123',
-        ]);
+        $response = $this->bearerLogin($user, '1234567890', 'password123');
 
         $response->assertStatus(200);
     }
@@ -70,10 +65,7 @@ class AuthTest extends TestCase
 
         $this->assertCount(1, $user->tokens);
 
-        $response = $this->postJson('/api/v1/auth/login', [
-            'identifier' => 'admin@test.com',
-            'password' => 'password123',
-        ]);
+        $response = $this->bearerLogin($user, 'admin@test.com', 'password123');
 
         $response->assertStatus(200);
         $this->assertCount(2, $user->fresh()->tokens); // New Access + Remember tokens

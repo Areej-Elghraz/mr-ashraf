@@ -1,0 +1,15 @@
+{
+  "status": "passed",
+  "requests": 160,
+  "examples": 164,
+  "checks": [
+    "All 281 pre-existing backend/config/routes/generator/environment/input files unchanged",
+    "Deterministic sharing transform; every latest capture multiset preserved; all working definitions/scripts unchanged",
+    "160 request sections and 164 complete response sections, with manifest associations",
+    "All sharing files scanned against private source values; Sanctum/JWT patterns absent; no duplicate example IDs",
+    "Nested body/header/cookie/query/URL/auth/originalRequest redaction fixture; captured status/countdown/error code preserved",
+    "All internal Markdown file links and anchors resolve",
+    "Existing sandbox passes; broken 07.13 blocked, registered chain start 07.11 can restart, opt-in safeguard still blocks",
+    "Browser fetch mock checks: pending restoration/dedup, CSRF rotation/retry once, no automatic cooldown resend, correct credentials/headers, non-destructive error classification"
+  ]
+}

@@ -2,8 +2,8 @@
 
 namespace App\Jobs;
 
-use App\Models\User;
 use App\Services\OtpService;
+use App\Support\Auth\ExactIdentifier;
 use DateTimeInterface;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -47,8 +47,7 @@ class SendPasswordResetOtp implements ShouldBeEncrypted, ShouldQueue
 
     public function handle(OtpService $otpService): void
     {
-        $field = filter_var($this->identifier, FILTER_VALIDATE_EMAIL) ? 'email' : 'phone';
-        $user = User::where($field, $this->identifier)->first();
+        $user = ExactIdentifier::find($this->identifier);
 
         if (! $user) {
             return;

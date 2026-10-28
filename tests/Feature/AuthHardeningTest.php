@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use Tests\Concerns\InteractsWithAdminOtp;
 use Tests\TestCase;
 
 /**
@@ -22,7 +23,7 @@ use Tests\TestCase;
  */
 class AuthHardeningTest extends TestCase
 {
-    use RefreshDatabase;
+    use InteractsWithAdminOtp, RefreshDatabase;
 
     private const INVALID_OTP = 'رمز التحقق غير صحيح أو منتهي الصلاحية.';
 
@@ -46,7 +47,7 @@ class AuthHardeningTest extends TestCase
 
     private function login(): array
     {
-        return $this->postJson('/api/v1/auth/login', ['identifier' => 'admin@test.com', 'password' => 'secret123'])
+        return $this->bearerLogin($this->user, 'admin@test.com', 'secret123')
             ->assertOk()->json('data');
     }
 

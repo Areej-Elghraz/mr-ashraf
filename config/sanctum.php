@@ -1,9 +1,8 @@
 <?php
 
+use App\Http\Middleware\ValidateAdminCsrfToken;
 use Illuminate\Cookie\Middleware\EncryptCookies;
-use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Laravel\Sanctum\Http\Middleware\AuthenticateSession;
-use Laravel\Sanctum\Sanctum;
 
 return [
 
@@ -18,12 +17,17 @@ return [
     |
     */
 
-    'stateful' => explode(',', env('SANCTUM_STATEFUL_DOMAINS', sprintf(
-        '%s%s',
-        'localhost,localhost:3000,127.0.0.1,127.0.0.1:8000,::1',
-        Sanctum::currentApplicationUrlWithPort(),
-        // Sanctum::currentRequestHost(),
-    ))),
+    // ONLY the hosts of the exact Admin SPA origins (ADMIN_SPA_ORIGINS, also used by
+    // App\Support\Auth\AdminSession): no localhost / 127.0.0.1 defaults, so no other client can
+    // become stateful. AUTH_SESSION_ENABLED=false ⇒ none (Bearer only).
+    'stateful' => filter_var(env('AUTH_SESSION_ENABLED', true), FILTER_VALIDATE_BOOL) ? array_values(array_filter(array_map(
+        function (string $origin) {
+            $parts = parse_url(rtrim(trim($origin), '/'));
+
+            return isset($parts['host']) ? $parts['host'].(isset($parts['port']) ? ':'.$parts['port'] : '') : null;
+        },
+        explode(',', (string) env('ADMIN_SPA_ORIGINS', 'https://manage8.mrashraf.net'))
+    ))) : [],
 
     /*
     |--------------------------------------------------------------------------
@@ -67,6 +71,9 @@ return [
 
     'token_prefix' => env('SANCTUM_TOKEN_PREFIX', ''),
 
+    // No /sanctum/csrf-cookie route: the SPA gets its CSRF token from GET /api/v1/auth/csrf.
+    'routes' => false,
+
     /*
     |--------------------------------------------------------------------------
     | Sanctum Middleware
@@ -81,7 +88,7 @@ return [
     'middleware' => [
         'authenticate_session' => AuthenticateSession::class,
         'encrypt_cookies' => EncryptCookies::class,
-        'validate_csrf_token' => ValidateCsrfToken::class,
+        'validate_csrf_token' => ValidateAdminCsrfToken::class,
     ],
 
 ];

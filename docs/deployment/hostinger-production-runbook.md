@@ -1,5 +1,11 @@
 # MR Ashraf API: دليل إعادة النشر النظيف على Hostinger (داتابيز جديدة فاضية)
 
+> **Auth V2 release warning — existing production data is NOT disposable.** The fresh-install instructions below are historical and must not be followed as an upgrade runbook. The owner reports all 40 original migrations applied, MariaDB 11.8.9, PHP CLI 8.5.12, database sessions/cache, and two existing Admin Bearer tokens. These are owner-reported server facts, not checks performed by this repository.
+>
+> Preserve the production-only FCM configuration change, existing `.env` and `APP_KEY`, database records, uploads, catalog files, and storage links. Verify database/environment/file backups and rehearse the exact release on a separate restored database. Review the five new Auth V2 migrations before `migrate --force`: they add `users.auth_epoch` and login challenges, revoke existing Admin Bearer tokens, remove historical TOTP columns, and convert challenge metadata timestamps. No seeding, key generation, database replacement, destructive cleanup, or blind migration rollback is part of this upgrade. Expect Admin reauthentication.
+>
+> React Admin now uses session cookies and Email OTP, with `credentials: 'include'`, exact `ADMIN_SPA_ORIGINS`, CSRF bootstrap at `/api/v1/auth/csrf`, and the latest returned CSRF token after login/verification. The historical Bearer-only frontend instructions below do not apply. Website and Flutter public requests remain unauthenticated. The complete integration has 45 migration files and 107 API routes; old counts below describe the historical release. See [React integration](../auth-v2/REACT-INTEGRATION.md) and [real HTTP verification limitations](../../postman/docs/auth-v2-frontend/14-REAL-HTTP-EXECUTION.md).
+
 الدليل ده خطوات بالترتيب **إنت اللي بتنفذها بنفسك** على Hostinger. المرجع الهندسي التفصيلي هو [`docs/deployment.md`](../deployment.md)، والدليل ده مبني عليه وعلى الكود الحالي (`main` = `afde573ffa9722d3b8a91c706bced78be9ee11a6`).
 
 > **ممنوع تنفيذ أي خطوة 🟠 أو 🔴 على السيرفر أو الـ DNS أو الداتابيز من غير ما تقرر إنك بتعمل النشر.** الدليل بيوصف، مش بينفذ.
@@ -348,11 +354,20 @@ DB_USERNAME=<NEW_DB_USER>
 DB_PASSWORD=<NEW_DB_PASSWORD>
 # DB_TIMEZONE: امسح أي سطر DB_TIMEZONE دلوقتي، وضيف +00:00 بعد الـ migrate بس (الخطوة 13)
 
+# Auth V2: الإنتاج بيرفض الـ SPA session (503 SESSION_CONFIG_UNSAFE) لو أي سطر من دول اتغير.
+# رمز الدخول (Email OTP) بيتبعت بالإيميل: MAIL_MAILER لازم يكون smtp (مش log ولا array) وإلا الدخول واقف (fail closed، مفيش bypass).
+# MAIL_TIMEOUT=10 (ثواني) عشان طلب الدخول ما يتعلقش لو الـ SMTP بطيء. وبعد الـ deploy: php artisan auth:check-session-config
+# صندوق الأدمن لازم يكون عليه 2-step verification (الصندوق هو العامل التاني). الطوارئ: docs/auth-v2/LOST-MAILBOX-RUNBOOK.md
+# اتأكد بعد الـ deploy: php artisan auth:check-session-config
 SESSION_DRIVER=database
-SESSION_LIFETIME=120
-SESSION_ENCRYPT=false
+SESSION_LIFETIME=10080
+SESSION_ENCRYPT=true
 SESSION_PATH=/
 SESSION_DOMAIN=null
+SESSION_COOKIE=__Host-mra_admin
+SESSION_SECURE_COOKIE=true
+AUTH_SESSION_ENABLED=true
+ADMIN_SPA_ORIGINS=https://manage8.mrashraf.net
 CACHE_STORE=database
 QUEUE_CONNECTION=database
 FILESYSTEM_DISK=local
@@ -386,7 +401,7 @@ FCM_CREDENTIALS_PATH=
 
 - **ملاحظات:**
   - **سيبهم فاضيين (الافتراضي كويس):**
-    - Sanctum: `ACCESS_TOKEN_EXPIRATION_MINUTES` (120)، `REFRESH_TOKEN_EXPIRATION_DAYS` (14). `SANCTUM_STATEFUL_DOMAINS` **مش محتاجه** (Bearer، من غير cookies).
+    - Sanctum: `ACCESS_TOKEN_EXPIRATION_MINUTES` (120)، `REFRESH_TOKEN_EXPIRATION_DAYS` (14). `SANCTUM_STATEFUL_DOMAINS` **مش محتاجه**: الـ stateful domains بتتحسب من `ADMIN_SPA_ORIGINS` (Auth V2).
     - الـ OTP: `PASSWORD_RESET_OTP_*`، `OTP_MAX_FAILED_ATTEMPTS`.
     - الصور: `IMAGE_MAX_SIZE_KB` (2048)، `PRODUCT_MAX_IMAGES` (7).
     - حدود المحتوى (`*_MAX_LENGTH`)، و`PUBLIC_API_RATE_LIMIT_PER_MINUTE` (120)، و`CATALOG_RENDER_DAILY_BUDGET_SECONDS` (540).

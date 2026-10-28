@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Auth\BearerOtpResendRequest;
+use App\Http\Requests\Auth\BearerOtpVerifyRequest;
 use App\Http\Requests\Auth\ChangeEmailRequest;
 use App\Http\Requests\Auth\ChangeEmailVerifyRequest;
 use App\Http\Requests\Auth\ChangePasswordRequest;
@@ -16,11 +18,12 @@ use App\Models\User;
 use App\Services\AuthService;
 use App\Services\OtpService;
 use App\Support\AccountLock;
+use App\Support\Auth\AdminSession;
+use App\Support\Auth\ExactIdentifier;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Hash;
 
 class AuthController extends Controller
 {
@@ -36,15 +39,39 @@ class AuthController extends Controller
         $this->otpService = $otpService;
     }
 
+    /**
+     * Legacy Bearer login, step 1 (password): an Email OTP challenge (code mailed), never tokens.
+     */
     public function login(LoginRequest $request): JsonResponse
     {
         $data = $this->authService->login($request->validated('identifier'), $request->validated('password'));
+
+        return $this->successResponse($data, 'تم إرسال رمز التحقق إلى بريدك الإلكتروني.');
+    }
+
+    /**
+     * Legacy Bearer login, step 2 (Email OTP): the token pair, same shape as the former login.
+     */
+    public function loginVerify(BearerOtpVerifyRequest $request): JsonResponse
+    {
+        $data = $this->authService->completeBearerOtp($request->validated('otp_token'), $request->validated('code'));
 
         return $this->successResponse([
             'access_token' => $data['access_token'],
             'remember_token' => $data['remember_token'],
             'user' => new AdminResource($data['user']),
         ], 'تم تسجيل الدخول بنجاح.');
+    }
+
+    /**
+     * Legacy Bearer login, resend: a new code for the same challenge token.
+     */
+    public function loginResend(BearerOtpResendRequest $request): JsonResponse
+    {
+        return $this->successResponse(
+            $this->authService->resendBearerOtp($request->validated('otp_token')),
+            'تم إرسال رمز تحقق جديد إلى بريدك الإلكتروني.'
+        );
     }
 
     public function refresh(Request $request): JsonResponse
@@ -93,13 +120,16 @@ class AuthController extends Controller
             $request->validated('password')
         );
 
+        // Every session and token was revoked, this one included.
+        AdminSession::end($request);
+
         return $this->successResponse([], 'تم تغيير كلمة المرور بنجاح.');
     }
 
     public function changeEmailInitiate(ChangeEmailRequest $request): JsonResponse
     {
         $user = $request->user();
-        if (! Hash::check($request->validated('current_password'), $user->password)) {
+        if (! $this->authService->checkCurrentPassword($user, $request->validated('current_password'))) {
             return $this->errorResponse('البيانات المدخلة غير صحيحة.', ['current_password' => ['كلمة المرور الحالية غير صحيحة.']], 422);
         }
 
@@ -149,7 +179,9 @@ class AuthController extends Controller
             $user->save();
 
             Cache::forget("pending_email_{$user->id}");
-            $user->tokens()->delete();
+            // Every session and token is revoked, this one included.
+            $this->authService->revokeAllAccess($user);
+            AdminSession::end($request);
 
             return $this->successResponse([
                 'reauthentication_required' => true,
@@ -160,7 +192,7 @@ class AuthController extends Controller
     public function changePhoneInitiate(ChangePhoneRequest $request): JsonResponse
     {
         $user = $request->user();
-        if (! Hash::check($request->validated('current_password'), $user->password)) {
+        if (! $this->authService->checkCurrentPassword($user, $request->validated('current_password'))) {
             return $this->errorResponse('البيانات المدخلة غير صحيحة.', ['current_password' => ['كلمة المرور الحالية غير صحيحة.']], 422);
         }
 
@@ -209,7 +241,9 @@ class AuthController extends Controller
             $user->save();
 
             Cache::forget("pending_phone_{$user->id}");
-            $user->tokens()->delete();
+            // Every session and token is revoked, this one included.
+            $this->authService->revokeAllAccess($user);
+            AdminSession::end($request);
 
             return $this->successResponse([
                 'reauthentication_required' => true,
@@ -234,8 +268,7 @@ class AuthController extends Controller
     public function verifyOtp(VerifyOtpRequest $request): JsonResponse
     {
         $identifier = $request->validated('identifier');
-        $field = filter_var($identifier, FILTER_VALIDATE_EMAIL) ? 'email' : 'phone';
-        $user = User::where($field, $identifier)->first();
+        $user = ExactIdentifier::find($identifier);
 
         // Unknown account and wrong / expired / exhausted code: one identical response.
         $verified = $user ? $this->otpService->consumeOtp($user, $request->validated('otp'), 'password_reset') : null;
@@ -253,8 +286,7 @@ class AuthController extends Controller
     public function resetPassword(ResetPasswordRequest $request): JsonResponse
     {
         $identifier = $request->validated('identifier');
-        $field = filter_var($identifier, FILTER_VALIDATE_EMAIL) ? 'email' : 'phone';
-        $user = User::where($field, $identifier)->first();
+        $user = ExactIdentifier::find($identifier);
 
         // One account-locked unit: the grant is consumed exactly once, and the new password and
         // the session revocation commit together with it (a concurrent refresh is rejected).

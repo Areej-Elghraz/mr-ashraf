@@ -65,6 +65,9 @@ class AuthRateLimitTest extends TestCase
         $retryAfter = $response->json('errors.retry_after_seconds');
         $this->assertIsInt($retryAfter);
         $this->assertGreaterThan(0, $retryAfter);
+        $response->assertHeader('Retry-After', (string) $retryAfter);
+        $this->assertEqualsCanonicalizing(['success', 'message', 'errors'], array_keys($response->json()));
+        $this->assertSame(['retry_after_seconds' => $retryAfter], $response->json('errors'));
     }
 
     private function exhaust(string $endpoint, string $ip = '127.0.0.1'): void

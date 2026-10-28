@@ -284,7 +284,9 @@ class PhoneNumberValidationTest extends TestCase
         User::query()->delete();
         $user = User::factory()->create(['phone' => '0100 000 0000', 'password' => Hash::make('password123')]);
 
-        $this->postJson('/api/v1/auth/login', ['identifier' => '0100 000 0000', 'password' => 'password123'])->assertOk();
+        // Credentials accepted (the Email OTP is the mandatory next step).
+        $this->postJson('/api/v1/auth/login', ['identifier' => '0100 000 0000', 'password' => 'password123'])
+            ->assertOk()->assertJsonPath('data.otp_required', true);
         // Exact match, as before: no normalization of the identifier.
         $this->postJson('/api/v1/auth/login', ['identifier' => '01000000000', 'password' => 'password123'])
             ->assertUnprocessable()->assertJsonValidationErrors(['identifier']);

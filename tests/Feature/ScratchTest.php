@@ -7,6 +7,7 @@ use App\Models\Product;
 use App\Models\Supplier;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class ScratchTest extends TestCase
@@ -20,7 +21,8 @@ class ScratchTest extends TestCase
         $s = Supplier::factory()->create();
         $p = Product::factory()->create(['category_id' => $c->id, 'supplier_id' => $s->id]);
 
-        $response = $this->actingAs($user)->deleteJson("/api/v1/admin/categories/{$c->id}", ['confirm' => true]);
+        Sanctum::actingAs($user, ['access']);
+        $response = $this->deleteJson("/api/v1/admin/categories/{$c->id}", ['confirm' => true]);
 
         // Print exception if it's a 500
         if ($response->status() === 500) {

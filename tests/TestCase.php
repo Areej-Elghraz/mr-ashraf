@@ -4,12 +4,38 @@ namespace Tests;
 
 use App\Mail\OtpMail;
 use App\Models\User;
+use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Tests\Support\MariaDbGate;
 
 abstract class TestCase extends BaseTestCase
 {
+    /** Verify disposable resources before framework database-refresh traits can write. */
+    public function createApplication(): Application
+    {
+        $app = parent::createApplication();
+
+        if (getenv('AUTHV2_INTEGRATION_GUARD') === '1') {
+            if (getenv('AUTHV2_SQLITE_MEMORY_VERIFY') === '1') {
+                if (! $app->environment('testing') || config('database.default') !== 'sqlite'
+                    || config('database.connections.sqlite.database') !== ':memory:'
+                    || (string) config('database.connections.sqlite.url') !== ''
+                    || config('mail.default') !== 'array' || config('services.fcm.enabled')
+                    || (string) config('services.cloudflare_browser_run.token') !== '') {
+                    throw new \RuntimeException('SQLite integration gate refused non-isolated resources.');
+                }
+            } else {
+                MariaDbGate::assert();
+            }
+            Http::preventStrayRequests();
+        }
+
+        return $app;
+    }
+
     /**
      * Skip a test that exercises a route intentionally commented out in routes/api.php.
      * The implementation stays built for a future step; remove the call when the route is enabled.

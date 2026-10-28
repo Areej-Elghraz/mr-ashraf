@@ -281,6 +281,7 @@ class MaintenanceHygieneTest extends TestCase
             'files:clean-orphans' => ['30 2 * * *', 'UTC', 15],
             'maintenance:prune-cache' => ['15 3 * * *', 'UTC', 30],
             'sanctum:prune-expired --hours=24' => ['25 3 * * *', 'UTC', 30],
+            'auth:prune-sessions' => ['35 3 * * *', 'UTC', 30],
         ];
         $this->assertSame(array_keys($expected), $events->keys()->all());
 

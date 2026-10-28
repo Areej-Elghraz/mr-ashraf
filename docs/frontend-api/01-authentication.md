@@ -1,3 +1,5 @@
+> ⚠️ **Authentication V2 (lab):** React Admin بقى Sanctum session + رمز تحقق إجباري على إيميل الحساب (Email OTP، من غير أي تطبيق authenticator). العقد الجديد في [`docs/auth-v2/API-CONTRACT.md`](../auth-v2/API-CONTRACT.md) ودليل الربط في [`docs/auth-v2/REACT-INTEGRATION.md`](../auth-v2/REACT-INTEGRATION.md). اللي تحت ده عقد الـ Bearer القديم (توافق مؤقت؛ `auth/login` بقى بيبعت الرمز على الإيميل وبيرجّع `otp_token` بدل الـ tokens؛ الـ tokens بتيجي من `POST /auth/login/verify` `{ otp_token, code }`، ورمز جديد من `POST /auth/login/resend` `{ otp_token }`).
+
 # 01 — Authentication & Account Security (12 endpoint)
 
 كل الـ endpoints هنا تحت `/api/v1/auth`. التوكنات Sanctum Bearer.
