@@ -649,20 +649,15 @@ class CatalogGenerationTest extends TestCase
 
     // ---------------------------------------------------------------- images
 
-    public function test_a_gallery_image_dropped_for_memory_blocks_publication_but_a_missing_one_is_a_warning(): void
+    public function test_builder_warnings_are_stored_with_the_published_catalog(): void
     {
         [$supplier] = $this->catalog();
         $this->service()->request($supplier->id);
         $this->fakeRenderer();
-        $this->builderAddingWarning(ImagePreparationException::INSUFFICIENT_MEMORY);
-
-        $this->assertSame(['status' => 'retry', 'code' => 'gallery_image_insufficient_memory'], array_intersect_key($this->service()->processNext(), ['status' => 1, 'code' => 1]));
-        Http::assertNothingSent();
-
-        $this->travel(2)->minutes();
         $this->builderAddingWarning(ImagePreparationException::MISSING);
+
         $this->assertSame('published', $this->service()->processNext()['status']);
-        $this->assertSame([['context' => 'product.1.gallery', 'reason' => 'missing']], $this->row($supplier)->warnings);
+        $this->assertSame([['context' => 'product.1.image.1', 'reason' => 'missing']], $this->row($supplier)->warnings);
     }
 
     public function test_an_unusable_mandatory_image_fails_the_catalog(): void
@@ -692,7 +687,7 @@ class CatalogGenerationTest extends TestCase
             {
                 $html = parent::build($plan);
 
-                return new CatalogHtml($html->html, $html->pageCount, $html->imageCount, [['context' => 'product.1.gallery', 'path' => 'product_images/x.jpg', 'reason' => $this->reason]]);
+                return new CatalogHtml($html->html, $html->pageCount, $html->imageCount, [['context' => 'product.1.image.1', 'path' => 'product_images/x.jpg', 'reason' => $this->reason]]);
             }
         });
     }

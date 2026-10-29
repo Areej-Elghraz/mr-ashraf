@@ -133,13 +133,12 @@ Placeholders below show the Arabic sample text currently in the files.
   - `.product-card__price` = formatted price (§6) + **`ج.م`**
 
 ### P5 — Featured product (`featured.html`)
-- Images: the product's images ordered **`is_primary DESC, id ASC`**, at most **5**:
-  - `.featured__hero img` = image 1 (primary).
-  - `.featured__gallery` = images 2–5 (**up to 4** `.featured__shot`), one adaptive row; 1–2
-    shots stay centered and capped. With a single image **omit the whole `.featured__gallery`
-    block**; the spec band stays at the bottom of the page.
+- Image: `.featured__hero img` = image 1 (primary, `is_primary DESC, id ASC`) only, full content
+  width (634 × 440 design size, pre-cropped to that ratio; `object-fit: cover`). The hero shrinks
+  (never below 280px) when a wrapped title or spec values need room. The product's other images
+  are not used on this page. Order below the hero: info block, then the spec band at the bottom.
 - `.featured__badge` = منتج مميز (static).
-- `.featured__title` = `product.name` — **up to 5 lines, then an ellipsis**.
+- `.featured__title` = `product.name` — **up to 3 lines, then an ellipsis** (a 50-character name fits).
 - `.featured__price-value` = formatted price (§6) + **`جنيه`** (featured page intentionally differs).
 - **Spec band:** always **exactly 4 cards**, fixed order and icons, each with its own fallback
   (§5). A card shows its value when the field is present (`value !== null`) and visible
@@ -183,7 +182,6 @@ The templates contain HTML comments marking where Blade conditionals go:
   The fallback card is wrapped in `<template>` only so the static preview shows the value case;
   in Blade, render the `<div class="featured__spec">` of the chosen branch and drop the
   `<template>` wrapper. There are no `style="display:none"` branches any more.
-- `featured.html` gallery: omit the whole block when the product has only one image.
 - `closing.html`: `<!-- @if is_verified -->`.
 
 Rule of thumb everywhere: **never leave empty frames or `null` text.**
@@ -209,7 +207,7 @@ Rule of thumb everywhere: **never leave empty frames or `null` text.**
 | Supplier name | 50 | wraps in the header, cover and closing card; never truncated |
 | Supplier description | 180 | shown in full (~3 lines) |
 | Category name | 20 | wraps on the TOC, divider and grid title |
-| Product name | 50 | grid: 2 lines + ellipsis; featured: 5 lines + ellipsis |
+| Product name | 50 | grid: 2 lines + ellipsis; featured: 3 lines + ellipsis |
 | Spec value | 40 | complete, wrapped |
 | Phone / WhatsApp | 50 | complete, wrapped |
 
@@ -264,10 +262,10 @@ themselves request nothing external.
    components.
 2. Plan pages: TOC pages (6 rows each) → per parent category: P3 → interleaved P4/P5 → P6.
 3. Inject real data; set backgrounds inline and image `src` values.
-4. Implement the per-card spec conditionals (§5) and the gallery omission.
+4. Implement the per-card spec conditionals (§5) .
 5. Recompute footer page numbers across the final document.
 6. Format prices (§6) and membership (§4) in a presenter, not in the template.
-7. QA with the stress cases (long names, 40-char specs, 1–5 images, 6/7/12 categories).
+7. QA with the stress cases (long names, 40-char specs, 6/7/12 categories).
 
 ---
 

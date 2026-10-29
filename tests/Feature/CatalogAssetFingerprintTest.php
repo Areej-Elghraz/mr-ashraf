@@ -109,7 +109,7 @@ class CatalogAssetFingerprintTest extends TestCase
     {
         $base = $this->fingerprint()->hash();
 
-        foreach (['mr_ashraf.catalog.images.jpeg_quality' => 90, 'mr_ashraf.catalog.images.scale' => 1.5, 'mr_ashraf.catalog.timezone' => 'UTC', 'mr_ashraf.catalog.featured_max_images' => 4, 'mr_ashraf.catalog.max_html_bytes' => 1] as $key => $value) {
+        foreach (['mr_ashraf.catalog.images.jpeg_quality' => 90, 'mr_ashraf.catalog.images.scale' => 1.5, 'mr_ashraf.catalog.timezone' => 'UTC', 'mr_ashraf.catalog.max_html_bytes' => 1] as $key => $value) {
             $original = config($key);
             config([$key => $value]);
             $this->assertNotSame($base, $this->fingerprint()->hash(), $key);

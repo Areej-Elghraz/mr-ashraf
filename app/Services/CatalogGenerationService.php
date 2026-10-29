@@ -84,9 +84,6 @@ class CatalogGenerationService
     /** Lease time a render request must still have left: request timeout + this margin. */
     private const LEASE_MARGIN_SECONDS = 60;
 
-    /** Gallery images dropped for these reasons block publication (the result depends on the run, not the image). */
-    private const BLOCKING_GALLERY_REASONS = [ImagePreparationException::INSUFFICIENT_MEMORY, ImagePreparationException::STALE];
-
     /** Mandatory image failures worth another attempt; any other reason is permanent. */
     private const RETRYABLE_IMAGE_REASONS = [ImagePreparationException::INSUFFICIENT_MEMORY, ImagePreparationException::STALE, ImagePreparationException::MISSING];
 
@@ -310,12 +307,6 @@ class CatalogGenerationService
             $key = $this->fingerprint->key($result->snapshot, $plan);
             $html = $this->withImageBudget(fn () => $this->builder->build($plan));
             unset($result);
-
-            foreach ($html->warnings as $warning) {
-                if (in_array($warning['reason'], self::BLOCKING_GALLERY_REASONS, true)) {
-                    return $this->retry($claim, 'gallery_image_'.$warning['reason']);
-                }
-            }
 
             if (now()->greaterThan($claim->claimedAt->addSeconds($this->policy('prepare_deadline_seconds')))) {
                 return $this->retry($claim, 'prepare_deadline_exceeded');

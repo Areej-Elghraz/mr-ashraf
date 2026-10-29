@@ -82,7 +82,7 @@ class ValidationLimitsEndpointTest extends TestCase
                             'enforced' => false,
                             'max_side' => 2560,
                             'by_type' => [
-                                'product_image' => ['min_width' => 812, 'min_height' => 920],
+                                'product_image' => ['min_width' => 1268, 'min_height' => 880],
                                 'supplier_logo' => ['min_width' => 240, 'min_height' => 240],
                                 'supplier_catalog_cover' => ['min_width' => 1588, 'min_height' => 2246],
                                 // TOC thumbnail and catalog cover page.

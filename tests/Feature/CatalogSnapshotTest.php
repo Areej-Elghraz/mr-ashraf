@@ -334,60 +334,32 @@ class CatalogSnapshotTest extends TestCase
         $this->assertSame($listing, $featured);
     }
 
-    public function test_missing_optional_gallery_images_are_skipped_and_replaced_by_the_next_ones(): void
-    {
-        $supplier = $this->supplier();
-        $parent = $this->parent();
-        $this->products($supplier, $parent, 7);
-        $featured = $this->product($supplier, $parent, ['featured_from' => $this->t->subDay(), 'featured_until' => $this->t->addDay()], 7);
-        $paths = $featured->images()->orderByDesc('is_primary')->orderBy('id')->pluck('path')->all();
-        Storage::disk('public')->delete([$paths[1], $paths[3]]);
-        $recordsBefore = ProductImage::query()->orderBy('id')->get(['id', 'path', 'is_primary'])->toArray();
-
-        $result = $this->readiness($supplier);
-
-        $this->assertTrue($result->available);
-        $this->assertSame([], $result->reasons);
-        $this->assertSame([], $result->missingFiles);
-        $this->assertSame([
-            ['context' => "product.{$featured->id}.gallery", 'path' => $paths[1]],
-            ['context' => "product.{$featured->id}.gallery", 'path' => $paths[3]],
-        ], $result->warnings);
-
-        $product = collect($result->snapshot->sections[0]->products)->firstWhere('id', $featured->id);
-        // Hero, then the next usable images in order, filling up to 5 in total.
-        $this->assertSame([$paths[0], $paths[2], $paths[4], $paths[5], $paths[6]], array_map(fn ($image) => $image->path, $product->images));
-        $this->assertSame([$paths[1], $paths[3]], $product->skippedGalleryImages);
-        foreach ($product->images as $image) {
-            $this->assertTrue($image->exists);
-        }
-
-        // Nothing was changed: records and remaining files are intact.
-        $this->assertSame($recordsBefore, ProductImage::query()->orderBy('id')->get(['id', 'path', 'is_primary'])->toArray());
-        foreach ([$paths[0], $paths[2], $paths[4], $paths[5], $paths[6]] as $path) {
-            Storage::disk('public')->assertExists($path);
-        }
-    }
-
-    public function test_featured_product_without_any_usable_gallery_image_keeps_only_its_hero(): void
+    public function test_only_image_one_is_used_so_missing_extra_images_neither_warn_nor_block(): void
     {
         $supplier = $this->supplier();
         $parent = $this->parent();
         $this->products($supplier, $parent, 6);
         $window = ['featured_from' => $this->t->subDay(), 'featured_until' => $this->t->addDay()];
-        $noUsableGallery = $this->product($supplier, $parent, $window, 3);
+        $withExtras = $this->product($supplier, $parent, $window, 4);
         $single = $this->product($supplier, $parent, $window, 1);
-        $paths = $noUsableGallery->images()->orderByDesc('is_primary')->orderBy('id')->pluck('path')->all();
+        $paths = $withExtras->images()->orderByDesc('is_primary')->orderBy('id')->pluck('path')->all();
         Storage::disk('public')->delete([$paths[1], $paths[2]]);
+        $recordsBefore = ProductImage::query()->orderBy('id')->get(['id', 'path', 'is_primary'])->toArray();
 
         $result = $this->readiness($supplier);
         $products = collect($result->snapshot->sections[0]->products)->keyBy('id');
 
         $this->assertTrue($result->available);
-        $this->assertSame([$paths[0]], array_map(fn ($image) => $image->path, $products[$noUsableGallery->id]->images));
-        $this->assertCount(2, $result->warnings);
+        $this->assertSame([], $result->reasons);
+        $this->assertSame([], $result->missingFiles);
+        $this->assertSame([], $result->warnings);
+        $this->assertSame([$paths[0]], array_map(fn ($image) => $image->path, $products[$withExtras->id]->images));
         $this->assertCount(1, $products[$single->id]->images);
-        $this->assertSame([], $products[$single->id]->skippedGalleryImages);
+
+        // Nothing was changed: records and remaining files are intact.
+        $this->assertSame($recordsBefore, ProductImage::query()->orderBy('id')->get(['id', 'path', 'is_primary'])->toArray());
+        Storage::disk('public')->assertExists($paths[0]);
+        Storage::disk('public')->assertExists($paths[3]);
     }
 
     public function test_a_missing_featured_hero_still_blocks_the_catalog(): void
@@ -407,7 +379,7 @@ class CatalogSnapshotTest extends TestCase
         $this->assertSame([], $result->warnings);
     }
 
-    public function test_featured_images_are_primary_first_then_id_asc_max_five_and_ordinary_products_keep_one(): void
+    public function test_every_product_keeps_only_its_primary_first_image(): void
     {
         $supplier = $this->supplier();
         $parent = $this->parent();
@@ -425,8 +397,7 @@ class CatalogSnapshotTest extends TestCase
         $products = collect($this->load($supplier)->sections[0]->products)->keyBy('id');
 
         $ids = array_keys($paths);
-        $expected = [$paths[$ids[3]], $paths[$ids[0]], $paths[$ids[1]], $paths[$ids[2]], $paths[$ids[4]]];
-        $this->assertSame($expected, array_map(fn ($image) => $image->path, $products[$featured->id]->images));
+        $this->assertSame([$paths[$ids[3]]], array_map(fn ($image) => $image->path, $products[$featured->id]->images));
         $this->assertSame([$primary->path], array_map(fn ($image) => $image->path, $products[$ordinary->id]->images));
         $this->assertNotSame($first->path, $products[$ordinary->id]->images[0]->path);
 

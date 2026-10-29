@@ -87,7 +87,6 @@ class CatalogPlanner
             name: $product->name,
             price: $product->price,
             hero: $product->images[0] ?? null,
-            gallery: array_slice($product->images, 1),
             specCards: FeaturedSpecSlots::cards($product->specSlots),
         );
     }

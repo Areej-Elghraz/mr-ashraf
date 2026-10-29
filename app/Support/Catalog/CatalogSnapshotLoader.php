@@ -150,7 +150,6 @@ class CatalogSnapshotLoader
             catalogCover: $ref($supplier->catalog_cover),
         );
 
-        $maxFeaturedImages = (int) config('mr_ashraf.catalog.featured_max_images');
         $byParent = [];
         $changes = [self::nextCalendarYear($at)];
         if ($since) {
@@ -161,33 +160,9 @@ class CatalogSnapshotLoader
             $changes[] = self::nextFeaturedChange($product, $at);
 
             // Image 1 (primary first) is mandatory and kept even when its file is missing, so
-            // readiness reports it. A Featured gallery takes the next images whose files exist, in
-            // the same order, up to featured_max_images in total; missing ones are skipped (and
-            // reported as non-blocking warnings), later ones fill their place. Images past a full
-            // gallery are not inspected.
-            $images = [];
-            $skipped = [];
-            foreach ($rows['images'][$product->id] ?? [] as $image) {
-                if ($images === []) {
-                    $images[] = $ref($image->path);
-                    if (! $isFeatured) {
-                        break;
-                    }
-
-                    continue;
-                }
-                if (count($images) >= $maxFeaturedImages) {
-                    break;
-                }
-
-                $candidate = $ref($image->path);
-                if ($candidate?->exists) {
-                    $images[] = $candidate;
-                } else {
-                    $skipped[] = $image->path;
-                }
-            }
-            $images = array_values(array_filter($images));
+            // readiness reports it. The catalog never uses the Product's other images.
+            $first = $rows['images'][$product->id][0] ?? null;
+            $images = array_values(array_filter([$first === null ? null : $ref($first->path)]));
 
             $byParent[(int) $product->catalog_parent_id][] = new ProductData(
                 id: $product->id,
@@ -196,7 +171,6 @@ class CatalogSnapshotLoader
                 price: (string) $product->price,
                 isFeatured: $isFeatured,
                 images: $images,
-                skippedGalleryImages: $skipped,
                 specSlots: array_map(
                     fn (string $field) => new SpecSlot($field, $product->{$field} !== null && $product->{"{$field}_visible"} ? (string) $product->{$field} : null),
                     SpecSlot::FIELDS,

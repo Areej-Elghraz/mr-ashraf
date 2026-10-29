@@ -31,15 +31,14 @@ use LogicException;
  *   differently: invalidating is the safe side);
  * - description / phone / whatsapp: null and '' are one value (the template hides both);
  * - time: only derived, rendered values — the Cairo cover year and the membership years; never T;
- * - images: [path, size, mtime, ctime, inode] (null when absent); the position gives the role,
- *   and a gallery's length gives its slot size;
+ * - images: [path, size, mtime, ctime, inode] (null when absent); the position gives the role;
  * - ids: only the supplier id (scope); product / category ids are not rendered.
  *
  * Bump SCHEMA whenever this structure or a normalization rule changes.
  */
 class CatalogContentFingerprint
 {
-    public const SCHEMA = 1;
+    public const SCHEMA = 2;
 
     public function __construct(private readonly CatalogAssetFingerprint $assets) {}
 
@@ -103,7 +102,6 @@ class CatalogContentFingerprint
                 $page->product->name,
                 CatalogFormatter::price($page->product->price),
                 $this->image($page->product->hero),
-                array_map(fn (ImageRef $image) => $this->image($image), $page->product->gallery),
                 array_map(fn (FeaturedSpecCard $card) => [$card->icon, $card->label, $card->text], $page->product->specCards),
             ],
             $page instanceof ClosingPage => ['closing', $page->number],

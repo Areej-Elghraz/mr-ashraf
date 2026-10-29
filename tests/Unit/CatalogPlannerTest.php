@@ -53,7 +53,6 @@ class CatalogPlannerTest extends TestCase
             price: '1500.00',
             isFeatured: $featured,
             images: array_map(fn ($i) => $this->image("p{$id}-{$i}"), range(1, $images)),
-            skippedGalleryImages: [],
             specSlots: $this->slots($slots),
         );
     }
@@ -225,7 +224,7 @@ class CatalogPlannerTest extends TestCase
         $this->assertEqualsCanonicalizing($all, $ids);
     }
 
-    public function test_featured_page_hero_gallery_and_one_to_five_images(): void
+    public function test_featured_page_uses_image_one_as_the_hero_and_has_no_gallery(): void
     {
         foreach (range(1, 5) as $count) {
             $product = $this->product(true, $count);
@@ -233,8 +232,7 @@ class CatalogPlannerTest extends TestCase
 
             $this->assertInstanceOf(FeaturedProductPage::class, $page);
             $this->assertSame($product->images[0], $page->product->hero);
-            $this->assertSame(array_slice($product->images, 1), $page->product->gallery, "{$count} images");
-            $this->assertCount($count - 1, $page->product->gallery);
+            $this->assertFalse(property_exists($page->product, 'gallery'), "{$count} images");
             $this->assertSame([$product->name, $product->price], [$page->product->name, $page->product->price]);
         }
 

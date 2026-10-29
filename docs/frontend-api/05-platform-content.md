@@ -283,7 +283,7 @@ JSON:
                 "max_width": 6000, "max_height": 6000, "max_pixels": 16000000, "max_megapixels": 16,
                 "color": { "supported": ["rgb", "grayscale", "transparency"], "rejected": ["cmyk"], "icc_profile_max_kb": 128 },
                 "recommendations": { "enforced": false, "max_side": 2560,
-                  "by_type": { "product_image":          { "min_width": 812,  "min_height": 920 },
+                  "by_type": { "product_image":          { "min_width": 1268, "min_height": 880 },
                                "supplier_logo":          { "min_width": 240,  "min_height": 240 },
                                "supplier_catalog_cover": { "min_width": 1588, "min_height": 2246 },
                                "category_image":         { "min_width": 1588, "min_height": 2246 } } } }

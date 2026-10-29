@@ -89,10 +89,7 @@ class CatalogImagePreparerTest extends TestCase
         $this->image('product_images/big.jpg', 1300, 975);
         $expected = [
             ImageRole::GridCard->value => [646, 480],
-            ImageRole::FeaturedHero->value => [812, 920],
-            ImageRole::GalleryWide->value => [600, 390],
-            ImageRole::GalleryThird->value => [423, 390],
-            ImageRole::GalleryQuarter->value => [309, 390],
+            ImageRole::FeaturedHero->value => [1268, 880],
             ImageRole::TocThumb->value => [240, 240],     // role_scale 3
             ImageRole::Cover->value => [689, 975],   // cropped to the cover aspect, not upscaled
         ];
@@ -209,12 +206,12 @@ class CatalogImagePreparerTest extends TestCase
             $app1 = "\xFF\xE1".pack('n', strlen($tiff) + 8)."Exif\x00\x00".$tiff;
             Storage::disk('public')->put("product_images/o{$orientation}.jpg", "\xFF\xD8".$app1.substr($jpeg, 2));
 
-            // A portrait cover role keeps the rotated 20x40 shape (cut to 154.5:195 => 20x25).
-            $image = $this->preparer()->prepare($this->ref("product_images/o{$orientation}.jpg"), ImageRole::GalleryQuarter);
-            $this->assertSame([20, 25], [$image->width, $image->height], "orientation {$orientation}");
+            // A portrait cover role keeps the rotated 20x40 shape (cut to the 323:240 grid card => 20x15).
+            $image = $this->preparer()->prepare($this->ref("product_images/o{$orientation}.jpg"), ImageRole::GridCard);
+            $this->assertSame([20, 15], [$image->width, $image->height], "orientation {$orientation}");
             $out = $this->decode($image->bytes);
             $color = fn ($y) => (imagecolorat($out, 10, $y) >> 16 & 255) > 128 ? 'red' : 'blue';
-            $this->assertSame([$top, $bottom], [$color(3), $color(22)], "orientation {$orientation}");
+            $this->assertSame([$top, $bottom], [$color(3), $color(12)], "orientation {$orientation}");
         }
     }
 

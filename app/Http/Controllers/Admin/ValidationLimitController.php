@@ -125,7 +125,7 @@ class ValidationLimitController extends Controller
                     'enforced' => false,
                     'max_side' => (int) config('mr_ashraf.images.recommended_max_side'),
                     'by_type' => [
-                        'product_image' => $this->catalogSize(ImageRole::GridCard, ImageRole::FeaturedHero, ImageRole::GalleryWide, ImageRole::GalleryThird, ImageRole::GalleryQuarter),
+                        'product_image' => $this->catalogSize(ImageRole::GridCard, ImageRole::FeaturedHero),
                         'supplier_logo' => $this->catalogSize(ImageRole::SupplierLogo),
                         'supplier_catalog_cover' => $this->catalogSize(ImageRole::Cover),
                         // The Parent category image is its TOC thumbnail AND its catalog cover page.

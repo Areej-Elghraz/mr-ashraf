@@ -56,7 +56,7 @@ class CatalogHtmlBuilderTest extends TestCase
         $id = $this->productId++;
         $refs = array_map(fn ($i) => $this->image("product_images/p{$id}-{$i}.jpg"), range(1, $images));
 
-        return new ProductData($id, 1, $name, $price, $featured, $refs, [], array_map(fn ($f) => new SpecSlot($f, $specs[$f] ?? null), SpecSlot::FIELDS));
+        return new ProductData($id, 1, $name, $price, $featured, $refs, array_map(fn ($f) => new SpecSlot($f, $specs[$f] ?? null), SpecSlot::FIELDS));
     }
 
     private function supplier(array $overrides = []): SupplierData
@@ -144,8 +144,10 @@ class CatalogHtmlBuilderTest extends TestCase
             $x = $this->xpath($this->build($this->plan([$this->section(1, [$product])]))->html);
 
             $this->assertSame(1, $x->query("//*[@class='featured__hero']/img")->length);
-            $this->assertSame($images > 1 ? 1 : 0, $x->query("//*[@class='featured__gallery']")->length, "{$images} images");
-            $this->assertSame($images - 1, $x->query("//*[@class='featured__shot']")->length);
+            // The page shows the hero only; the product's other images are not rendered here.
+            $this->assertSame(0, $x->query("//*[@class='featured__gallery']")->length, "{$images} images");
+            $this->assertSame(0, $x->query("//*[@class='featured__shot']")->length);
+            $this->assertSame(1, $x->query("//*[contains(@class,'featured__main')]/*[@class='featured__hero']/following-sibling::*[@class='featured__info']/following-sibling::*[@class='featured__specs']")->length);
             $this->assertSame(['25,000 جنيه'], $this->texts($x, 'featured__price-value'));
             $this->assertSame(['الخامة الأساسية', 'مقاسات متعددة', 'ضمان على التصنيع', 'تشطيبات فاخرة'], $this->texts($x, 'featured__spec__label'));
             $this->assertSame(['خشب زان', 'لتناسب مساحتك', 'جودة نضمنها لك', 'تفاصيل تصنع الفرق'], $this->texts($x, 'featured__spec__value'));
@@ -357,16 +359,16 @@ class CatalogHtmlBuilderTest extends TestCase
         }
     }
 
-    public function test_an_unusable_gallery_image_is_dropped_with_a_warning(): void
+    public function test_only_the_hero_is_prepared_so_extra_product_images_cannot_fail_the_build(): void
     {
         $id = $this->productId++;
-        $images = [$this->image("product_images/h{$id}.jpg"), $this->image("product_images/g{$id}-1.jpg"), $this->image("product_images/g{$id}-2.jpg", corrupt: true), $this->image("product_images/g{$id}-3.jpg")];
-        $product = new ProductData($id, 1, 'مميز', '1000.00', true, $images, [], array_map(fn ($f) => new SpecSlot($f, null), SpecSlot::FIELDS));
+        $images = [$this->image("product_images/h{$id}.jpg"), $this->image("product_images/g{$id}-1.jpg", corrupt: true)];
+        $product = new ProductData($id, 1, 'مميز', '1000.00', true, $images, array_map(fn ($f) => new SpecSlot($f, null), SpecSlot::FIELDS));
 
         $result = $this->build($this->plan([$this->section(1, [$product])]));
 
-        $this->assertSame([['context' => "product.{$id}.gallery", 'path' => "product_images/g{$id}-2.jpg", 'reason' => ImagePreparationException::UNREADABLE]], $result->warnings);
-        $this->assertSame(2, $this->xpath($result->html)->query("//*[@class='featured__shot']")->length);
+        $this->assertSame([], $result->warnings);
+        $this->assertSame(0, $this->xpath($result->html)->query("//*[@class='featured__shot']")->length);
     }
 
     public function test_html_payload_limit_is_enforced(): void

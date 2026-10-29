@@ -97,6 +97,16 @@ class CatalogContentKeyTest extends TestCase
         $this->assertTrue($key->equals($this->key($supplier, $this->t->addHours(5))), 'no request time in the key');
     }
 
+    public function test_a_product_s_additional_images_are_not_rendered_so_they_do_not_change_the_key(): void
+    {
+        [$supplier, , , $products] = $this->catalog();
+        $before = $this->key($supplier);
+
+        ProductImage::create(['product_id' => $products[0]->id, 'path' => $this->file('product_images'), 'is_primary' => false]);
+
+        $this->assertTrue($before->equals($this->key($supplier)));
+    }
+
     public function test_every_rendered_value_and_image_identity_changes_the_key(): void
     {
         [$supplier, $parent, $child, $products] = $this->catalog();
@@ -119,7 +129,6 @@ class CatalogContentKeyTest extends TestCase
                 $product = Product::factory()->create(['supplier_id' => $supplier->id, 'category_id' => $parent->id]);
                 ProductImage::create(['product_id' => $product->id, 'path' => $this->file('product_images'), 'is_primary' => true]);
             },
-            'gallery image added' => fn () => ProductImage::create(['product_id' => $featured->id, 'path' => $this->file('product_images'), 'is_primary' => false]),
             'grid image replaced at the same path (same size, mtime restored)' => function () use ($products) {
                 $path = Storage::disk('public')->path($products[4]->images()->first()->path);
                 [$size, $mtime] = [filesize($path), filemtime($path)];
@@ -198,7 +207,7 @@ class CatalogContentKeyTest extends TestCase
     {
         $products = [];
         foreach (range(1, 8) as $i) {
-            $products[] = new ProductData($i, 1, "منتج {$i}", $i === 1 ? $price : '100.00', $i === 2, [$this->ref("product_images/{$i}.jpg"), $this->ref("product_images/{$i}b.jpg")], [], array_map(fn ($f) => new SpecSlot($f, $f === 'size' ? '120 سم' : null), SpecSlot::FIELDS));
+            $products[] = new ProductData($i, 1, "منتج {$i}", $i === 1 ? $price : '100.00', $i === 2, [$this->ref("product_images/{$i}.jpg")], array_map(fn ($f) => new SpecSlot($f, $f === 'size' ? '120 سم' : null), SpecSlot::FIELDS));
         }
         $supplier = new SupplierData($supplierId, 'معرض', 'أحمد', $description, true, '0100', null, 3, $logo ?? $this->ref('suppliers/logos/l.jpg'), $this->ref('suppliers/catalog_covers/c.jpg'));
 
@@ -237,9 +246,9 @@ class CatalogContentKeyTest extends TestCase
         $this->assertSame(range(1, 7), array_column($canonical['pages'], 1), 'page numbers');
         $this->assertSame(['منتج 1', '25,000', ['product_images/1.jpg', 1, 2, 3, 4]], $canonical['pages'][3][3][0], 'grid card: name, rendered price, image 1');
         $featured = $canonical['pages'][4];
-        $this->assertSame(['featured', 5, 'منتج 2', '100', ['product_images/2.jpg', 1, 2, 3, 4], [['product_images/2b.jpg', 1, 2, 3, 4]]], array_slice($featured, 0, 6));
-        $this->assertSame(['ruler', 'المقاس', '120 سم'], $featured[6][1], 'spec card: icon, label, text');
-        $this->assertCount(4, $featured[6]);
+        $this->assertSame(['featured', 5, 'منتج 2', '100', ['product_images/2.jpg', 1, 2, 3, 4]], array_slice($featured, 0, 5));
+        $this->assertSame(['ruler', 'المقاس', '120 سم'], $featured[5][1], 'spec card: icon, label, text');
+        $this->assertCount(4, $featured[5]);
 
         $json = json_encode($canonical, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $this->assertStringContainsString('منتج 1', $json, 'Arabic kept unescaped');

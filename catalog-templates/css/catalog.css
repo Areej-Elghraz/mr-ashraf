@@ -563,27 +563,20 @@ body {
     text-align: right;
 }
 
-/* P5 — Featured Product */
+/* P5 — Featured Product: full-width hero, product info below, specs band at the bottom */
 .featured__main {
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: 24px;
 }
 
-/* top zone: hero (left) + product info (right) */
-.featured__top {
-    direction: ltr;
-    display: flex;
-    gap: 32px;
-    flex: none;
-    height: 460px;
-}
-
-/* big hero with an orange corner accent to signal "featured" */
+/* hero image across the whole content width, with an orange corner accent to signal "featured".
+   The image is pre-cropped to this exact slot (ImageRole::FeaturedHero, 634 x 440). */
 .featured__hero {
     position: relative;
-    flex: 1 1 64%;
-    min-width: 0;
+    width: 100%;
+    flex: 0 1 440px;                  /* design height; shrinks (never the text) when the title or specs wrap */
+    min-height: 280px;
     background: #F7F2EC;
     border-top-left-radius: 48px;
 }
@@ -610,17 +603,17 @@ body {
     border-top-left-radius: 48px;
 }
 
+/* product info below the image */
 .featured__info {
-    flex: 1 1 36%;
-    min-width: 0;
     direction: rtl;
     text-align: right;
     display: flex;
     flex-direction: column;
+    align-items: flex-start;
+    flex: none;
 }
 
 .featured__badge {
-    align-self: flex-start;
     background: var(--primary);
     color: var(--white);
     font-weight: 700;
@@ -628,7 +621,7 @@ body {
     line-height: 20px;
     padding: 5px 16px;
     border-radius: 9999px;
-    margin-bottom: 20px;
+    margin-bottom: 16px;
 }
 
 .featured__title {
@@ -638,9 +631,9 @@ body {
     line-height: 40px;
     letter-spacing: -0.3px;
     color: var(--dark);
-    margin-bottom: 20px;
+    margin-bottom: 16px;
     display: -webkit-box;
-    -webkit-line-clamp: 5;            /* up to 5 lines, then an ellipsis */
+    -webkit-line-clamp: 3;            /* up to 3 lines (50-character limit), then an ellipsis */
     -webkit-box-orient: vertical;
     overflow: hidden;
     overflow-wrap: anywhere;
@@ -650,54 +643,31 @@ body {
     width: 64px;
     height: 3px;
     background: var(--primary);
-    margin-bottom: 20px;
+    margin-bottom: 16px;
+}
+
+.featured__price {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
 }
 
 .featured__price-label {
-    display: block;
-    font-size: 22px;
+    font-size: 18px;
     font-weight: 500;
     color: var(--muted);
-    margin-bottom: 4px;
 }
 
 .featured__price-value {
     font-family: var(--font-ar);
     font-weight: 700;
-    font-size: 48px;
-    line-height: 56px;
+    font-size: 40px;
+    line-height: 48px;
     color: var(--primary);
 }
 
-.featured__price-currency { font-size: 22px; }
-
-/* gallery — the up to 4 secondary images (5 images in total with the hero); grows to fill
-   leftover vertical space; omitted entirely when the product has a single image */
-.featured__gallery {
-    display: flex;
-    gap: 16px;
-    justify-content: center;
-    flex: 1 1 auto;
-    min-height: 0;       /* fills the leftover height; shrinks (instead of pushing the specs into
-                            the footer) when long spec values or a wrapped header need room */
-}
-
-.featured__shot {
-    flex: 1 1 0;
-    max-width: 300px;    /* never stretch full-width when few images */
-    min-width: 0;
-    height: 100%;        /* fill the grown gallery height */
-    border-radius: 2px;
-    overflow: hidden;
-    background: #F7F2EC;
-}
-
-.featured__shot img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-}
+.featured__price-currency { font-size: 20px; }
 
 /* specs band — always exactly 4 cards; each shows its value or its own fallback */
 .featured__specs {
@@ -708,7 +678,7 @@ body {
     border-top: 1px solid #E8E5E2;
     padding-top: 24px;
     flex: none;
-    margin-top: auto;                 /* stays at the bottom when the gallery is omitted */
+    margin-top: auto;                 /* pinned to the bottom of the page */
 }
 
 .featured__spec {

@@ -51,7 +51,7 @@
 | مقاس عنوان المنتج المميز | **IMPLEMENTED**: `.featured__title` بـ 28px / 40px، bold، `IBM Plex Sans Arabic` |
 | الخطوط | **IMPLEMENTED**: IBM Plex Sans Arabic (Regular / Medium / Bold، woff2) + Playfair Display (الأرقام والسنة)، مدمجين في الـ HTML (4 مراجع، والـ builder بيتأكد من العدد) |
 | كارت المنتج | **IMPLEMENTED**: شبكة **4 منتجات في الصفحة** (`GRID_PRODUCTS_PER_PAGE`)، ومساحة صورة 240px (`object-fit: cover`)، وفهرس **6 صفوف في الصفحة** |
-| المنتجات المميزة | **IMPLEMENTED**: صفحة لكل منتج مميز حالياً، لحد **5 صور** (`featured_max_images`) |
+| المنتجات المميزة | **IMPLEMENTED**: صفحة لكل منتج مميز حالياً، بالصورة الأولى فقط (صورة كبيرة بعرض الصفحة؛ بدون معرض صور) |
 | الـ overlay | **IMPLEMENTED**: `.bleed__overlay` بـ gradient-ين. أفقي `rgba(0,0,0,.4)` ثم `.15` ثم `0`، ورأسي `.78` ثم `.45` ثم `.38` ثم `.35` (`catalog.css:147–166`) |
 | حاوية لوجو المورد | **IMPLEMENTED**: `.about__logo` بـ 56×56، و`padding: 8px`، و`border-radius: 14px`، وخلفية cream، و`object-fit: cover` (من غير تشويه) |
 | جودة الصور وضغطها | **IMPLEMENTED**: نسخ GD مقصوصة على مقاس كل slot (لحد 2×)، و**JPEG بجودة 82** (لو كبيرة: 72)، ولكل نسخة أقصاها 1.5MB. اللوجو ×6 والفهرس ×3. EXIF orientation وICC RGB متحفظين |

@@ -116,7 +116,6 @@ class CatalogAssetFingerprint
 
         return [
             'timezone' => (string) $catalog['timezone'],
-            'featured_max_images' => (int) $catalog['featured_max_images'],
             'max_html_bytes' => (int) $catalog['max_html_bytes'],
             'images' => [
                 'jpeg_quality' => (int) $images['jpeg_quality'],

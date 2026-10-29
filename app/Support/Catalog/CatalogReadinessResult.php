@@ -23,7 +23,7 @@ final readonly class CatalogReadinessResult
     /**
      * @param  list<string>  $reasons
      * @param  list<array{context: string, path: string}>  $missingFiles
-     * @param  list<array{context: string, path: string}>  $warnings  non-blocking: skipped optional Featured gallery images
+     * @param  list<array{context: string, path: string}>  $warnings  non-blocking notes (none are produced at present)
      * @param  list<array{context: string, path: string}>  $invalidPaths  mandatory images whose stored path is invalid
      */
     public function __construct(
