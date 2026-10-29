@@ -19,4 +19,18 @@ class OtpCodeRequest extends FormRequest
     {
         return ['code' => ['required', 'string', 'regex:/^\d{'.OtpService::OTP_LENGTH.'}$/']];
     }
+
+    /**
+     * A submitted code never reveals its expected format.
+     *
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'code.required' => 'رمز التحقق مطلوب.',
+            'code.regex' => 'رمز التحقق غير صحيح أو منتهي الصلاحية.',
+            'code.string' => 'رمز التحقق غير صحيح أو منتهي الصلاحية.',
+        ];
+    }
 }

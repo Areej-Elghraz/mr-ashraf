@@ -19,4 +19,18 @@ class SessionLoginRequest extends FormRequest
             'remember' => ['sometimes', 'boolean'],
         ];
     }
+
+    /**
+     * Existing credential: no length/format rule is revealed (the rules still apply).
+     *
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'password.min' => 'بيانات تسجيل الدخول غير صحيحة.',
+            'password.max' => 'بيانات تسجيل الدخول غير صحيحة.',
+            'password.string' => 'بيانات تسجيل الدخول غير صحيحة.',
+        ];
+    }
 }
