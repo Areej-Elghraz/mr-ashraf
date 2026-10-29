@@ -32,21 +32,21 @@ Route::prefix('v1')->group(function () {
         Route::post('verify-otp', [AuthController::class, 'verifyOtp'])->middleware('throttle:auth-verify-otp');
         Route::post('reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:auth-reset-password');
 
-        // Legacy Bearer tokens (temporary compatibility): never reachable by the SPA session
-        // (`auth.bearer-only`), and a token pair is issued only after the Email OTP (login → login/verify).
-        Route::middleware('auth.bearer-only')->group(function () {
-            Route::post('login', [AuthController::class, 'login'])->middleware('throttle:auth-login');
-            Route::post('login/verify', [AuthController::class, 'loginVerify'])->middleware('throttle:auth-otp');
-            Route::post('login/resend', [AuthController::class, 'loginResend'])->middleware('throttle:auth-otp-resend');
-        });
+        // // Legacy Bearer tokens (temporary compatibility): never reachable by the SPA session
+        // // (`auth.bearer-only`), and a token pair is issued only after the Email OTP (login → login/verify).
+        // Route::middleware('auth.bearer-only')->group(function () {
+        //     Route::post('login', [AuthController::class, 'login'])->middleware('throttle:auth-login');
+        //     Route::post('login/verify', [AuthController::class, 'loginVerify'])->middleware('throttle:auth-otp');
+        //     Route::post('login/resend', [AuthController::class, 'loginResend'])->middleware('throttle:auth-otp-resend');
+        // });
 
-        Route::middleware(['auth:sanctum', 'auth.bearer-only', 'abilities:refresh'])->group(function () {
-            Route::post('refresh', [AuthController::class, 'refresh']);
-        });
+        // Route::middleware(['auth:sanctum', 'auth.bearer-only', 'abilities:refresh'])->group(function () {
+        //     Route::post('refresh', [AuthController::class, 'refresh']);
+        // });
 
-        Route::middleware(['auth:sanctum', 'auth.bearer-only', 'abilities:access'])->group(function () {
-            Route::post('logout', [AuthController::class, 'logout']);
-        });
+        // Route::middleware(['auth:sanctum', 'auth.bearer-only', 'abilities:access'])->group(function () {
+        //     Route::post('logout', [AuthController::class, 'logout']);
+        // });
 
         // Admin SPA session (Sanctum stateful, exact Admin origin, CSRF on every write). The
         // whole group shares one per-IP budget (`auth-spa`): these routes may create sessions.
