@@ -45,13 +45,28 @@ function fixture_start(): array
             "const __old = pm.collectionVariables.get('fx_prefix');",
             "if (__old) { const h = String(pm.collectionVariables.get('fx_prefix_history') || '').split(',').filter(Boolean); h.push(__old); pm.collectionVariables.set('fx_prefix_history', h.slice(-10).join(',')); }",
             'Object.keys(pm.collectionVariables.toObject()).forEach((k) => { if (/^(fx_(?!prefix_history)|own_|chain_)/.test(k)) { pm.collectionVariables.unset(k); } });',
+            // Fixture state lives only in collection variables: an environment / global copy left by
+            // an older run would shadow it ({{fx_*}} resolves environment first) and point writes at
+            // stale ids. Remove such copies so this run's ids are the ones sent.
+            "['environment', 'globals'].forEach((s) => { Object.keys(pm[s].toObject()).forEach((k) => { if (/^(fx_|own_|chain_)/.test(k)) { pm[s].unset(k); console.warn('[FIXTURE] removed stale ' + s + ' variable ' + k + ' (fixture state lives in collection variables)'); } }); });",
             "let __t = ''; while (__t.length < 10) { __t += Math.random().toString(36).slice(2); }",
             "pm.collectionVariables.set('fx_prefix', 'PM-' + __t.slice(0, 10));",
             "pm.collectionVariables.set('fx_started_at', String(Date.now()));",
             "pm.collectionVariables.set('fx_verified', [pm.collectionVariables.get('fx_prefix'), pm.environment.get('base_url'), pm.environment.name, Date.now()].join('|'));",
         ],
         'tests' => [t_keys('j.data.user', ['id', 'email'], 'data.user'), t('fresh 13-character run prefix', "pm.expect(pm.collectionVariables.get('fx_prefix')).to.match(/^PM-[a-z0-9]{10}$/);")],
-        'desc' => 'Every fixture id is cleared here; ids are set again only from 201 responses whose name carries the new prefix. The previous prefix (if any) goes to `fx_prefix_history` for the leftover report in folder 90.']);
+        'desc' => 'Every fixture id is cleared here (collection, plus any stale environment / global copy that would shadow it); ids are set again only from 201 responses whose name carries the new prefix. The previous prefix (if any) goes to `fx_prefix_history` for the leftover report in folder 90.']);
+}
+
+/** Read-only: the governorate the delivery-area writes of folder 11 use, picked on this database. */
+function fixture_governorate(): array
+{
+    return adm(['route' => 'GET admin/governorates', 'path' => 'admin/governorates', 'title' => 'pick a governorate for this fixture run (delivery areas)', 'status' => 200,
+        'tests' => [
+            t('data is a non-empty array of {id, name}', "pm.expect(j.data).to.be.an('array').that.is.not.empty; j.data.forEach((g) => pm.expect(g).to.have.all.keys('id', 'name'));"),
+            save('fx_governorate_id', 'j.data[0].id'),
+        ],
+        'desc' => 'Folder 10 runs on its own (Run Folder): the delivery-area writes in folder 11 need a governorate id from this database.']);
 }
 
 /** Folder-level server-side ownership check: enables fixture writes for this run / environment. */
@@ -98,6 +113,7 @@ Requires `allow_fixture_writes=true` and a **disposable local database** (see RE
 touches an existing record.
 MD, [
         fixture_start(),
+        fixture_governorate(),
         w(['route' => 'POST admin/categories', 'tag' => 'FIXTURE', 'method' => 'POST', 'path' => 'admin/categories', 'title' => 'Parent A (image = TOC thumbnail and catalog cover page)', 'status' => 201,
             'form' => [['name', '{{fx_prefix}} أب'], ['image', F_JPG]],
             'tests' => [
@@ -309,6 +325,7 @@ function product_cases(): array
         $patch('delivery on with days and one governorate', 200, ['delivery_available' => true, 'delivery_from_days' => 2, 'delivery_to_days' => 5, 'delivery_areas' => ['@raw:{{fx_governorate_id}}']],
             [t('period + 1 area', 'pm.expect(j.data.delivery.period).to.eql({ from_days: 2, to_days: 5 }); pm.expect(j.data.delivery.areas).to.have.lengthOf(1); pm.expect(j.data.delivery.all_governorates).to.be.a("boolean");')]),
         $patch('delivery off clears period and areas', 200, ['delivery_available' => false], [t('period null, areas []', 'pm.expect(j.data.delivery.period).to.eql(null); pm.expect(j.data.delivery.areas).to.eql([]); pm.expect(j.data.delivery.all_governorates).to.eql(false);')]),
+        ...delivery_days_cases($patch, $pp),
         $patch('only featured_from (pair required)', 422, ['featured_from' => '2030-01-01T00:00:00Z'], [t_errors(['featured'])]),
         $patch('featured dates without a time zone', 422, ['featured_from' => '2030-01-01 00:00:00', 'featured_until' => '2030-01-02'], [t_errors(['featured_from'])]),
         $patch('is_visible as "yes"', 422, ['is_visible' => 'yes'], [t_errors(['is_visible'])]),
@@ -319,6 +336,50 @@ function product_cases(): array
         ]),
         w(['route' => $u, 'tag' => 'FIXTURE', 'method' => 'PATCH', 'path' => 'admin/products/{{missing_id}}', 'title' => 'unknown id with an invalid body: validation answers before the lookup', 'status' => 422, 'raw_json' => "{\n    \"name\": null\n}", 'tests' => [t_errors(['name'])], 'desc' => 'Validation order'.' — ProductController / ProductImageController / {Category,Supplier}Controller::forceDelete take a plain $id, so the Form Request validates before findOrFail: an invalid body answers 422 whatever the id. The 404 is covered with a valid body on an id this run force-deleted.']),
     ];
+}
+
+/**
+ * Optional delivery days on fixture product 1, one ordered chain (a failed step skips the rest).
+ * Contract: unspecified (omitted / null / 0..0) is stored NULL and served as {0, 0}; a specified
+ * range is two integers with from <= to; PATCH validates the EFFECTIVE range (an omitted side keeps
+ * the stored value); unavailable delivery serves period null; switching delivery on without days
+ * never restores an old range. The chain starts from the state the previous request leaves
+ * (delivery off) and ends there again, so later folders see the same product.
+ */
+function delivery_days_cases(callable $patch, string $pp): array
+{
+    $period = fn (string $label, string $js) => t("delivery available, period $label", "pm.expect(j.data.delivery.available).to.eql(true); pm.expect(j.data.delivery.period).to.eql($js);");
+    $off = t('delivery unavailable: period null, areas []', 'pm.expect(j.data.delivery.available).to.eql(false); pm.expect(j.data.delivery.period).to.eql(null); pm.expect(j.data.delivery.areas).to.eql([]);');
+    $zero = '{ from_days: 0, to_days: 0 }';
+    $admin = fn (string $title, array $tests) => adm(['route' => 'GET admin/products/{product}', 'path' => $pp, 'title' => "delivery days: $title", 'status' => 200, 'tests' => $tests]);
+    $public = fn (string $title, array $tests) => pub(['route' => 'GET public/products/{product}', 'path' => 'public/products/{{fx_product_id}}', 'title' => "delivery days: $title", 'status' => 200, 'tests' => $tests]);
+
+    return chain('product_delivery_days', fn () => [
+        $patch('delivery days: on with a specified range 3–7 (setup)', 200, ['delivery_available' => true, 'delivery_from_days' => 3, 'delivery_to_days' => 7], [$period('3–7', '{ from_days: 3, to_days: 7 }')]),
+        $patch('delivery days: 3–7 to 0–0 is unspecified', 200, ['delivery_from_days' => 0, 'delivery_to_days' => 0], [$period('0–0 (unspecified)', $zero)]),
+        $patch('delivery days: 0–0 to a specified 2–5', 200, ['delivery_from_days' => 2, 'delivery_to_days' => 5], [$period('2–5', '{ from_days: 2, to_days: 5 }')]),
+        $patch('delivery days: both null is unspecified', 200, "{\n    \"delivery_from_days\": null,\n    \"delivery_to_days\": null\n}", [$period('0–0 (unspecified)', $zero)]),
+        $patch('delivery days: specified 4–6 (setup for the omitted-fields check)', 200, ['delivery_from_days' => 4, 'delivery_to_days' => 6], [$period('4–6', '{ from_days: 4, to_days: 6 }')]),
+        $patch('delivery days: day fields omitted keep 4–6', 200, ['description' => '{{fx_prefix}} توصيل'], [
+            $period('still 4–6', '{ from_days: 4, to_days: 6 }'),
+            t('the unrelated field changed', "pm.expect(j.data.description).to.eql(pm.variables.get('fx_prefix') + ' توصيل');"),
+        ]),
+        $admin('Admin shows 4–6', [$period('4–6', '{ from_days: 4, to_days: 6 }')]),
+        $public('Public shows 4–6', [$period('4–6', '{ from_days: 4, to_days: 6 }')]),
+        $patch('delivery days: only from_days null leaves a one-sided effective range', 422, "{\n    \"delivery_from_days\": null\n}", [t_errors(['delivery_from_days'])]),
+        $patch('delivery days: only from_days 9 inverts the effective range (stored to 6)', 422, ['delivery_from_days' => 9], [t_errors(['delivery_to_days'])]),
+        $patch('delivery days: inverted 7–3', 422, ['delivery_from_days' => 7, 'delivery_to_days' => 3], [t_errors(['delivery_to_days'])]),
+        $admin('rejected updates left 4–6 unchanged', [$period('still 4–6', '{ from_days: 4, to_days: 6 }')]),
+        $patch('delivery days: 0–3 is a specified range', 200, ['delivery_from_days' => 0, 'delivery_to_days' => 3], [$period('0–3', '{ from_days: 0, to_days: 3 }')]),
+        $admin('Admin shows 0–3', [$period('0–3', '{ from_days: 0, to_days: 3 }')]),
+        $public('Public shows 0–3', [$period('0–3', '{ from_days: 0, to_days: 3 }')]),
+        $patch('delivery days: delivery off serves period null', 200, ['delivery_available' => false], [$off]),
+        $public('Public shows unavailable delivery', [$off]),
+        $patch('delivery days: back on without days is unspecified (0–3 not restored)', 200, ['delivery_available' => true], [$period('0–0 (unspecified)', $zero)]),
+        $admin('Admin shows 0–0 after re-enabling', [$period('0–0 (unspecified)', $zero)]),
+        $public('Public shows 0–0 after re-enabling', [$period('0–0 (unspecified)', $zero)]),
+        $patch('delivery days: off again (state before this chain)', 200, ['delivery_available' => false], [$off]),
+    ]);
 }
 
 function folder_fixture_writes(): array

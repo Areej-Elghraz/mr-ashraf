@@ -18979,6 +18979,7 @@
                                     "  const __old = pm.collectionVariables.get('fx_prefix');",
                                     "  if (__old) { const h = String(pm.collectionVariables.get('fx_prefix_history') || '').split(',').filter(Boolean); h.push(__old); pm.collectionVariables.set('fx_prefix_history', h.slice(-10).join(',')); }",
                                     "  Object.keys(pm.collectionVariables.toObject()).forEach((k) => { if (/^(fx_(?!prefix_history)|own_|chain_)/.test(k)) { pm.collectionVariables.unset(k); } });",
+                                    "  ['environment', 'globals'].forEach((s) => { Object.keys(pm[s].toObject()).forEach((k) => { if (/^(fx_|own_|chain_)/.test(k)) { pm[s].unset(k); console.warn('[FIXTURE] removed stale ' + s + ' variable ' + k + ' (fixture state lives in collection variables)'); } }); });",
                                     "  let __t = ''; while (__t.length < 10) { __t += Math.random().toString(36).slice(2); }",
                                     "  pm.collectionVariables.set('fx_prefix', 'PM-' + __t.slice(0, 10));",
                                     "  pm.collectionVariables.set('fx_started_at', String(Date.now()));",
@@ -19026,7 +19027,57 @@
                                 }
                             ]
                         },
-                        "description": "**Route:** `GET /api/v1/auth/me`\n\n**Safety:** `[FIXTURE]` — runs only when `allow_fixture_writes=true` in the active environment\n\n**Needs:** `access_token` (skipped when empty)\n\nEvery fixture id is cleared here; ids are set again only from 201 responses whose name carries the new prefix. The previous prefix (if any) goes to `fx_prefix_history` for the leftover report in folder 90."
+                        "description": "**Route:** `GET /api/v1/auth/me`\n\n**Safety:** `[FIXTURE]` — runs only when `allow_fixture_writes=true` in the active environment\n\n**Needs:** `access_token` (skipped when empty)\n\nEvery fixture id is cleared here (collection, plus any stale environment / global copy that would shadow it); ids are set again only from 201 responses whose name carries the new prefix. The previous prefix (if any) goes to `fx_prefix_history` for the leftover report in folder 90."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "GET /admin/governorates — pick a governorate for this fixture run (delivery areas) → 200",
+                    "event": [
+                        {
+                            "listen": "prerequest",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "const __skip = (why) => { pm.variables.set('__guard_blocked', '1'); pm.variables.set('__guard_reason', why); console.warn('[SKIPPED] ' + pm.info.requestName + ' :: ' + why); pm.execution.skipRequest(); };",
+                                    "if (pm.variables.get('__guard_blocked') !== '1') { const __missing = [\"access_token\"].filter((v) => !pm.variables.get(v)); if (__missing.length) { __skip('missing runtime variable(s): ' + __missing.join(', ') + ' — run the folder that sets them first'); } }"
+                                ]
+                            }
+                        },
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "if (pm.variables.get('__guard_blocked') === '1') { pm.test('SKIPPED by safety guard: ' + pm.variables.get('__guard_reason'), function () {}); } else {",
+                                    "  const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                                    "  pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                                    "  pm.test(\"data is a non-empty array of {id, name}\", () => { pm.expect(j.data).to.be.an('array').that.is.not.empty; j.data.forEach((g) => pm.expect(g).to.have.all.keys('id', 'name')); });",
+                                    "  (function () { let v; try { v = j.data[0].id; } catch (e) { v = undefined; } if (v !== undefined && v !== null && v !== '') { pm.collectionVariables.set('fx_governorate_id', String(v)); } else { pm.collectionVariables.unset('fx_governorate_id'); } })();",
+                                    "}"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/admin/governorates",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "admin",
+                                "governorates"
+                            ]
+                        },
+                        "description": "**Route:** `GET /api/v1/admin/governorates`\n\n**Safety:** read-only GET — always allowed (public paths also on remote hosts)\n\n**Needs:** `access_token` (skipped when empty)\n\nFolder 10 runs on its own (Run Folder): the delivery-area writes in folder 11 need a governorate id from this database."
                     },
                     "response": []
                 },
@@ -25945,6 +25996,1262 @@
                                     }
                                 },
                                 "description": "**Route:** `PUT|PATCH /api/v1/admin/products/{product}`\n\n**Safety:** `[FIXTURE]` — runs only when `allow_fixture_writes=true` in the active environment\n\n**Fixture ownership:** runs only after this run’s fixtures were verified on the server (`fx_verified`, 30 min).\n\n**Needs:** `fx_product_id`, `access_token` (skipped when empty)"
+                            },
+                            "response": []
+                        },
+                        {
+                            "name": "[FIXTURE] PATCH /admin/products/{{fx_product_id}} — delivery days: on with a specified range 3–7 (setup) → 200",
+                            "event": [
+                                {
+                                    "listen": "prerequest",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "const __skip = (why) => { pm.variables.set('__guard_blocked', '1'); pm.variables.set('__guard_reason', why); pm.collectionVariables.set('chain_product_delivery_days', 'broken'); console.warn('[SKIPPED] ' + pm.info.requestName + ' :: ' + why); pm.execution.skipRequest(); };",
+                                            "if (pm.variables.get('__guard_blocked') !== '1') { const __missing = [\"fx_product_id\",\"access_token\"].filter((v) => !pm.variables.get(v)); if (__missing.length) { __skip('missing runtime variable(s): ' + __missing.join(', ') + ' — run the folder that sets them first'); } }"
+                                        ]
+                                    }
+                                },
+                                {
+                                    "listen": "test",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "if (pm.variables.get('__guard_blocked') === '1') { pm.test('SKIPPED by safety guard: ' + pm.variables.get('__guard_reason'), function () {}); } else {",
+                                            "  const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                                            "  pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                                            "  if ([200].indexOf(pm.response.code) === -1) { pm.collectionVariables.set('chain_product_delivery_days', 'broken'); }",
+                                            "  pm.test(\"delivery available, period 3–7\", () => { pm.expect(j.data.delivery.available).to.eql(true); pm.expect(j.data.delivery.period).to.eql({ from_days: 3, to_days: 7 }); });",
+                                            "}"
+                                        ]
+                                    }
+                                }
+                            ],
+                            "request": {
+                                "method": "PATCH",
+                                "header": [
+                                    {
+                                        "key": "Accept",
+                                        "value": "application/json"
+                                    },
+                                    {
+                                        "key": "Content-Type",
+                                        "value": "application/json"
+                                    }
+                                ],
+                                "url": {
+                                    "raw": "{{base_url}}/admin/products/{{fx_product_id}}",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "admin",
+                                        "products",
+                                        "{{fx_product_id}}"
+                                    ]
+                                },
+                                "body": {
+                                    "mode": "raw",
+                                    "raw": "{\n    \"delivery_available\": true,\n    \"delivery_from_days\": 3,\n    \"delivery_to_days\": 7\n}",
+                                    "options": {
+                                        "raw": {
+                                            "language": "json"
+                                        }
+                                    }
+                                },
+                                "description": "**Route:** `PUT|PATCH /api/v1/admin/products/{product}`\n\n**Safety:** `[FIXTURE]` — runs only when `allow_fixture_writes=true` in the active environment\n\n**Fixture ownership:** runs only after this run’s fixtures were verified on the server (`fx_verified`, 30 min).\n\n**Chain:** `product_delivery_days` — skipped when an earlier step of the chain failed or was skipped.\n\n**Needs:** `fx_product_id`, `access_token` (skipped when empty)"
+                            },
+                            "response": []
+                        },
+                        {
+                            "name": "[FIXTURE] PATCH /admin/products/{{fx_product_id}} — delivery days: 3–7 to 0–0 is unspecified → 200",
+                            "event": [
+                                {
+                                    "listen": "prerequest",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "const __skip = (why) => { pm.variables.set('__guard_blocked', '1'); pm.variables.set('__guard_reason', why); pm.collectionVariables.set('chain_product_delivery_days', 'broken'); console.warn('[SKIPPED] ' + pm.info.requestName + ' :: ' + why); pm.execution.skipRequest(); };",
+                                            "if (pm.variables.get('__guard_blocked') !== '1') { const __missing = [\"fx_product_id\",\"access_token\"].filter((v) => !pm.variables.get(v)); if (__missing.length) { __skip('missing runtime variable(s): ' + __missing.join(', ') + ' — run the folder that sets them first'); } }"
+                                        ]
+                                    }
+                                },
+                                {
+                                    "listen": "test",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "if (pm.variables.get('__guard_blocked') === '1') { pm.test('SKIPPED by safety guard: ' + pm.variables.get('__guard_reason'), function () {}); } else {",
+                                            "  const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                                            "  pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                                            "  if ([200].indexOf(pm.response.code) === -1) { pm.collectionVariables.set('chain_product_delivery_days', 'broken'); }",
+                                            "  pm.test(\"delivery available, period 0–0 (unspecified)\", () => { pm.expect(j.data.delivery.available).to.eql(true); pm.expect(j.data.delivery.period).to.eql({ from_days: 0, to_days: 0 }); });",
+                                            "}"
+                                        ]
+                                    }
+                                }
+                            ],
+                            "request": {
+                                "method": "PATCH",
+                                "header": [
+                                    {
+                                        "key": "Accept",
+                                        "value": "application/json"
+                                    },
+                                    {
+                                        "key": "Content-Type",
+                                        "value": "application/json"
+                                    }
+                                ],
+                                "url": {
+                                    "raw": "{{base_url}}/admin/products/{{fx_product_id}}",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "admin",
+                                        "products",
+                                        "{{fx_product_id}}"
+                                    ]
+                                },
+                                "body": {
+                                    "mode": "raw",
+                                    "raw": "{\n    \"delivery_from_days\": 0,\n    \"delivery_to_days\": 0\n}",
+                                    "options": {
+                                        "raw": {
+                                            "language": "json"
+                                        }
+                                    }
+                                },
+                                "description": "**Route:** `PUT|PATCH /api/v1/admin/products/{product}`\n\n**Safety:** `[FIXTURE]` — runs only when `allow_fixture_writes=true` in the active environment\n\n**Fixture ownership:** runs only after this run’s fixtures were verified on the server (`fx_verified`, 30 min).\n\n**Chain:** `product_delivery_days` — skipped when an earlier step of the chain failed or was skipped.\n\n**Needs:** `fx_product_id`, `access_token` (skipped when empty)"
+                            },
+                            "response": []
+                        },
+                        {
+                            "name": "[FIXTURE] PATCH /admin/products/{{fx_product_id}} — delivery days: 0–0 to a specified 2–5 → 200",
+                            "event": [
+                                {
+                                    "listen": "prerequest",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "const __skip = (why) => { pm.variables.set('__guard_blocked', '1'); pm.variables.set('__guard_reason', why); pm.collectionVariables.set('chain_product_delivery_days', 'broken'); console.warn('[SKIPPED] ' + pm.info.requestName + ' :: ' + why); pm.execution.skipRequest(); };",
+                                            "if (pm.variables.get('__guard_blocked') !== '1') { const __missing = [\"fx_product_id\",\"access_token\"].filter((v) => !pm.variables.get(v)); if (__missing.length) { __skip('missing runtime variable(s): ' + __missing.join(', ') + ' — run the folder that sets them first'); } }"
+                                        ]
+                                    }
+                                },
+                                {
+                                    "listen": "test",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "if (pm.variables.get('__guard_blocked') === '1') { pm.test('SKIPPED by safety guard: ' + pm.variables.get('__guard_reason'), function () {}); } else {",
+                                            "  const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                                            "  pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                                            "  if ([200].indexOf(pm.response.code) === -1) { pm.collectionVariables.set('chain_product_delivery_days', 'broken'); }",
+                                            "  pm.test(\"delivery available, period 2–5\", () => { pm.expect(j.data.delivery.available).to.eql(true); pm.expect(j.data.delivery.period).to.eql({ from_days: 2, to_days: 5 }); });",
+                                            "}"
+                                        ]
+                                    }
+                                }
+                            ],
+                            "request": {
+                                "method": "PATCH",
+                                "header": [
+                                    {
+                                        "key": "Accept",
+                                        "value": "application/json"
+                                    },
+                                    {
+                                        "key": "Content-Type",
+                                        "value": "application/json"
+                                    }
+                                ],
+                                "url": {
+                                    "raw": "{{base_url}}/admin/products/{{fx_product_id}}",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "admin",
+                                        "products",
+                                        "{{fx_product_id}}"
+                                    ]
+                                },
+                                "body": {
+                                    "mode": "raw",
+                                    "raw": "{\n    \"delivery_from_days\": 2,\n    \"delivery_to_days\": 5\n}",
+                                    "options": {
+                                        "raw": {
+                                            "language": "json"
+                                        }
+                                    }
+                                },
+                                "description": "**Route:** `PUT|PATCH /api/v1/admin/products/{product}`\n\n**Safety:** `[FIXTURE]` — runs only when `allow_fixture_writes=true` in the active environment\n\n**Fixture ownership:** runs only after this run’s fixtures were verified on the server (`fx_verified`, 30 min).\n\n**Chain:** `product_delivery_days` — skipped when an earlier step of the chain failed or was skipped.\n\n**Needs:** `fx_product_id`, `access_token` (skipped when empty)"
+                            },
+                            "response": []
+                        },
+                        {
+                            "name": "[FIXTURE] PATCH /admin/products/{{fx_product_id}} — delivery days: both null is unspecified → 200",
+                            "event": [
+                                {
+                                    "listen": "prerequest",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "const __skip = (why) => { pm.variables.set('__guard_blocked', '1'); pm.variables.set('__guard_reason', why); pm.collectionVariables.set('chain_product_delivery_days', 'broken'); console.warn('[SKIPPED] ' + pm.info.requestName + ' :: ' + why); pm.execution.skipRequest(); };",
+                                            "if (pm.variables.get('__guard_blocked') !== '1') { const __missing = [\"fx_product_id\",\"access_token\"].filter((v) => !pm.variables.get(v)); if (__missing.length) { __skip('missing runtime variable(s): ' + __missing.join(', ') + ' — run the folder that sets them first'); } }"
+                                        ]
+                                    }
+                                },
+                                {
+                                    "listen": "test",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "if (pm.variables.get('__guard_blocked') === '1') { pm.test('SKIPPED by safety guard: ' + pm.variables.get('__guard_reason'), function () {}); } else {",
+                                            "  const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                                            "  pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                                            "  if ([200].indexOf(pm.response.code) === -1) { pm.collectionVariables.set('chain_product_delivery_days', 'broken'); }",
+                                            "  pm.test(\"delivery available, period 0–0 (unspecified)\", () => { pm.expect(j.data.delivery.available).to.eql(true); pm.expect(j.data.delivery.period).to.eql({ from_days: 0, to_days: 0 }); });",
+                                            "}"
+                                        ]
+                                    }
+                                }
+                            ],
+                            "request": {
+                                "method": "PATCH",
+                                "header": [
+                                    {
+                                        "key": "Accept",
+                                        "value": "application/json"
+                                    },
+                                    {
+                                        "key": "Content-Type",
+                                        "value": "application/json"
+                                    }
+                                ],
+                                "url": {
+                                    "raw": "{{base_url}}/admin/products/{{fx_product_id}}",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "admin",
+                                        "products",
+                                        "{{fx_product_id}}"
+                                    ]
+                                },
+                                "body": {
+                                    "mode": "raw",
+                                    "raw": "{\n    \"delivery_from_days\": null,\n    \"delivery_to_days\": null\n}",
+                                    "options": {
+                                        "raw": {
+                                            "language": "json"
+                                        }
+                                    }
+                                },
+                                "description": "**Route:** `PUT|PATCH /api/v1/admin/products/{product}`\n\n**Safety:** `[FIXTURE]` — runs only when `allow_fixture_writes=true` in the active environment\n\n**Fixture ownership:** runs only after this run’s fixtures were verified on the server (`fx_verified`, 30 min).\n\n**Chain:** `product_delivery_days` — skipped when an earlier step of the chain failed or was skipped.\n\n**Needs:** `fx_product_id`, `access_token` (skipped when empty)"
+                            },
+                            "response": []
+                        },
+                        {
+                            "name": "[FIXTURE] PATCH /admin/products/{{fx_product_id}} — delivery days: specified 4–6 (setup for the omitted-fields check) → 200",
+                            "event": [
+                                {
+                                    "listen": "prerequest",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "const __skip = (why) => { pm.variables.set('__guard_blocked', '1'); pm.variables.set('__guard_reason', why); pm.collectionVariables.set('chain_product_delivery_days', 'broken'); console.warn('[SKIPPED] ' + pm.info.requestName + ' :: ' + why); pm.execution.skipRequest(); };",
+                                            "if (pm.variables.get('__guard_blocked') !== '1') { const __missing = [\"fx_product_id\",\"access_token\"].filter((v) => !pm.variables.get(v)); if (__missing.length) { __skip('missing runtime variable(s): ' + __missing.join(', ') + ' — run the folder that sets them first'); } }"
+                                        ]
+                                    }
+                                },
+                                {
+                                    "listen": "test",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "if (pm.variables.get('__guard_blocked') === '1') { pm.test('SKIPPED by safety guard: ' + pm.variables.get('__guard_reason'), function () {}); } else {",
+                                            "  const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                                            "  pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                                            "  if ([200].indexOf(pm.response.code) === -1) { pm.collectionVariables.set('chain_product_delivery_days', 'broken'); }",
+                                            "  pm.test(\"delivery available, period 4–6\", () => { pm.expect(j.data.delivery.available).to.eql(true); pm.expect(j.data.delivery.period).to.eql({ from_days: 4, to_days: 6 }); });",
+                                            "}"
+                                        ]
+                                    }
+                                }
+                            ],
+                            "request": {
+                                "method": "PATCH",
+                                "header": [
+                                    {
+                                        "key": "Accept",
+                                        "value": "application/json"
+                                    },
+                                    {
+                                        "key": "Content-Type",
+                                        "value": "application/json"
+                                    }
+                                ],
+                                "url": {
+                                    "raw": "{{base_url}}/admin/products/{{fx_product_id}}",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "admin",
+                                        "products",
+                                        "{{fx_product_id}}"
+                                    ]
+                                },
+                                "body": {
+                                    "mode": "raw",
+                                    "raw": "{\n    \"delivery_from_days\": 4,\n    \"delivery_to_days\": 6\n}",
+                                    "options": {
+                                        "raw": {
+                                            "language": "json"
+                                        }
+                                    }
+                                },
+                                "description": "**Route:** `PUT|PATCH /api/v1/admin/products/{product}`\n\n**Safety:** `[FIXTURE]` — runs only when `allow_fixture_writes=true` in the active environment\n\n**Fixture ownership:** runs only after this run’s fixtures were verified on the server (`fx_verified`, 30 min).\n\n**Chain:** `product_delivery_days` — skipped when an earlier step of the chain failed or was skipped.\n\n**Needs:** `fx_product_id`, `access_token` (skipped when empty)"
+                            },
+                            "response": []
+                        },
+                        {
+                            "name": "[FIXTURE] PATCH /admin/products/{{fx_product_id}} — delivery days: day fields omitted keep 4–6 → 200",
+                            "event": [
+                                {
+                                    "listen": "prerequest",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "const __skip = (why) => { pm.variables.set('__guard_blocked', '1'); pm.variables.set('__guard_reason', why); pm.collectionVariables.set('chain_product_delivery_days', 'broken'); console.warn('[SKIPPED] ' + pm.info.requestName + ' :: ' + why); pm.execution.skipRequest(); };",
+                                            "if (pm.variables.get('__guard_blocked') !== '1') { const __missing = [\"fx_product_id\",\"fx_prefix\",\"access_token\"].filter((v) => !pm.variables.get(v)); if (__missing.length) { __skip('missing runtime variable(s): ' + __missing.join(', ') + ' — run the folder that sets them first'); } }"
+                                        ]
+                                    }
+                                },
+                                {
+                                    "listen": "test",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "if (pm.variables.get('__guard_blocked') === '1') { pm.test('SKIPPED by safety guard: ' + pm.variables.get('__guard_reason'), function () {}); } else {",
+                                            "  const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                                            "  pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                                            "  if ([200].indexOf(pm.response.code) === -1) { pm.collectionVariables.set('chain_product_delivery_days', 'broken'); }",
+                                            "  pm.test(\"delivery available, period still 4–6\", () => { pm.expect(j.data.delivery.available).to.eql(true); pm.expect(j.data.delivery.period).to.eql({ from_days: 4, to_days: 6 }); });",
+                                            "  pm.test(\"the unrelated field changed\", () => { pm.expect(j.data.description).to.eql(pm.variables.get('fx_prefix') + ' توصيل'); });",
+                                            "}"
+                                        ]
+                                    }
+                                }
+                            ],
+                            "request": {
+                                "method": "PATCH",
+                                "header": [
+                                    {
+                                        "key": "Accept",
+                                        "value": "application/json"
+                                    },
+                                    {
+                                        "key": "Content-Type",
+                                        "value": "application/json"
+                                    }
+                                ],
+                                "url": {
+                                    "raw": "{{base_url}}/admin/products/{{fx_product_id}}",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "admin",
+                                        "products",
+                                        "{{fx_product_id}}"
+                                    ]
+                                },
+                                "body": {
+                                    "mode": "raw",
+                                    "raw": "{\n    \"description\": \"{{fx_prefix}} توصيل\"\n}",
+                                    "options": {
+                                        "raw": {
+                                            "language": "json"
+                                        }
+                                    }
+                                },
+                                "description": "**Route:** `PUT|PATCH /api/v1/admin/products/{product}`\n\n**Safety:** `[FIXTURE]` — runs only when `allow_fixture_writes=true` in the active environment\n\n**Fixture ownership:** runs only after this run’s fixtures were verified on the server (`fx_verified`, 30 min).\n\n**Chain:** `product_delivery_days` — skipped when an earlier step of the chain failed or was skipped.\n\n**Needs:** `fx_product_id`, `fx_prefix`, `access_token` (skipped when empty)"
+                            },
+                            "response": []
+                        },
+                        {
+                            "name": "GET /admin/products/{{fx_product_id}} — delivery days: Admin shows 4–6 → 200",
+                            "event": [
+                                {
+                                    "listen": "prerequest",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "const __skip = (why) => { pm.variables.set('__guard_blocked', '1'); pm.variables.set('__guard_reason', why); pm.collectionVariables.set('chain_product_delivery_days', 'broken'); console.warn('[SKIPPED] ' + pm.info.requestName + ' :: ' + why); pm.execution.skipRequest(); };",
+                                            "if (pm.variables.get('__guard_blocked') !== '1') { const __missing = [\"fx_product_id\",\"access_token\"].filter((v) => !pm.variables.get(v)); if (__missing.length) { __skip('missing runtime variable(s): ' + __missing.join(', ') + ' — run the folder that sets them first'); } }"
+                                        ]
+                                    }
+                                },
+                                {
+                                    "listen": "test",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "if (pm.variables.get('__guard_blocked') === '1') { pm.test('SKIPPED by safety guard: ' + pm.variables.get('__guard_reason'), function () {}); } else {",
+                                            "  const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                                            "  pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                                            "  if ([200].indexOf(pm.response.code) === -1) { pm.collectionVariables.set('chain_product_delivery_days', 'broken'); }",
+                                            "  pm.test(\"delivery available, period 4–6\", () => { pm.expect(j.data.delivery.available).to.eql(true); pm.expect(j.data.delivery.period).to.eql({ from_days: 4, to_days: 6 }); });",
+                                            "}"
+                                        ]
+                                    }
+                                }
+                            ],
+                            "request": {
+                                "method": "GET",
+                                "header": [
+                                    {
+                                        "key": "Accept",
+                                        "value": "application/json"
+                                    }
+                                ],
+                                "url": {
+                                    "raw": "{{base_url}}/admin/products/{{fx_product_id}}",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "admin",
+                                        "products",
+                                        "{{fx_product_id}}"
+                                    ]
+                                },
+                                "description": "**Route:** `GET /api/v1/admin/products/{product}`\n\n**Safety:** read-only GET — always allowed (public paths also on remote hosts)\n\n**Chain:** `product_delivery_days` — skipped when an earlier step of the chain failed or was skipped.\n\n**Needs:** `fx_product_id`, `access_token` (skipped when empty)"
+                            },
+                            "response": []
+                        },
+                        {
+                            "name": "GET /public/products/{{fx_product_id}} — delivery days: Public shows 4–6 → 200",
+                            "event": [
+                                {
+                                    "listen": "prerequest",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "const __skip = (why) => { pm.variables.set('__guard_blocked', '1'); pm.variables.set('__guard_reason', why); pm.collectionVariables.set('chain_product_delivery_days', 'broken'); console.warn('[SKIPPED] ' + pm.info.requestName + ' :: ' + why); pm.execution.skipRequest(); };",
+                                            "if (pm.variables.get('__guard_blocked') !== '1') { const __missing = [\"fx_product_id\"].filter((v) => !pm.variables.get(v)); if (__missing.length) { __skip('missing runtime variable(s): ' + __missing.join(', ') + ' — run the folder that sets them first'); } }"
+                                        ]
+                                    }
+                                },
+                                {
+                                    "listen": "test",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "if (pm.variables.get('__guard_blocked') === '1') { pm.test('SKIPPED by safety guard: ' + pm.variables.get('__guard_reason'), function () {}); } else {",
+                                            "  const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                                            "  pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                                            "  if ([200].indexOf(pm.response.code) === -1) { pm.collectionVariables.set('chain_product_delivery_days', 'broken'); }",
+                                            "  pm.test(\"delivery available, period 4–6\", () => { pm.expect(j.data.delivery.available).to.eql(true); pm.expect(j.data.delivery.period).to.eql({ from_days: 4, to_days: 6 }); });",
+                                            "}"
+                                        ]
+                                    }
+                                }
+                            ],
+                            "request": {
+                                "method": "GET",
+                                "header": [
+                                    {
+                                        "key": "Accept",
+                                        "value": "application/json"
+                                    }
+                                ],
+                                "url": {
+                                    "raw": "{{base_url}}/public/products/{{fx_product_id}}",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "public",
+                                        "products",
+                                        "{{fx_product_id}}"
+                                    ]
+                                },
+                                "auth": {
+                                    "type": "noauth"
+                                },
+                                "description": "**Route:** `GET /api/v1/public/products/{product}`\n\n**Safety:** read-only GET — always allowed (public paths also on remote hosts)\n\n**Chain:** `product_delivery_days` — skipped when an earlier step of the chain failed or was skipped.\n\n**Needs:** `fx_product_id` (skipped when empty)"
+                            },
+                            "response": []
+                        },
+                        {
+                            "name": "[FIXTURE] PATCH /admin/products/{{fx_product_id}} — delivery days: only from_days null leaves a one-sided effective range → 422",
+                            "event": [
+                                {
+                                    "listen": "prerequest",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "const __skip = (why) => { pm.variables.set('__guard_blocked', '1'); pm.variables.set('__guard_reason', why); pm.collectionVariables.set('chain_product_delivery_days', 'broken'); console.warn('[SKIPPED] ' + pm.info.requestName + ' :: ' + why); pm.execution.skipRequest(); };",
+                                            "if (pm.variables.get('__guard_blocked') !== '1') { const __missing = [\"fx_product_id\",\"access_token\"].filter((v) => !pm.variables.get(v)); if (__missing.length) { __skip('missing runtime variable(s): ' + __missing.join(', ') + ' — run the folder that sets them first'); } }"
+                                        ]
+                                    }
+                                },
+                                {
+                                    "listen": "test",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "if (pm.variables.get('__guard_blocked') === '1') { pm.test('SKIPPED by safety guard: ' + pm.variables.get('__guard_reason'), function () {}); } else {",
+                                            "  const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                                            "  pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                                            "  if ([422].indexOf(pm.response.code) === -1) { pm.collectionVariables.set('chain_product_delivery_days', 'broken'); }",
+                                            "  pm.test('errors has key(s): delivery_from_days', () => { pm.expect(j && j.errors, 'errors').to.be.an('object'); [\"delivery_from_days\"].forEach((k) => pm.expect(j.errors, k).to.have.property(k)); });",
+                                            "  pm.test(\"message = البيانات المدخلة غير صحيحة.\", () => pm.expect(j.message).to.eql(\"البيانات المدخلة غير صحيحة.\"));",
+                                            "}"
+                                        ]
+                                    }
+                                }
+                            ],
+                            "request": {
+                                "method": "PATCH",
+                                "header": [
+                                    {
+                                        "key": "Accept",
+                                        "value": "application/json"
+                                    },
+                                    {
+                                        "key": "Content-Type",
+                                        "value": "application/json"
+                                    }
+                                ],
+                                "url": {
+                                    "raw": "{{base_url}}/admin/products/{{fx_product_id}}",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "admin",
+                                        "products",
+                                        "{{fx_product_id}}"
+                                    ]
+                                },
+                                "body": {
+                                    "mode": "raw",
+                                    "raw": "{\n    \"delivery_from_days\": null\n}",
+                                    "options": {
+                                        "raw": {
+                                            "language": "json"
+                                        }
+                                    }
+                                },
+                                "description": "**Route:** `PUT|PATCH /api/v1/admin/products/{product}`\n\n**Safety:** `[FIXTURE]` — runs only when `allow_fixture_writes=true` in the active environment\n\n**Fixture ownership:** runs only after this run’s fixtures were verified on the server (`fx_verified`, 30 min).\n\n**Chain:** `product_delivery_days` — skipped when an earlier step of the chain failed or was skipped.\n\n**Needs:** `fx_product_id`, `access_token` (skipped when empty)"
+                            },
+                            "response": []
+                        },
+                        {
+                            "name": "[FIXTURE] PATCH /admin/products/{{fx_product_id}} — delivery days: only from_days 9 inverts the effective range (stored to 6) → 422",
+                            "event": [
+                                {
+                                    "listen": "prerequest",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "const __skip = (why) => { pm.variables.set('__guard_blocked', '1'); pm.variables.set('__guard_reason', why); pm.collectionVariables.set('chain_product_delivery_days', 'broken'); console.warn('[SKIPPED] ' + pm.info.requestName + ' :: ' + why); pm.execution.skipRequest(); };",
+                                            "if (pm.variables.get('__guard_blocked') !== '1') { const __missing = [\"fx_product_id\",\"access_token\"].filter((v) => !pm.variables.get(v)); if (__missing.length) { __skip('missing runtime variable(s): ' + __missing.join(', ') + ' — run the folder that sets them first'); } }"
+                                        ]
+                                    }
+                                },
+                                {
+                                    "listen": "test",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "if (pm.variables.get('__guard_blocked') === '1') { pm.test('SKIPPED by safety guard: ' + pm.variables.get('__guard_reason'), function () {}); } else {",
+                                            "  const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                                            "  pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                                            "  if ([422].indexOf(pm.response.code) === -1) { pm.collectionVariables.set('chain_product_delivery_days', 'broken'); }",
+                                            "  pm.test('errors has key(s): delivery_to_days', () => { pm.expect(j && j.errors, 'errors').to.be.an('object'); [\"delivery_to_days\"].forEach((k) => pm.expect(j.errors, k).to.have.property(k)); });",
+                                            "  pm.test(\"message = البيانات المدخلة غير صحيحة.\", () => pm.expect(j.message).to.eql(\"البيانات المدخلة غير صحيحة.\"));",
+                                            "}"
+                                        ]
+                                    }
+                                }
+                            ],
+                            "request": {
+                                "method": "PATCH",
+                                "header": [
+                                    {
+                                        "key": "Accept",
+                                        "value": "application/json"
+                                    },
+                                    {
+                                        "key": "Content-Type",
+                                        "value": "application/json"
+                                    }
+                                ],
+                                "url": {
+                                    "raw": "{{base_url}}/admin/products/{{fx_product_id}}",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "admin",
+                                        "products",
+                                        "{{fx_product_id}}"
+                                    ]
+                                },
+                                "body": {
+                                    "mode": "raw",
+                                    "raw": "{\n    \"delivery_from_days\": 9\n}",
+                                    "options": {
+                                        "raw": {
+                                            "language": "json"
+                                        }
+                                    }
+                                },
+                                "description": "**Route:** `PUT|PATCH /api/v1/admin/products/{product}`\n\n**Safety:** `[FIXTURE]` — runs only when `allow_fixture_writes=true` in the active environment\n\n**Fixture ownership:** runs only after this run’s fixtures were verified on the server (`fx_verified`, 30 min).\n\n**Chain:** `product_delivery_days` — skipped when an earlier step of the chain failed or was skipped.\n\n**Needs:** `fx_product_id`, `access_token` (skipped when empty)"
+                            },
+                            "response": []
+                        },
+                        {
+                            "name": "[FIXTURE] PATCH /admin/products/{{fx_product_id}} — delivery days: inverted 7–3 → 422",
+                            "event": [
+                                {
+                                    "listen": "prerequest",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "const __skip = (why) => { pm.variables.set('__guard_blocked', '1'); pm.variables.set('__guard_reason', why); pm.collectionVariables.set('chain_product_delivery_days', 'broken'); console.warn('[SKIPPED] ' + pm.info.requestName + ' :: ' + why); pm.execution.skipRequest(); };",
+                                            "if (pm.variables.get('__guard_blocked') !== '1') { const __missing = [\"fx_product_id\",\"access_token\"].filter((v) => !pm.variables.get(v)); if (__missing.length) { __skip('missing runtime variable(s): ' + __missing.join(', ') + ' — run the folder that sets them first'); } }"
+                                        ]
+                                    }
+                                },
+                                {
+                                    "listen": "test",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "if (pm.variables.get('__guard_blocked') === '1') { pm.test('SKIPPED by safety guard: ' + pm.variables.get('__guard_reason'), function () {}); } else {",
+                                            "  const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                                            "  pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                                            "  if ([422].indexOf(pm.response.code) === -1) { pm.collectionVariables.set('chain_product_delivery_days', 'broken'); }",
+                                            "  pm.test('errors has key(s): delivery_to_days', () => { pm.expect(j && j.errors, 'errors').to.be.an('object'); [\"delivery_to_days\"].forEach((k) => pm.expect(j.errors, k).to.have.property(k)); });",
+                                            "  pm.test(\"message = البيانات المدخلة غير صحيحة.\", () => pm.expect(j.message).to.eql(\"البيانات المدخلة غير صحيحة.\"));",
+                                            "}"
+                                        ]
+                                    }
+                                }
+                            ],
+                            "request": {
+                                "method": "PATCH",
+                                "header": [
+                                    {
+                                        "key": "Accept",
+                                        "value": "application/json"
+                                    },
+                                    {
+                                        "key": "Content-Type",
+                                        "value": "application/json"
+                                    }
+                                ],
+                                "url": {
+                                    "raw": "{{base_url}}/admin/products/{{fx_product_id}}",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "admin",
+                                        "products",
+                                        "{{fx_product_id}}"
+                                    ]
+                                },
+                                "body": {
+                                    "mode": "raw",
+                                    "raw": "{\n    \"delivery_from_days\": 7,\n    \"delivery_to_days\": 3\n}",
+                                    "options": {
+                                        "raw": {
+                                            "language": "json"
+                                        }
+                                    }
+                                },
+                                "description": "**Route:** `PUT|PATCH /api/v1/admin/products/{product}`\n\n**Safety:** `[FIXTURE]` — runs only when `allow_fixture_writes=true` in the active environment\n\n**Fixture ownership:** runs only after this run’s fixtures were verified on the server (`fx_verified`, 30 min).\n\n**Chain:** `product_delivery_days` — skipped when an earlier step of the chain failed or was skipped.\n\n**Needs:** `fx_product_id`, `access_token` (skipped when empty)"
+                            },
+                            "response": []
+                        },
+                        {
+                            "name": "GET /admin/products/{{fx_product_id}} — delivery days: rejected updates left 4–6 unchanged → 200",
+                            "event": [
+                                {
+                                    "listen": "prerequest",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "const __skip = (why) => { pm.variables.set('__guard_blocked', '1'); pm.variables.set('__guard_reason', why); pm.collectionVariables.set('chain_product_delivery_days', 'broken'); console.warn('[SKIPPED] ' + pm.info.requestName + ' :: ' + why); pm.execution.skipRequest(); };",
+                                            "if (pm.variables.get('__guard_blocked') !== '1') { const __missing = [\"fx_product_id\",\"access_token\"].filter((v) => !pm.variables.get(v)); if (__missing.length) { __skip('missing runtime variable(s): ' + __missing.join(', ') + ' — run the folder that sets them first'); } }"
+                                        ]
+                                    }
+                                },
+                                {
+                                    "listen": "test",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "if (pm.variables.get('__guard_blocked') === '1') { pm.test('SKIPPED by safety guard: ' + pm.variables.get('__guard_reason'), function () {}); } else {",
+                                            "  const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                                            "  pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                                            "  if ([200].indexOf(pm.response.code) === -1) { pm.collectionVariables.set('chain_product_delivery_days', 'broken'); }",
+                                            "  pm.test(\"delivery available, period still 4–6\", () => { pm.expect(j.data.delivery.available).to.eql(true); pm.expect(j.data.delivery.period).to.eql({ from_days: 4, to_days: 6 }); });",
+                                            "}"
+                                        ]
+                                    }
+                                }
+                            ],
+                            "request": {
+                                "method": "GET",
+                                "header": [
+                                    {
+                                        "key": "Accept",
+                                        "value": "application/json"
+                                    }
+                                ],
+                                "url": {
+                                    "raw": "{{base_url}}/admin/products/{{fx_product_id}}",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "admin",
+                                        "products",
+                                        "{{fx_product_id}}"
+                                    ]
+                                },
+                                "description": "**Route:** `GET /api/v1/admin/products/{product}`\n\n**Safety:** read-only GET — always allowed (public paths also on remote hosts)\n\n**Chain:** `product_delivery_days` — skipped when an earlier step of the chain failed or was skipped.\n\n**Needs:** `fx_product_id`, `access_token` (skipped when empty)"
+                            },
+                            "response": []
+                        },
+                        {
+                            "name": "[FIXTURE] PATCH /admin/products/{{fx_product_id}} — delivery days: 0–3 is a specified range → 200",
+                            "event": [
+                                {
+                                    "listen": "prerequest",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "const __skip = (why) => { pm.variables.set('__guard_blocked', '1'); pm.variables.set('__guard_reason', why); pm.collectionVariables.set('chain_product_delivery_days', 'broken'); console.warn('[SKIPPED] ' + pm.info.requestName + ' :: ' + why); pm.execution.skipRequest(); };",
+                                            "if (pm.variables.get('__guard_blocked') !== '1') { const __missing = [\"fx_product_id\",\"access_token\"].filter((v) => !pm.variables.get(v)); if (__missing.length) { __skip('missing runtime variable(s): ' + __missing.join(', ') + ' — run the folder that sets them first'); } }"
+                                        ]
+                                    }
+                                },
+                                {
+                                    "listen": "test",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "if (pm.variables.get('__guard_blocked') === '1') { pm.test('SKIPPED by safety guard: ' + pm.variables.get('__guard_reason'), function () {}); } else {",
+                                            "  const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                                            "  pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                                            "  if ([200].indexOf(pm.response.code) === -1) { pm.collectionVariables.set('chain_product_delivery_days', 'broken'); }",
+                                            "  pm.test(\"delivery available, period 0–3\", () => { pm.expect(j.data.delivery.available).to.eql(true); pm.expect(j.data.delivery.period).to.eql({ from_days: 0, to_days: 3 }); });",
+                                            "}"
+                                        ]
+                                    }
+                                }
+                            ],
+                            "request": {
+                                "method": "PATCH",
+                                "header": [
+                                    {
+                                        "key": "Accept",
+                                        "value": "application/json"
+                                    },
+                                    {
+                                        "key": "Content-Type",
+                                        "value": "application/json"
+                                    }
+                                ],
+                                "url": {
+                                    "raw": "{{base_url}}/admin/products/{{fx_product_id}}",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "admin",
+                                        "products",
+                                        "{{fx_product_id}}"
+                                    ]
+                                },
+                                "body": {
+                                    "mode": "raw",
+                                    "raw": "{\n    \"delivery_from_days\": 0,\n    \"delivery_to_days\": 3\n}",
+                                    "options": {
+                                        "raw": {
+                                            "language": "json"
+                                        }
+                                    }
+                                },
+                                "description": "**Route:** `PUT|PATCH /api/v1/admin/products/{product}`\n\n**Safety:** `[FIXTURE]` — runs only when `allow_fixture_writes=true` in the active environment\n\n**Fixture ownership:** runs only after this run’s fixtures were verified on the server (`fx_verified`, 30 min).\n\n**Chain:** `product_delivery_days` — skipped when an earlier step of the chain failed or was skipped.\n\n**Needs:** `fx_product_id`, `access_token` (skipped when empty)"
+                            },
+                            "response": []
+                        },
+                        {
+                            "name": "GET /admin/products/{{fx_product_id}} — delivery days: Admin shows 0–3 → 200",
+                            "event": [
+                                {
+                                    "listen": "prerequest",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "const __skip = (why) => { pm.variables.set('__guard_blocked', '1'); pm.variables.set('__guard_reason', why); pm.collectionVariables.set('chain_product_delivery_days', 'broken'); console.warn('[SKIPPED] ' + pm.info.requestName + ' :: ' + why); pm.execution.skipRequest(); };",
+                                            "if (pm.variables.get('__guard_blocked') !== '1') { const __missing = [\"fx_product_id\",\"access_token\"].filter((v) => !pm.variables.get(v)); if (__missing.length) { __skip('missing runtime variable(s): ' + __missing.join(', ') + ' — run the folder that sets them first'); } }"
+                                        ]
+                                    }
+                                },
+                                {
+                                    "listen": "test",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "if (pm.variables.get('__guard_blocked') === '1') { pm.test('SKIPPED by safety guard: ' + pm.variables.get('__guard_reason'), function () {}); } else {",
+                                            "  const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                                            "  pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                                            "  if ([200].indexOf(pm.response.code) === -1) { pm.collectionVariables.set('chain_product_delivery_days', 'broken'); }",
+                                            "  pm.test(\"delivery available, period 0–3\", () => { pm.expect(j.data.delivery.available).to.eql(true); pm.expect(j.data.delivery.period).to.eql({ from_days: 0, to_days: 3 }); });",
+                                            "}"
+                                        ]
+                                    }
+                                }
+                            ],
+                            "request": {
+                                "method": "GET",
+                                "header": [
+                                    {
+                                        "key": "Accept",
+                                        "value": "application/json"
+                                    }
+                                ],
+                                "url": {
+                                    "raw": "{{base_url}}/admin/products/{{fx_product_id}}",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "admin",
+                                        "products",
+                                        "{{fx_product_id}}"
+                                    ]
+                                },
+                                "description": "**Route:** `GET /api/v1/admin/products/{product}`\n\n**Safety:** read-only GET — always allowed (public paths also on remote hosts)\n\n**Chain:** `product_delivery_days` — skipped when an earlier step of the chain failed or was skipped.\n\n**Needs:** `fx_product_id`, `access_token` (skipped when empty)"
+                            },
+                            "response": []
+                        },
+                        {
+                            "name": "GET /public/products/{{fx_product_id}} — delivery days: Public shows 0–3 → 200",
+                            "event": [
+                                {
+                                    "listen": "prerequest",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "const __skip = (why) => { pm.variables.set('__guard_blocked', '1'); pm.variables.set('__guard_reason', why); pm.collectionVariables.set('chain_product_delivery_days', 'broken'); console.warn('[SKIPPED] ' + pm.info.requestName + ' :: ' + why); pm.execution.skipRequest(); };",
+                                            "if (pm.variables.get('__guard_blocked') !== '1') { const __missing = [\"fx_product_id\"].filter((v) => !pm.variables.get(v)); if (__missing.length) { __skip('missing runtime variable(s): ' + __missing.join(', ') + ' — run the folder that sets them first'); } }"
+                                        ]
+                                    }
+                                },
+                                {
+                                    "listen": "test",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "if (pm.variables.get('__guard_blocked') === '1') { pm.test('SKIPPED by safety guard: ' + pm.variables.get('__guard_reason'), function () {}); } else {",
+                                            "  const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                                            "  pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                                            "  if ([200].indexOf(pm.response.code) === -1) { pm.collectionVariables.set('chain_product_delivery_days', 'broken'); }",
+                                            "  pm.test(\"delivery available, period 0–3\", () => { pm.expect(j.data.delivery.available).to.eql(true); pm.expect(j.data.delivery.period).to.eql({ from_days: 0, to_days: 3 }); });",
+                                            "}"
+                                        ]
+                                    }
+                                }
+                            ],
+                            "request": {
+                                "method": "GET",
+                                "header": [
+                                    {
+                                        "key": "Accept",
+                                        "value": "application/json"
+                                    }
+                                ],
+                                "url": {
+                                    "raw": "{{base_url}}/public/products/{{fx_product_id}}",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "public",
+                                        "products",
+                                        "{{fx_product_id}}"
+                                    ]
+                                },
+                                "auth": {
+                                    "type": "noauth"
+                                },
+                                "description": "**Route:** `GET /api/v1/public/products/{product}`\n\n**Safety:** read-only GET — always allowed (public paths also on remote hosts)\n\n**Chain:** `product_delivery_days` — skipped when an earlier step of the chain failed or was skipped.\n\n**Needs:** `fx_product_id` (skipped when empty)"
+                            },
+                            "response": []
+                        },
+                        {
+                            "name": "[FIXTURE] PATCH /admin/products/{{fx_product_id}} — delivery days: delivery off serves period null → 200",
+                            "event": [
+                                {
+                                    "listen": "prerequest",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "const __skip = (why) => { pm.variables.set('__guard_blocked', '1'); pm.variables.set('__guard_reason', why); pm.collectionVariables.set('chain_product_delivery_days', 'broken'); console.warn('[SKIPPED] ' + pm.info.requestName + ' :: ' + why); pm.execution.skipRequest(); };",
+                                            "if (pm.variables.get('__guard_blocked') !== '1') { const __missing = [\"fx_product_id\",\"access_token\"].filter((v) => !pm.variables.get(v)); if (__missing.length) { __skip('missing runtime variable(s): ' + __missing.join(', ') + ' — run the folder that sets them first'); } }"
+                                        ]
+                                    }
+                                },
+                                {
+                                    "listen": "test",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "if (pm.variables.get('__guard_blocked') === '1') { pm.test('SKIPPED by safety guard: ' + pm.variables.get('__guard_reason'), function () {}); } else {",
+                                            "  const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                                            "  pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                                            "  if ([200].indexOf(pm.response.code) === -1) { pm.collectionVariables.set('chain_product_delivery_days', 'broken'); }",
+                                            "  pm.test(\"delivery unavailable: period null, areas []\", () => { pm.expect(j.data.delivery.available).to.eql(false); pm.expect(j.data.delivery.period).to.eql(null); pm.expect(j.data.delivery.areas).to.eql([]); });",
+                                            "}"
+                                        ]
+                                    }
+                                }
+                            ],
+                            "request": {
+                                "method": "PATCH",
+                                "header": [
+                                    {
+                                        "key": "Accept",
+                                        "value": "application/json"
+                                    },
+                                    {
+                                        "key": "Content-Type",
+                                        "value": "application/json"
+                                    }
+                                ],
+                                "url": {
+                                    "raw": "{{base_url}}/admin/products/{{fx_product_id}}",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "admin",
+                                        "products",
+                                        "{{fx_product_id}}"
+                                    ]
+                                },
+                                "body": {
+                                    "mode": "raw",
+                                    "raw": "{\n    \"delivery_available\": false\n}",
+                                    "options": {
+                                        "raw": {
+                                            "language": "json"
+                                        }
+                                    }
+                                },
+                                "description": "**Route:** `PUT|PATCH /api/v1/admin/products/{product}`\n\n**Safety:** `[FIXTURE]` — runs only when `allow_fixture_writes=true` in the active environment\n\n**Fixture ownership:** runs only after this run’s fixtures were verified on the server (`fx_verified`, 30 min).\n\n**Chain:** `product_delivery_days` — skipped when an earlier step of the chain failed or was skipped.\n\n**Needs:** `fx_product_id`, `access_token` (skipped when empty)"
+                            },
+                            "response": []
+                        },
+                        {
+                            "name": "GET /public/products/{{fx_product_id}} — delivery days: Public shows unavailable delivery → 200",
+                            "event": [
+                                {
+                                    "listen": "prerequest",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "const __skip = (why) => { pm.variables.set('__guard_blocked', '1'); pm.variables.set('__guard_reason', why); pm.collectionVariables.set('chain_product_delivery_days', 'broken'); console.warn('[SKIPPED] ' + pm.info.requestName + ' :: ' + why); pm.execution.skipRequest(); };",
+                                            "if (pm.variables.get('__guard_blocked') !== '1') { const __missing = [\"fx_product_id\"].filter((v) => !pm.variables.get(v)); if (__missing.length) { __skip('missing runtime variable(s): ' + __missing.join(', ') + ' — run the folder that sets them first'); } }"
+                                        ]
+                                    }
+                                },
+                                {
+                                    "listen": "test",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "if (pm.variables.get('__guard_blocked') === '1') { pm.test('SKIPPED by safety guard: ' + pm.variables.get('__guard_reason'), function () {}); } else {",
+                                            "  const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                                            "  pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                                            "  if ([200].indexOf(pm.response.code) === -1) { pm.collectionVariables.set('chain_product_delivery_days', 'broken'); }",
+                                            "  pm.test(\"delivery unavailable: period null, areas []\", () => { pm.expect(j.data.delivery.available).to.eql(false); pm.expect(j.data.delivery.period).to.eql(null); pm.expect(j.data.delivery.areas).to.eql([]); });",
+                                            "}"
+                                        ]
+                                    }
+                                }
+                            ],
+                            "request": {
+                                "method": "GET",
+                                "header": [
+                                    {
+                                        "key": "Accept",
+                                        "value": "application/json"
+                                    }
+                                ],
+                                "url": {
+                                    "raw": "{{base_url}}/public/products/{{fx_product_id}}",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "public",
+                                        "products",
+                                        "{{fx_product_id}}"
+                                    ]
+                                },
+                                "auth": {
+                                    "type": "noauth"
+                                },
+                                "description": "**Route:** `GET /api/v1/public/products/{product}`\n\n**Safety:** read-only GET — always allowed (public paths also on remote hosts)\n\n**Chain:** `product_delivery_days` — skipped when an earlier step of the chain failed or was skipped.\n\n**Needs:** `fx_product_id` (skipped when empty)"
+                            },
+                            "response": []
+                        },
+                        {
+                            "name": "[FIXTURE] PATCH /admin/products/{{fx_product_id}} — delivery days: back on without days is unspecified (0–3 not restored) → 200",
+                            "event": [
+                                {
+                                    "listen": "prerequest",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "const __skip = (why) => { pm.variables.set('__guard_blocked', '1'); pm.variables.set('__guard_reason', why); pm.collectionVariables.set('chain_product_delivery_days', 'broken'); console.warn('[SKIPPED] ' + pm.info.requestName + ' :: ' + why); pm.execution.skipRequest(); };",
+                                            "if (pm.variables.get('__guard_blocked') !== '1') { const __missing = [\"fx_product_id\",\"access_token\"].filter((v) => !pm.variables.get(v)); if (__missing.length) { __skip('missing runtime variable(s): ' + __missing.join(', ') + ' — run the folder that sets them first'); } }"
+                                        ]
+                                    }
+                                },
+                                {
+                                    "listen": "test",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "if (pm.variables.get('__guard_blocked') === '1') { pm.test('SKIPPED by safety guard: ' + pm.variables.get('__guard_reason'), function () {}); } else {",
+                                            "  const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                                            "  pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                                            "  if ([200].indexOf(pm.response.code) === -1) { pm.collectionVariables.set('chain_product_delivery_days', 'broken'); }",
+                                            "  pm.test(\"delivery available, period 0–0 (unspecified)\", () => { pm.expect(j.data.delivery.available).to.eql(true); pm.expect(j.data.delivery.period).to.eql({ from_days: 0, to_days: 0 }); });",
+                                            "}"
+                                        ]
+                                    }
+                                }
+                            ],
+                            "request": {
+                                "method": "PATCH",
+                                "header": [
+                                    {
+                                        "key": "Accept",
+                                        "value": "application/json"
+                                    },
+                                    {
+                                        "key": "Content-Type",
+                                        "value": "application/json"
+                                    }
+                                ],
+                                "url": {
+                                    "raw": "{{base_url}}/admin/products/{{fx_product_id}}",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "admin",
+                                        "products",
+                                        "{{fx_product_id}}"
+                                    ]
+                                },
+                                "body": {
+                                    "mode": "raw",
+                                    "raw": "{\n    \"delivery_available\": true\n}",
+                                    "options": {
+                                        "raw": {
+                                            "language": "json"
+                                        }
+                                    }
+                                },
+                                "description": "**Route:** `PUT|PATCH /api/v1/admin/products/{product}`\n\n**Safety:** `[FIXTURE]` — runs only when `allow_fixture_writes=true` in the active environment\n\n**Fixture ownership:** runs only after this run’s fixtures were verified on the server (`fx_verified`, 30 min).\n\n**Chain:** `product_delivery_days` — skipped when an earlier step of the chain failed or was skipped.\n\n**Needs:** `fx_product_id`, `access_token` (skipped when empty)"
+                            },
+                            "response": []
+                        },
+                        {
+                            "name": "GET /admin/products/{{fx_product_id}} — delivery days: Admin shows 0–0 after re-enabling → 200",
+                            "event": [
+                                {
+                                    "listen": "prerequest",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "const __skip = (why) => { pm.variables.set('__guard_blocked', '1'); pm.variables.set('__guard_reason', why); pm.collectionVariables.set('chain_product_delivery_days', 'broken'); console.warn('[SKIPPED] ' + pm.info.requestName + ' :: ' + why); pm.execution.skipRequest(); };",
+                                            "if (pm.variables.get('__guard_blocked') !== '1') { const __missing = [\"fx_product_id\",\"access_token\"].filter((v) => !pm.variables.get(v)); if (__missing.length) { __skip('missing runtime variable(s): ' + __missing.join(', ') + ' — run the folder that sets them first'); } }"
+                                        ]
+                                    }
+                                },
+                                {
+                                    "listen": "test",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "if (pm.variables.get('__guard_blocked') === '1') { pm.test('SKIPPED by safety guard: ' + pm.variables.get('__guard_reason'), function () {}); } else {",
+                                            "  const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                                            "  pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                                            "  if ([200].indexOf(pm.response.code) === -1) { pm.collectionVariables.set('chain_product_delivery_days', 'broken'); }",
+                                            "  pm.test(\"delivery available, period 0–0 (unspecified)\", () => { pm.expect(j.data.delivery.available).to.eql(true); pm.expect(j.data.delivery.period).to.eql({ from_days: 0, to_days: 0 }); });",
+                                            "}"
+                                        ]
+                                    }
+                                }
+                            ],
+                            "request": {
+                                "method": "GET",
+                                "header": [
+                                    {
+                                        "key": "Accept",
+                                        "value": "application/json"
+                                    }
+                                ],
+                                "url": {
+                                    "raw": "{{base_url}}/admin/products/{{fx_product_id}}",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "admin",
+                                        "products",
+                                        "{{fx_product_id}}"
+                                    ]
+                                },
+                                "description": "**Route:** `GET /api/v1/admin/products/{product}`\n\n**Safety:** read-only GET — always allowed (public paths also on remote hosts)\n\n**Chain:** `product_delivery_days` — skipped when an earlier step of the chain failed or was skipped.\n\n**Needs:** `fx_product_id`, `access_token` (skipped when empty)"
+                            },
+                            "response": []
+                        },
+                        {
+                            "name": "GET /public/products/{{fx_product_id}} — delivery days: Public shows 0–0 after re-enabling → 200",
+                            "event": [
+                                {
+                                    "listen": "prerequest",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "const __skip = (why) => { pm.variables.set('__guard_blocked', '1'); pm.variables.set('__guard_reason', why); pm.collectionVariables.set('chain_product_delivery_days', 'broken'); console.warn('[SKIPPED] ' + pm.info.requestName + ' :: ' + why); pm.execution.skipRequest(); };",
+                                            "if (pm.variables.get('__guard_blocked') !== '1') { const __missing = [\"fx_product_id\"].filter((v) => !pm.variables.get(v)); if (__missing.length) { __skip('missing runtime variable(s): ' + __missing.join(', ') + ' — run the folder that sets them first'); } }"
+                                        ]
+                                    }
+                                },
+                                {
+                                    "listen": "test",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "if (pm.variables.get('__guard_blocked') === '1') { pm.test('SKIPPED by safety guard: ' + pm.variables.get('__guard_reason'), function () {}); } else {",
+                                            "  const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                                            "  pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                                            "  if ([200].indexOf(pm.response.code) === -1) { pm.collectionVariables.set('chain_product_delivery_days', 'broken'); }",
+                                            "  pm.test(\"delivery available, period 0–0 (unspecified)\", () => { pm.expect(j.data.delivery.available).to.eql(true); pm.expect(j.data.delivery.period).to.eql({ from_days: 0, to_days: 0 }); });",
+                                            "}"
+                                        ]
+                                    }
+                                }
+                            ],
+                            "request": {
+                                "method": "GET",
+                                "header": [
+                                    {
+                                        "key": "Accept",
+                                        "value": "application/json"
+                                    }
+                                ],
+                                "url": {
+                                    "raw": "{{base_url}}/public/products/{{fx_product_id}}",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "public",
+                                        "products",
+                                        "{{fx_product_id}}"
+                                    ]
+                                },
+                                "auth": {
+                                    "type": "noauth"
+                                },
+                                "description": "**Route:** `GET /api/v1/public/products/{product}`\n\n**Safety:** read-only GET — always allowed (public paths also on remote hosts)\n\n**Chain:** `product_delivery_days` — skipped when an earlier step of the chain failed or was skipped.\n\n**Needs:** `fx_product_id` (skipped when empty)"
+                            },
+                            "response": []
+                        },
+                        {
+                            "name": "[FIXTURE] PATCH /admin/products/{{fx_product_id}} — delivery days: off again (state before this chain) → 200",
+                            "event": [
+                                {
+                                    "listen": "prerequest",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "const __skip = (why) => { pm.variables.set('__guard_blocked', '1'); pm.variables.set('__guard_reason', why); pm.collectionVariables.set('chain_product_delivery_days', 'broken'); console.warn('[SKIPPED] ' + pm.info.requestName + ' :: ' + why); pm.execution.skipRequest(); };",
+                                            "if (pm.variables.get('__guard_blocked') !== '1') { const __missing = [\"fx_product_id\",\"access_token\"].filter((v) => !pm.variables.get(v)); if (__missing.length) { __skip('missing runtime variable(s): ' + __missing.join(', ') + ' — run the folder that sets them first'); } }"
+                                        ]
+                                    }
+                                },
+                                {
+                                    "listen": "test",
+                                    "script": {
+                                        "type": "text/javascript",
+                                        "exec": [
+                                            "if (pm.variables.get('__guard_blocked') === '1') { pm.test('SKIPPED by safety guard: ' + pm.variables.get('__guard_reason'), function () {}); } else {",
+                                            "  const j = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                                            "  pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                                            "  if ([200].indexOf(pm.response.code) === -1) { pm.collectionVariables.set('chain_product_delivery_days', 'broken'); }",
+                                            "  pm.test(\"delivery unavailable: period null, areas []\", () => { pm.expect(j.data.delivery.available).to.eql(false); pm.expect(j.data.delivery.period).to.eql(null); pm.expect(j.data.delivery.areas).to.eql([]); });",
+                                            "}"
+                                        ]
+                                    }
+                                }
+                            ],
+                            "request": {
+                                "method": "PATCH",
+                                "header": [
+                                    {
+                                        "key": "Accept",
+                                        "value": "application/json"
+                                    },
+                                    {
+                                        "key": "Content-Type",
+                                        "value": "application/json"
+                                    }
+                                ],
+                                "url": {
+                                    "raw": "{{base_url}}/admin/products/{{fx_product_id}}",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "admin",
+                                        "products",
+                                        "{{fx_product_id}}"
+                                    ]
+                                },
+                                "body": {
+                                    "mode": "raw",
+                                    "raw": "{\n    \"delivery_available\": false\n}",
+                                    "options": {
+                                        "raw": {
+                                            "language": "json"
+                                        }
+                                    }
+                                },
+                                "description": "**Route:** `PUT|PATCH /api/v1/admin/products/{product}`\n\n**Safety:** `[FIXTURE]` — runs only when `allow_fixture_writes=true` in the active environment\n\n**Fixture ownership:** runs only after this run’s fixtures were verified on the server (`fx_verified`, 30 min).\n\n**Chain:** `product_delivery_days` — skipped when an earlier step of the chain failed or was skipped.\n\n**Needs:** `fx_product_id`, `access_token` (skipped when empty)"
                             },
                             "response": []
                         },
@@ -41808,9 +43115,9 @@
                     "  pm.variables.set('__guard_reason', '');",
                     "  const REQUIRES = {\"SETUP\":[],\"SAFE\":[],\"FIXTURE\":[\"allow_fixture_writes\"],\"CLEANUP\":[\"allow_fixture_writes\"],\"DESTRUCTIVE\":[\"allow_fixture_writes\",\"allow_destructive\"],\"NOTIFY\":[\"allow_fixture_writes\",\"allow_notification_events\"],\"CATALOG-GEN\":[\"allow_fixture_writes\",\"allow_catalog_generation\"],\"MANUAL-UPLOAD\":[\"allow_fixture_writes\",\"allow_manual_uploads\"],\"PLATFORM\":[\"allow_platform_writes\"],\"PLATFORM-IMAGE\":[\"allow_platform_writes\",\"allow_platform_image_writes\"],\"OTP\":[\"allow_otp_flows\"],\"SESSION\":[\"allow_session_rotation\"],\"RATE-LIMIT\":[\"allow_rate_limit_tests\"],\"CANARY\":[\"allow_guard_canary\"]};",
                     "  // signature => [tag, needs verified fixtures (0/1), vars needing a fresh ownership marker, kind]",
-                    "  const REGISTRY = {\"00f667c2\":[null,0,[],\"\"],\"031e1a61\":[null,0,[],\"\"],\"0397af31\":[\"SAFE\",0,[],\"\"],\"0451458f\":[\"PLATFORM-IMAGE\",0,[],\"\"],\"04906bca\":[null,0,[],\"\"],\"050ed599\":[null,0,[],\"\"],\"0519c1ce\":[\"SAFE\",0,[],\"\"],\"071e0f51\":[null,0,[],\"\"],\"087335e2\":[\"FIXTURE\",1,[],\"\"],\"08865008\":[\"PLATFORM\",0,[],\"\"],\"08a26fb4\":[null,0,[],\"\"],\"09707935\":[null,0,[],\"\"],\"09a4b684\":[\"FIXTURE\",1,[],\"\"],\"0ad8e1fb\":[\"OTP\",0,[],\"\"],\"0b6a0e78\":[\"FIXTURE\",1,[],\"\"],\"0d460023\":[null,0,[],\"\"],\"0dbd3f83\":[\"CATALOG-GEN\",1,[],\"\"],\"0dcf9f34\":[null,0,[],\"\"],\"0df588b7\":[null,0,[],\"\"],\"10a685ff\":[\"DESTRUCTIVE\",1,[],\"\"],\"10ccfe8f\":[\"CLEANUP\",1,[\"fx_faq_id\"],\"\"],\"110fa4e5\":[\"RATE-LIMIT\",0,[],\"\"],\"121d0c90\":[\"FIXTURE\",1,[],\"\"],\"126b22b5\":[null,0,[],\"\"],\"12ac6052\":[\"DESTRUCTIVE\",1,[],\"\"],\"139d47e2\":[\"FIXTURE\",0,[],\"\"],\"13d23fe7\":[null,0,[],\"\"],\"13f666b5\":[\"FIXTURE\",1,[],\"\"],\"1414d8e9\":[null,0,[],\"\"],\"142416df\":[\"FIXTURE\",1,[],\"\"],\"146c4a5e\":[\"SAFE\",0,[],\"\"],\"14b3f428\":[null,0,[],\"\"],\"14ea79ff\":[null,0,[],\"\"],\"15232954\":[null,0,[],\"\"],\"155ecf14\":[\"DESTRUCTIVE\",1,[\"fx_parent_id\"],\"\"],\"163b8a72\":[null,0,[],\"\"],\"164175fa\":[\"SESSION\",0,[],\"\"],\"16c660bb\":[\"DESTRUCTIVE\",1,[],\"\"],\"1721e5f4\":[null,0,[],\"\"],\"17472d36\":[null,0,[],\"\"],\"17e6733f\":[null,0,[],\"\"],\"17e6f373\":[\"SAFE\",0,[],\"\"],\"1831f969\":[null,0,[],\"\"],\"1b095d57\":[\"FIXTURE\",1,[],\"\"],\"1b21579d\":[\"FIXTURE\",1,[],\"\"],\"1bdbe245\":[null,0,[],\"\"],\"1c7c6502\":[null,0,[],\"\"],\"1cac7d77\":[null,0,[],\"\"],\"1caeb78a\":[null,0,[],\"\"],\"1cb6c57b\":[null,0,[],\"\"],\"1d274dcc\":[\"PLATFORM\",0,[],\"\"],\"1d519a82\":[null,0,[],\"\"],\"1eb4563d\":[null,0,[],\"\"],\"1ebddf13\":[null,0,[],\"\"],\"20850d4d\":[null,0,[],\"\"],\"20a5a660\":[\"FIXTURE\",1,[],\"\"],\"21089de4\":[null,0,[],\"\"],\"235536f9\":[null,0,[],\"\"],\"237d19c0\":[\"FIXTURE\",1,[],\"\"],\"239cd7a4\":[\"PLATFORM\",0,[],\"\"],\"23b74477\":[null,0,[],\"\"],\"243ddef0\":[\"RATE-LIMIT\",0,[],\"\"],\"24782f49\":[\"DESTRUCTIVE\",1,[],\"\"],\"2494b580\":[null,0,[],\"\"],\"25fd9b5f\":[null,0,[],\"\"],\"269dc5fa\":[\"FIXTURE\",1,[],\"\"],\"27220287\":[null,0,[],\"\"],\"27c19e4f\":[\"SAFE\",0,[],\"\"],\"28165f3f\":[null,0,[],\"\"],\"28c095f2\":[\"DESTRUCTIVE\",1,[\"fx_product_id\",\"fx_image_primary_id\"],\"\"],\"292983d0\":[\"FIXTURE\",1,[],\"\"],\"295b5ab9\":[null,0,[],\"\"],\"29eb7a28\":[null,0,[],\"\"],\"2a010f82\":[\"FIXTURE\",1,[],\"\"],\"2aa89a52\":[\"DESTRUCTIVE\",1,[],\"\"],\"2aeb4b9c\":[\"PLATFORM\",0,[],\"\"],\"2b3d751a\":[null,0,[],\"\"],\"2b5dcdcc\":[null,0,[],\"\"],\"2bae648c\":[null,0,[],\"\"],\"2bb32e50\":[\"NOTIFY\",1,[],\"\"],\"2bfd507a\":[\"NOTIFY\",1,[],\"\"],\"2c5d9bc6\":[\"MANUAL-UPLOAD\",1,[],\"\"],\"2c68b18e\":[\"FIXTURE\",1,[],\"\"],\"2e45e92a\":[null,0,[],\"\"],\"2edb69b8\":[\"FIXTURE\",1,[],\"\"],\"2f85cf66\":[\"FIXTURE\",0,[],\"\"],\"2ff7b840\":[\"FIXTURE\",0,[],\"v\"],\"3052db7f\":[null,0,[],\"\"],\"305dbb98\":[\"FIXTURE\",1,[],\"\"],\"30ac554b\":[null,0,[],\"\"],\"30ef6ec6\":[null,0,[],\"\"],\"30fd4592\":[null,0,[],\"\"],\"317cd728\":[null,0,[],\"\"],\"325a7b19\":[\"FIXTURE\",0,[],\"\"],\"32cce1cd\":[\"SAFE\",0,[],\"\"],\"32ea36a9\":[\"CATALOG-GEN\",1,[],\"\"],\"3408376d\":[\"FIXTURE\",1,[],\"\"],\"349070b6\":[\"CLEANUP\",1,[],\"\"],\"34bb5d2e\":[null,0,[],\"\"],\"34bd8957\":[\"FIXTURE\",1,[],\"\"],\"35282e64\":[null,0,[],\"\"],\"3585299f\":[null,0,[],\"\"],\"35dc0322\":[\"FIXTURE\",1,[],\"\"],\"375e40f7\":[null,0,[],\"\"],\"38251e2d\":[null,0,[],\"\"],\"384d67e8\":[\"SAFE\",0,[],\"\"],\"38aa955c\":[null,0,[],\"\"],\"393a1aab\":[null,0,[],\"\"],\"397846e9\":[null,0,[],\"\"],\"397a6f90\":[null,0,[],\"\"],\"39b8e6d8\":[\"PLATFORM-IMAGE\",0,[],\"\"],\"39c7d6d0\":[\"FIXTURE\",1,[],\"\"],\"39f4eb8f\":[null,0,[],\"\"],\"3a1cc29f\":[null,0,[],\"\"],\"3ac81ffb\":[null,0,[],\"\"],\"3c015925\":[null,0,[],\"\"],\"3c259f47\":[null,0,[],\"\"],\"3c46118d\":[\"FIXTURE\",1,[],\"\"],\"3cba6c61\":[null,0,[],\"\"],\"3ce6cd3f\":[\"DESTRUCTIVE\",1,[\"fx_product2_id\"],\"\"],\"3d5eb89a\":[null,0,[],\"\"],\"3d9c15da\":[null,0,[],\"\"],\"3da81f0d\":[null,0,[],\"\"],\"3df39b7f\":[\"FIXTURE\",1,[],\"\"],\"3ec8b80f\":[null,0,[],\"\"],\"3ecff9d5\":[\"CLEANUP\",1,[\"fx_parent_b_id\"],\"\"],\"3ed8d89a\":[null,0,[],\"\"],\"3edaf6cc\":[null,0,[],\"\"],\"3f32f4c7\":[null,0,[],\"\"],\"3ff73f50\":[null,0,[],\"\"],\"40c4f47e\":[\"FIXTURE\",1,[],\"\"],\"41344a85\":[\"FIXTURE\",1,[],\"\"],\"41763aba\":[null,0,[],\"\"],\"418ddaa1\":[null,0,[],\"\"],\"42ec367d\":[null,0,[],\"\"],\"43f394c9\":[null,0,[],\"\"],\"448b41d7\":[\"SAFE\",0,[],\"\"],\"44d62dd6\":[\"NOTIFY\",1,[],\"\"],\"44dfbf74\":[null,0,[],\"\"],\"457f68f3\":[\"CLEANUP\",1,[],\"\"],\"4581af7c\":[null,0,[],\"\"],\"46248d76\":[\"FIXTURE\",1,[],\"\"],\"4637820c\":[\"MANUAL-UPLOAD\",1,[],\"\"],\"470a2cad\":[\"NOTIFY\",1,[],\"\"],\"47993d46\":[null,0,[],\"\"],\"47c88090\":[null,0,[],\"\"],\"48225179\":[\"RATE-LIMIT\",0,[],\"\"],\"49add875\":[null,0,[],\"\"],\"4a613936\":[\"CLEANUP\",0,[],\"\"],\"4b310b9a\":[\"FIXTURE\",1,[],\"\"],\"4c3eb271\":[null,0,[],\"\"],\"4c6e6176\":[null,0,[],\"\"],\"4c8e06cb\":[null,0,[],\"\"],\"4cc70eb4\":[\"SAFE\",0,[],\"\"],\"4ddd8233\":[null,0,[],\"\"],\"4de2e513\":[\"FIXTURE\",1,[],\"\"],\"4de4a6c6\":[\"FIXTURE\",1,[],\"\"],\"4df7c702\":[\"FIXTURE\",1,[],\"\"],\"4e1eeae1\":[\"CATALOG-GEN\",1,[],\"\"],\"4e775f5f\":[\"OTP\",0,[],\"\"],\"4f185c37\":[\"FIXTURE\",1,[],\"\"],\"4f1b75fb\":[null,0,[],\"\"],\"4f912ce0\":[null,0,[],\"\"],\"50a757e8\":[\"FIXTURE\",1,[],\"\"],\"513589e9\":[null,0,[],\"\"],\"513f48dc\":[\"FIXTURE\",1,[],\"\"],\"52429344\":[null,0,[],\"\"],\"525858d2\":[\"FIXTURE\",1,[],\"\"],\"530b3259\":[\"CATALOG-GEN\",1,[],\"\"],\"539db485\":[\"MANUAL-UPLOAD\",1,[],\"\"],\"53dabca0\":[\"FIXTURE\",1,[],\"\"],\"557e5fc9\":[null,0,[],\"\"],\"568cc1c6\":[null,0,[],\"\"],\"56b0cc46\":[null,0,[],\"\"],\"589c1bb6\":[null,0,[],\"\"],\"58d84f0c\":[null,0,[],\"\"],\"59ff3cc3\":[\"DESTRUCTIVE\",1,[\"fx_product2_id\"],\"\"],\"5a242dd2\":[null,0,[],\"\"],\"5adae856\":[\"CATALOG-GEN\",1,[],\"\"],\"5b1ad578\":[\"FIXTURE\",1,[],\"\"],\"5ba690cb\":[null,0,[],\"\"],\"5c09bb24\":[null,0,[],\"\"],\"5ddc1350\":[\"FIXTURE\",1,[],\"\"],\"5f09388f\":[null,0,[],\"\"],\"5f1175f7\":[null,0,[],\"\"],\"5f7e2a73\":[\"DESTRUCTIVE\",0,[],\"\"],\"5fe00062\":[null,0,[],\"\"],\"5ffdcbd6\":[null,0,[],\"\"],\"607ce1b2\":[null,0,[],\"\"],\"60882108\":[\"FIXTURE\",1,[],\"\"],\"60cefd0b\":[null,0,[],\"\"],\"6149cef2\":[\"FIXTURE\",1,[],\"\"],\"61e5c9b1\":[null,0,[],\"\"],\"639f45a7\":[\"FIXTURE\",1,[],\"\"],\"64163fb0\":[\"CLEANUP\",1,[],\"\"],\"643e2e1e\":[null,0,[],\"\"],\"64fe0dfe\":[\"DESTRUCTIVE\",0,[],\"\"],\"65b68f88\":[null,0,[],\"\"],\"65c36a4e\":[\"PLATFORM\",0,[],\"\"],\"6614401a\":[null,0,[],\"\"],\"6664fa8c\":[\"FIXTURE\",1,[],\"\"],\"666c9ba2\":[\"DESTRUCTIVE\",1,[\"fx_product2_id\"],\"\"],\"669397dd\":[null,0,[],\"\"],\"6710bb7d\":[null,0,[],\"\"],\"671f7074\":[\"NOTIFY\",1,[],\"\"],\"67277492\":[\"CLEANUP\",0,[],\"\"],\"679effaa\":[null,0,[],\"\"],\"67b60f86\":[\"FIXTURE\",1,[],\"\"],\"68637592\":[\"DESTRUCTIVE\",1,[\"fx_child_id\"],\"\"],\"69474e52\":[null,0,[],\"\"],\"69f1502d\":[null,0,[],\"\"],\"6b011dbe\":[null,0,[],\"\"],\"6b214945\":[null,0,[],\"\"],\"6b2f0b61\":[null,0,[],\"\"],\"6b3d8da3\":[\"SAFE\",0,[],\"\"],\"6b924bae\":[\"PLATFORM\",0,[],\"\"],\"6d1abf1d\":[null,0,[],\"\"],\"6def757f\":[\"FIXTURE\",1,[],\"\"],\"6df54f23\":[null,0,[],\"\"],\"6e164423\":[null,0,[],\"\"],\"6e311d86\":[null,0,[],\"\"],\"6e65db56\":[null,0,[],\"\"],\"6e68db73\":[\"PLATFORM\",0,[],\"\"],\"6e9516a6\":[null,0,[],\"\"],\"6ff93074\":[null,0,[],\"\"],\"705e11dc\":[null,0,[],\"\"],\"70c448c7\":[null,0,[],\"\"],\"7269f9be\":[null,0,[],\"\"],\"72cfea1b\":[null,0,[],\"\"],\"730ba940\":[null,0,[],\"\"],\"730e638e\":[null,0,[],\"\"],\"737e8f25\":[\"FIXTURE\",1,[],\"\"],\"7410c081\":[null,0,[],\"\"],\"742e01db\":[null,0,[],\"\"],\"749450ae\":[\"DESTRUCTIVE\",0,[],\"\"],\"74a0807b\":[null,0,[],\"\"],\"7588980f\":[\"FIXTURE\",1,[],\"\"],\"75d36715\":[\"DESTRUCTIVE\",1,[\"fx_product_id\",\"fx_product2_image_id\"],\"\"],\"7689bb96\":[\"FIXTURE\",1,[],\"\"],\"76d95d3e\":[null,0,[],\"\"],\"7723a211\":[\"OTP\",0,[],\"\"],\"7803fe88\":[\"FIXTURE\",1,[],\"\"],\"78042b10\":[null,0,[],\"\"],\"7858efe0\":[null,0,[],\"\"],\"7904bcb1\":[null,0,[],\"\"],\"79110449\":[null,0,[],\"\"],\"7951af79\":[null,0,[],\"\"],\"79720839\":[\"SESSION\",0,[],\"\"],\"79b52b98\":[null,0,[],\"\"],\"7a5de198\":[\"PLATFORM\",0,[],\"\"],\"7ad61ed2\":[null,0,[],\"\"],\"7aee79a1\":[\"FIXTURE\",1,[],\"\"],\"7ce6f657\":[null,0,[],\"\"],\"7d314db5\":[\"FIXTURE\",1,[],\"\"],\"7d39c418\":[null,0,[],\"\"],\"7d3dca7f\":[null,0,[],\"\"],\"7d67fcf5\":[\"FIXTURE\",1,[],\"\"],\"7dee57e2\":[null,0,[],\"\"],\"7e8b9752\":[\"FIXTURE\",1,[],\"\"],\"7f0c799e\":[null,0,[],\"\"],\"7f2ad6ee\":[null,0,[],\"\"],\"7f4417de\":[\"PLATFORM\",0,[],\"\"],\"7f953bd8\":[null,0,[],\"\"],\"7fd47a47\":[\"OTP\",0,[],\"\"],\"806dbd66\":[\"SESSION\",0,[],\"\"],\"807ee7e8\":[\"OTP\",0,[],\"\"],\"815a33a8\":[null,0,[],\"\"],\"81da8eee\":[null,0,[],\"\"],\"821bccfb\":[\"FIXTURE\",1,[],\"\"],\"83b13a23\":[\"OTP\",0,[],\"\"],\"83be9303\":[null,0,[],\"\"],\"840f3054\":[null,0,[],\"\"],\"84c3b2b4\":[null,0,[],\"\"],\"85a1ef5a\":[\"FIXTURE\",1,[],\"\"],\"866edba5\":[null,0,[],\"\"],\"8676cd24\":[null,0,[],\"\"],\"869fba9b\":[\"CLEANUP\",1,[],\"\"],\"874003ff\":[\"FIXTURE\",1,[],\"\"],\"87acbc84\":[\"FIXTURE\",0,[],\"\"],\"92799679\":[null,0,[],\"\"],\"89912e55\":[null,0,[],\"\"],\"88e42780\":[\"CANARY\",0,[],\"\"],\"8966fdcf\":[null,0,[],\"\"],\"8a13c953\":[\"DESTRUCTIVE\",1,[],\"\"],\"8af4a79f\":[null,0,[],\"\"],\"8b0986ce\":[null,0,[],\"\"],\"8b0a3997\":[null,0,[],\"\"],\"8b2c9e73\":[null,0,[],\"\"],\"8c84406d\":[\"PLATFORM-IMAGE\",0,[],\"\"],\"8ca700d1\":[null,0,[],\"\"],\"8cbe355a\":[null,0,[],\"\"],\"8d725753\":[\"SAFE\",0,[],\"\"],\"8d8586d6\":[null,0,[],\"\"],\"8dd854c2\":[null,0,[],\"\"],\"8e1b43c5\":[\"RATE-LIMIT\",0,[],\"\"],\"8e296b4e\":[\"FIXTURE\",1,[],\"\"],\"8ed626a7\":[\"SAFE\",0,[],\"\"],\"8ff8d8d6\":[\"CLEANUP\",1,[],\"\"],\"901b1a3f\":[\"FIXTURE\",1,[],\"\"],\"90b9bb40\":[\"FIXTURE\",1,[],\"\"],\"90bd0904\":[\"FIXTURE\",0,[],\"\"],\"911e2179\":[null,0,[],\"\"],\"9124d06e\":[\"FIXTURE\",1,[],\"\"],\"9132fc25\":[\"DESTRUCTIVE\",1,[\"fx_product2_id\",\"fx_product2_image_id\"],\"\"],\"915aab60\":[\"NOTIFY\",1,[],\"\"],\"91af4629\":[\"FIXTURE\",1,[],\"\"],\"927c4dd0\":[null,0,[],\"\"],\"92cf4344\":[\"OTP\",0,[],\"\"],\"9306f9de\":[null,0,[],\"\"],\"9329ac83\":[\"DESTRUCTIVE\",0,[],\"\"],\"94b98ac9\":[null,0,[],\"\"],\"9510e52f\":[\"DESTRUCTIVE\",1,[],\"\"],\"956feec1\":[null,0,[],\"\"],\"959a9549\":[null,0,[],\"\"],\"96352f49\":[null,0,[],\"\"],\"9668a66f\":[null,0,[],\"\"],\"9677af47\":[null,0,[],\"\"],\"968881cf\":[null,0,[],\"\"],\"9695daa4\":[null,0,[],\"\"],\"96ad2878\":[\"FIXTURE\",0,[],\"\"],\"970b0be0\":[\"FIXTURE\",1,[],\"\"],\"975be47b\":[null,0,[],\"\"],\"97b22f2a\":[\"FIXTURE\",1,[],\"\"],\"97d58279\":[\"DESTRUCTIVE\",1,[\"fx_supplier_id\"],\"\"],\"98f9b91d\":[null,0,[],\"\"],\"998cce12\":[null,0,[],\"\"],\"9a8ab348\":[\"FIXTURE\",1,[],\"\"],\"9aba9de4\":[\"CLEANUP\",1,[\"fx_parent_id\"],\"\"],\"9abc64cc\":[\"OTP\",0,[],\"\"],\"9b96cac8\":[null,0,[],\"\"],\"9cdf0bc5\":[null,0,[],\"\"],\"9de9b105\":[null,0,[],\"\"],\"9ef136b5\":[null,0,[],\"\"],\"9fd46a65\":[\"SAFE\",0,[],\"\"],\"a06f86f3\":[\"CLEANUP\",1,[],\"\"],\"a147155b\":[\"DESTRUCTIVE\",1,[],\"\"],\"a1a334ce\":[null,0,[],\"\"],\"a1dcfdc9\":[\"FIXTURE\",1,[],\"\"],\"a2ce0cfd\":[\"FIXTURE\",1,[],\"\"],\"a308d9c3\":[\"FIXTURE\",1,[],\"\"],\"a30f1f35\":[\"FIXTURE\",1,[],\"\"],\"a360a8cb\":[null,0,[],\"\"],\"a3c6430b\":[null,0,[],\"\"],\"a468cd74\":[\"OTP\",0,[],\"\"],\"a4ceeba3\":[\"DESTRUCTIVE\",1,[\"fx_product2_id\"],\"\"],\"a4e24442\":[null,0,[],\"\"],\"a5674543\":[\"CATALOG-GEN\",1,[],\"\"],\"a5a18404\":[null,0,[],\"\"],\"a5d75a47\":[\"DESTRUCTIVE\",1,[],\"\"],\"a714fe15\":[null,0,[],\"\"],\"a7af0edb\":[null,0,[],\"\"],\"a8e926ae\":[null,0,[],\"\"],\"a95f5f94\":[null,0,[],\"\"],\"a9eced32\":[\"FIXTURE\",1,[],\"\"],\"aa277452\":[null,0,[],\"\"],\"aab779b8\":[null,0,[],\"\"],\"aac5a996\":[null,0,[],\"\"],\"ad24dcc9\":[\"FIXTURE\",0,[],\"\"],\"ad7f499b\":[null,0,[],\"\"],\"ae400441\":[\"SETUP\",0,[],\"\"],\"af0bc1e2\":[\"RATE-LIMIT\",0,[],\"\"],\"afb4d9f4\":[\"FIXTURE\",1,[],\"\"],\"b0166940\":[\"FIXTURE\",1,[],\"\"],\"b03988f0\":[null,0,[],\"\"],\"b0505938\":[\"DESTRUCTIVE\",0,[],\"\"],\"b0a719be\":[null,0,[],\"\"],\"b0fadfab\":[\"OTP\",0,[],\"\"],\"b31aa434\":[null,0,[],\"\"],\"b32f68e8\":[\"SESSION\",0,[],\"\"],\"b3467873\":[null,0,[],\"\"],\"b40f0f1d\":[null,0,[],\"\"],\"b4115f6e\":[null,0,[],\"\"],\"b434203c\":[null,0,[],\"\"],\"b4f25044\":[null,0,[],\"\"],\"b54083bd\":[null,0,[],\"\"],\"b6045976\":[\"FIXTURE\",1,[],\"\"],\"b6469d24\":[null,0,[],\"\"],\"b656e5f3\":[null,0,[],\"\"],\"b66493eb\":[null,0,[],\"\"],\"b6f3342d\":[null,0,[],\"\"],\"b714f686\":[null,0,[],\"\"],\"b7263139\":[\"FIXTURE\",1,[],\"\"],\"b8902787\":[null,0,[],\"\"],\"b901e85b\":[\"RATE-LIMIT\",0,[],\"\"],\"b97d17ef\":[\"RATE-LIMIT\",0,[],\"\"],\"b98133c3\":[\"CATALOG-GEN\",1,[],\"\"],\"b99fe060\":[null,0,[],\"\"],\"ba1c1c3f\":[null,0,[],\"\"],\"ba493636\":[null,0,[],\"\"],\"ba9dc920\":[null,0,[],\"\"],\"bab892a0\":[\"DESTRUCTIVE\",0,[],\"\"],\"bafd2424\":[\"SAFE\",0,[],\"\"],\"bb1b92c7\":[null,0,[],\"\"],\"bb53f64e\":[null,0,[],\"\"],\"bbc049fc\":[\"CLEANUP\",1,[],\"\"],\"bbd50f62\":[\"OTP\",0,[],\"\"],\"bd5fa9dc\":[null,0,[],\"\"],\"bd853ed6\":[\"CLEANUP\",0,[],\"\"],\"be647afd\":[\"FIXTURE\",1,[],\"\"],\"bea59d8d\":[null,0,[],\"\"],\"befed2a6\":[null,0,[],\"\"],\"bf3dd56c\":[\"DESTRUCTIVE\",0,[],\"\"],\"bf54fe26\":[\"FIXTURE\",1,[],\"\"],\"bf7c8882\":[null,0,[],\"\"],\"bfba5317\":[\"DESTRUCTIVE\",0,[],\"\"],\"c0a41765\":[null,0,[],\"\"],\"c0d404e2\":[\"FIXTURE\",0,[],\"\"],\"c0f7c3e0\":[null,0,[],\"\"],\"c12a82f6\":[\"DESTRUCTIVE\",1,[],\"\"],\"c1457dfa\":[null,0,[],\"\"],\"c160aed9\":[\"CLEANUP\",1,[],\"\"],\"c2f50d01\":[null,0,[],\"\"],\"c31c06f9\":[\"OTP\",0,[],\"\"],\"c41d9c20\":[\"DESTRUCTIVE\",1,[],\"\"],\"c4c0ffde\":[null,0,[],\"\"],\"c52fbdf2\":[null,0,[],\"\"],\"c549ce3d\":[\"FIXTURE\",1,[],\"\"],\"c5583f54\":[\"PLATFORM\",0,[],\"\"],\"c58a1316\":[null,0,[],\"\"],\"c6612a8c\":[null,0,[],\"\"],\"c6823423\":[null,0,[],\"\"],\"c6d97829\":[\"SAFE\",0,[],\"\"],\"c6ed9506\":[\"FIXTURE\",1,[],\"\"],\"c79bace8\":[\"SAFE\",0,[],\"\"],\"c87052c9\":[null,0,[],\"\"],\"c8c64a5e\":[null,0,[],\"\"],\"c9451593\":[\"CATALOG-GEN\",1,[],\"\"],\"c97461b1\":[\"FIXTURE\",1,[],\"\"],\"c9a23197\":[null,0,[],\"\"],\"ca21df30\":[\"SESSION\",0,[],\"\"],\"ca43db00\":[\"PLATFORM\",0,[],\"\"],\"ca6081c0\":[\"FIXTURE\",0,[],\"\"],\"cae2baf8\":[\"OTP\",0,[],\"\"],\"caf4f6e6\":[null,0,[],\"\"],\"cb647691\":[null,0,[],\"\"],\"cdcef0d7\":[null,0,[],\"\"],\"ce1343ed\":[null,0,[],\"\"],\"cf5faf56\":[\"FIXTURE\",1,[],\"\"],\"d04ef829\":[null,0,[],\"\"],\"d07ab427\":[\"SAFE\",0,[],\"\"],\"d07e1dde\":[null,0,[],\"\"],\"d12a1b62\":[\"FIXTURE\",0,[],\"\"],\"d17574cd\":[\"SAFE\",0,[],\"\"],\"d249e390\":[null,0,[],\"\"],\"d2950ca9\":[\"CATALOG-GEN\",1,[],\"\"],\"d3178066\":[null,0,[],\"\"],\"d3f664b7\":[null,0,[],\"\"],\"d47b4093\":[\"OTP\",0,[],\"\"],\"d4d80982\":[\"DESTRUCTIVE\",1,[\"fx_product_id\",\"fx_image_secondary_id\"],\"\"],\"d66f57fa\":[\"CLEANUP\",0,[],\"\"],\"d6849843\":[\"DESTRUCTIVE\",0,[],\"\"],\"d747d0f6\":[\"FIXTURE\",1,[],\"\"],\"d7f90acf\":[\"SAFE\",0,[],\"\"],\"d80f6252\":[null,0,[],\"\"],\"d872d375\":[\"OTP\",0,[],\"\"],\"d8a6c462\":[\"FIXTURE\",1,[],\"\"],\"d92c7920\":[\"PLATFORM\",0,[],\"\"],\"d9b86bfb\":[\"FIXTURE\",1,[],\"\"],\"da2f77c6\":[null,0,[],\"\"],\"da781440\":[null,0,[],\"\"],\"dba96876\":[null,0,[],\"\"],\"dc7dc0fe\":[null,0,[],\"\"],\"dcd5c54c\":[null,0,[],\"\"],\"dd0000ba\":[null,0,[],\"\"],\"dd11cca1\":[\"FIXTURE\",1,[],\"\"],\"dd792142\":[null,0,[],\"\"],\"dd8f00a6\":[null,0,[],\"\"],\"ddbd801c\":[null,0,[],\"\"],\"dde28951\":[null,0,[],\"\"],\"de84faa0\":[\"SAFE\",0,[],\"\"],\"def774bd\":[null,0,[],\"\"],\"df94c7c3\":[\"DESTRUCTIVE\",1,[],\"\"],\"df9a2aba\":[\"PLATFORM\",0,[],\"\"],\"e01818ee\":[\"FIXTURE\",1,[],\"\"],\"e086ee89\":[\"CLEANUP\",1,[\"fx_supplier_id\"],\"\"],\"e10c094e\":[\"DESTRUCTIVE\",1,[],\"\"],\"e17552fa\":[null,0,[],\"\"],\"e19c958e\":[null,0,[],\"\"],\"e1c8cb31\":[\"FIXTURE\",1,[],\"\"],\"e233d2a2\":[null,0,[],\"\"],\"e23abfb1\":[\"OTP\",0,[],\"\"],\"e26cded5\":[\"SAFE\",0,[],\"\"],\"e27a4f38\":[\"FIXTURE\",1,[],\"\"],\"e2c51412\":[null,0,[],\"\"],\"e2ecb80b\":[\"DESTRUCTIVE\",1,[],\"\"],\"e337448e\":[null,0,[],\"\"],\"e37478c6\":[\"FIXTURE\",1,[],\"\"],\"e4383847\":[null,0,[],\"\"],\"e536f8a4\":[\"SAFE\",0,[],\"\"],\"e5fa575c\":[null,0,[],\"\"],\"e6156051\":[\"FIXTURE\",1,[],\"\"],\"e664040e\":[\"NOTIFY\",1,[],\"\"],\"e68c829d\":[null,0,[],\"\"],\"e6b6e46e\":[null,0,[],\"\"],\"e77ed0a3\":[null,0,[],\"\"],\"e8798ed9\":[null,0,[],\"\"],\"e89087a5\":[null,0,[],\"\"],\"e8da465b\":[\"CLEANUP\",1,[],\"\"],\"e9cc845f\":[null,0,[],\"\"],\"ea1f9d1b\":[null,0,[],\"\"],\"ec527ddd\":[\"SAFE\",0,[],\"\"],\"ec969c48\":[null,0,[],\"\"],\"ed6a9034\":[\"FIXTURE\",1,[],\"\"],\"ed6fae32\":[\"FIXTURE\",0,[],\"\"],\"ed937144\":[null,0,[],\"\"],\"ee94b2a5\":[null,0,[],\"\"],\"ef17b192\":[\"SAFE\",0,[],\"\"],\"ef2e99c6\":[\"CLEANUP\",1,[],\"\"],\"f0ee09d0\":[null,0,[],\"\"],\"f18dbbfd\":[null,0,[],\"\"],\"f200d512\":[null,0,[],\"\"],\"f2b067f8\":[null,0,[],\"\"],\"f36c48a6\":[\"FIXTURE\",1,[],\"\"],\"f388aaf7\":[\"OTP\",0,[],\"\"],\"f3a7373d\":[null,0,[],\"\"],\"f3c04fad\":[\"CLEANUP\",1,[],\"\"],\"f3e759d2\":[\"FIXTURE\",1,[],\"\"],\"f42917a7\":[null,0,[],\"\"],\"f4568e13\":[\"CATALOG-GEN\",1,[],\"\"],\"f485f661\":[\"FIXTURE\",1,[],\"\"],\"f5f112d0\":[null,0,[],\"\"],\"f6201b45\":[null,0,[],\"\"],\"f62687d8\":[\"FIXTURE\",1,[],\"\"],\"f82c33c4\":[null,0,[],\"\"],\"f8a77dc1\":[\"FIXTURE\",1,[],\"\"],\"f9348397\":[null,0,[],\"\"],\"f9365a82\":[\"FIXTURE\",1,[],\"\"],\"f93ae9d6\":[\"PLATFORM\",0,[],\"\"],\"f96e0e6d\":[null,0,[],\"\"],\"f981e1cf\":[\"CLEANUP\",0,[],\"\"],\"fa2bdba0\":[\"FIXTURE\",1,[],\"\"],\"fb6938c9\":[null,0,[],\"\"],\"fb741278\":[\"FIXTURE\",1,[],\"\"],\"fba90132\":[\"SAFE\",0,[],\"\"],\"fc679338\":[null,0,[],\"\"],\"fd1f7faf\":[\"DESTRUCTIVE\",1,[\"fx_product2_id\"],\"\"],\"fde6bc24\":[null,0,[],\"\"],\"febb4095\":[null,0,[],\"\"],\"fed841e3\":[null,0,[],\"\"],\"feee926d\":[null,0,[],\"\"],\"ff2593f3\":[\"FIXTURE\",1,[],\"\"],\"ff303f3a\":[null,0,[],\"\"]};",
+                    "  const REGISTRY = {\"00f667c2\":[null,0,[],\"\"],\"031e1a61\":[null,0,[],\"\"],\"0397af31\":[\"SAFE\",0,[],\"\"],\"0451458f\":[\"PLATFORM-IMAGE\",0,[],\"\"],\"04906bca\":[null,0,[],\"\"],\"050ed599\":[null,0,[],\"\"],\"0519c1ce\":[\"SAFE\",0,[],\"\"],\"071e0f51\":[null,0,[],\"\"],\"087335e2\":[\"FIXTURE\",1,[],\"\"],\"08865008\":[\"PLATFORM\",0,[],\"\"],\"08a26fb4\":[null,0,[],\"\"],\"09707935\":[null,0,[],\"\"],\"09a4b684\":[\"FIXTURE\",1,[],\"\"],\"0ad8e1fb\":[\"OTP\",0,[],\"\"],\"0b6a0e78\":[\"FIXTURE\",1,[],\"\"],\"0d460023\":[null,0,[],\"\"],\"0dbd3f83\":[\"CATALOG-GEN\",1,[],\"\"],\"0dcf9f34\":[null,0,[],\"\"],\"0df588b7\":[null,0,[],\"\"],\"10a685ff\":[\"DESTRUCTIVE\",1,[],\"\"],\"10ccfe8f\":[\"CLEANUP\",1,[\"fx_faq_id\"],\"\"],\"110fa4e5\":[\"RATE-LIMIT\",0,[],\"\"],\"121d0c90\":[\"FIXTURE\",1,[],\"\"],\"126b22b5\":[null,0,[],\"\"],\"12ac6052\":[\"DESTRUCTIVE\",1,[],\"\"],\"139d47e2\":[\"FIXTURE\",0,[],\"\"],\"13d23fe7\":[null,0,[],\"\"],\"13f666b5\":[\"FIXTURE\",1,[],\"\"],\"1414d8e9\":[null,0,[],\"\"],\"142416df\":[\"FIXTURE\",1,[],\"\"],\"146c4a5e\":[\"SAFE\",0,[],\"\"],\"14b3f428\":[null,0,[],\"\"],\"14ea79ff\":[null,0,[],\"\"],\"15232954\":[null,0,[],\"\"],\"155ecf14\":[\"DESTRUCTIVE\",1,[\"fx_parent_id\"],\"\"],\"163b8a72\":[null,0,[],\"\"],\"164175fa\":[\"SESSION\",0,[],\"\"],\"16c660bb\":[\"DESTRUCTIVE\",1,[],\"\"],\"1721e5f4\":[null,0,[],\"\"],\"17472d36\":[null,0,[],\"\"],\"17e6733f\":[null,0,[],\"\"],\"17e6f373\":[\"SAFE\",0,[],\"\"],\"1831f969\":[null,0,[],\"\"],\"1b095d57\":[\"FIXTURE\",1,[],\"\"],\"1b21579d\":[\"FIXTURE\",1,[],\"\"],\"1bdbe245\":[null,0,[],\"\"],\"1c7c6502\":[null,0,[],\"\"],\"1cac7d77\":[null,0,[],\"\"],\"1caeb78a\":[null,0,[],\"\"],\"1cb6c57b\":[null,0,[],\"\"],\"1d274dcc\":[\"PLATFORM\",0,[],\"\"],\"1d519a82\":[null,0,[],\"\"],\"1eb4563d\":[null,0,[],\"\"],\"1ebddf13\":[null,0,[],\"\"],\"20850d4d\":[null,0,[],\"\"],\"20a5a660\":[\"FIXTURE\",1,[],\"\"],\"21089de4\":[null,0,[],\"\"],\"235536f9\":[null,0,[],\"\"],\"237d19c0\":[\"FIXTURE\",1,[],\"\"],\"239cd7a4\":[\"PLATFORM\",0,[],\"\"],\"23b74477\":[null,0,[],\"\"],\"243ddef0\":[\"RATE-LIMIT\",0,[],\"\"],\"24782f49\":[\"DESTRUCTIVE\",1,[],\"\"],\"2494b580\":[null,0,[],\"\"],\"25fd9b5f\":[null,0,[],\"\"],\"269dc5fa\":[\"FIXTURE\",1,[],\"\"],\"26d6f932\":[\"FIXTURE\",1,[],\"\"],\"27220287\":[null,0,[],\"\"],\"27c19e4f\":[\"SAFE\",0,[],\"\"],\"28165f3f\":[null,0,[],\"\"],\"28c095f2\":[\"DESTRUCTIVE\",1,[\"fx_product_id\",\"fx_image_primary_id\"],\"\"],\"292983d0\":[\"FIXTURE\",1,[],\"\"],\"295b5ab9\":[null,0,[],\"\"],\"29eb7a28\":[null,0,[],\"\"],\"2a010f82\":[\"FIXTURE\",1,[],\"\"],\"2aa89a52\":[\"DESTRUCTIVE\",1,[],\"\"],\"2aeb4b9c\":[\"PLATFORM\",0,[],\"\"],\"2b3d751a\":[null,0,[],\"\"],\"2b5dcdcc\":[null,0,[],\"\"],\"2bae648c\":[null,0,[],\"\"],\"2bb32e50\":[\"NOTIFY\",1,[],\"\"],\"2bfd507a\":[\"NOTIFY\",1,[],\"\"],\"2c5d9bc6\":[\"MANUAL-UPLOAD\",1,[],\"\"],\"2c68b18e\":[\"FIXTURE\",1,[],\"\"],\"2e45e92a\":[null,0,[],\"\"],\"2edb69b8\":[\"FIXTURE\",1,[],\"\"],\"2f85cf66\":[\"FIXTURE\",0,[],\"\"],\"2ff7b840\":[\"FIXTURE\",0,[],\"v\"],\"3052db7f\":[null,0,[],\"\"],\"305dbb98\":[\"FIXTURE\",1,[],\"\"],\"30ac554b\":[null,0,[],\"\"],\"30ef6ec6\":[null,0,[],\"\"],\"30fd4592\":[null,0,[],\"\"],\"317cd728\":[null,0,[],\"\"],\"325a7b19\":[\"FIXTURE\",0,[],\"\"],\"32cce1cd\":[\"SAFE\",0,[],\"\"],\"32ea36a9\":[\"CATALOG-GEN\",1,[],\"\"],\"3408376d\":[\"FIXTURE\",1,[],\"\"],\"349070b6\":[\"CLEANUP\",1,[],\"\"],\"34bb5d2e\":[null,0,[],\"\"],\"34bd8957\":[\"FIXTURE\",1,[],\"\"],\"35282e64\":[null,0,[],\"\"],\"3585299f\":[null,0,[],\"\"],\"35dc0322\":[\"FIXTURE\",1,[],\"\"],\"375e40f7\":[null,0,[],\"\"],\"38251e2d\":[null,0,[],\"\"],\"384d67e8\":[\"SAFE\",0,[],\"\"],\"38aa955c\":[null,0,[],\"\"],\"393a1aab\":[null,0,[],\"\"],\"397846e9\":[null,0,[],\"\"],\"397a6f90\":[null,0,[],\"\"],\"39b8e6d8\":[\"PLATFORM-IMAGE\",0,[],\"\"],\"39c7d6d0\":[\"FIXTURE\",1,[],\"\"],\"39f4eb8f\":[null,0,[],\"\"],\"3a1cc29f\":[null,0,[],\"\"],\"3aa5428b\":[\"FIXTURE\",1,[],\"\"],\"3ac81ffb\":[null,0,[],\"\"],\"3c015925\":[null,0,[],\"\"],\"3c259f47\":[null,0,[],\"\"],\"3c46118d\":[\"FIXTURE\",1,[],\"\"],\"3cba6c61\":[null,0,[],\"\"],\"3ce6cd3f\":[\"DESTRUCTIVE\",1,[\"fx_product2_id\"],\"\"],\"3d5eb89a\":[null,0,[],\"\"],\"3d9c15da\":[null,0,[],\"\"],\"3da81f0d\":[null,0,[],\"\"],\"3df39b7f\":[\"FIXTURE\",1,[],\"\"],\"3e3c5ba4\":[\"FIXTURE\",1,[],\"\"],\"3ec8b80f\":[null,0,[],\"\"],\"3ecff9d5\":[\"CLEANUP\",1,[\"fx_parent_b_id\"],\"\"],\"3ed8d89a\":[null,0,[],\"\"],\"3edaf6cc\":[null,0,[],\"\"],\"3f32f4c7\":[null,0,[],\"\"],\"3ff73f50\":[null,0,[],\"\"],\"40c4f47e\":[\"FIXTURE\",1,[],\"\"],\"41344a85\":[\"FIXTURE\",1,[],\"\"],\"41763aba\":[null,0,[],\"\"],\"418ddaa1\":[null,0,[],\"\"],\"42ec367d\":[null,0,[],\"\"],\"43f394c9\":[null,0,[],\"\"],\"448b41d7\":[\"SAFE\",0,[],\"\"],\"44d62dd6\":[\"NOTIFY\",1,[],\"\"],\"44dfbf74\":[null,0,[],\"\"],\"457f68f3\":[\"CLEANUP\",1,[],\"\"],\"4581af7c\":[null,0,[],\"\"],\"46248d76\":[\"FIXTURE\",1,[],\"\"],\"4637820c\":[\"MANUAL-UPLOAD\",1,[],\"\"],\"470a2cad\":[\"NOTIFY\",1,[],\"\"],\"47993d46\":[null,0,[],\"\"],\"47c88090\":[null,0,[],\"\"],\"48225179\":[\"RATE-LIMIT\",0,[],\"\"],\"49add875\":[null,0,[],\"\"],\"4a613936\":[\"CLEANUP\",0,[],\"\"],\"4b310b9a\":[\"FIXTURE\",1,[],\"\"],\"4c3eb271\":[null,0,[],\"\"],\"4c6e6176\":[null,0,[],\"\"],\"4c8e06cb\":[null,0,[],\"\"],\"4cc70eb4\":[\"SAFE\",0,[],\"\"],\"4ddd8233\":[null,0,[],\"\"],\"4de2e513\":[\"FIXTURE\",1,[],\"\"],\"4de4a6c6\":[\"FIXTURE\",1,[],\"\"],\"4df7c702\":[\"FIXTURE\",1,[],\"\"],\"4e1eeae1\":[\"CATALOG-GEN\",1,[],\"\"],\"4e775f5f\":[\"OTP\",0,[],\"\"],\"4f185c37\":[\"FIXTURE\",1,[],\"\"],\"4f1b75fb\":[null,0,[],\"\"],\"4f912ce0\":[null,0,[],\"\"],\"50a757e8\":[\"FIXTURE\",1,[],\"\"],\"52429344\":[null,0,[],\"\"],\"513589e9\":[null,0,[],\"\"],\"513f48dc\":[\"FIXTURE\",1,[],\"\"],\"525858d2\":[\"FIXTURE\",1,[],\"\"],\"530b3259\":[\"CATALOG-GEN\",1,[],\"\"],\"539db485\":[\"MANUAL-UPLOAD\",1,[],\"\"],\"53dabca0\":[\"FIXTURE\",1,[],\"\"],\"557e5fc9\":[null,0,[],\"\"],\"568cc1c6\":[null,0,[],\"\"],\"56b0cc46\":[null,0,[],\"\"],\"589c1bb6\":[null,0,[],\"\"],\"58d84f0c\":[null,0,[],\"\"],\"59ff3cc3\":[\"DESTRUCTIVE\",1,[\"fx_product2_id\"],\"\"],\"5a242dd2\":[null,0,[],\"\"],\"5adae856\":[\"CATALOG-GEN\",1,[],\"\"],\"5b1ad578\":[\"FIXTURE\",1,[],\"\"],\"5ba690cb\":[null,0,[],\"\"],\"5c09bb24\":[null,0,[],\"\"],\"5ddc1350\":[\"FIXTURE\",1,[],\"\"],\"5f09388f\":[null,0,[],\"\"],\"5f1175f7\":[null,0,[],\"\"],\"5f7e2a73\":[\"DESTRUCTIVE\",0,[],\"\"],\"5fe00062\":[null,0,[],\"\"],\"5ffdcbd6\":[null,0,[],\"\"],\"607ce1b2\":[null,0,[],\"\"],\"60882108\":[\"FIXTURE\",1,[],\"\"],\"60cefd0b\":[null,0,[],\"\"],\"6149cef2\":[\"FIXTURE\",1,[],\"\"],\"615ecce8\":[\"FIXTURE\",1,[],\"\"],\"61e5c9b1\":[null,0,[],\"\"],\"639f45a7\":[\"FIXTURE\",1,[],\"\"],\"64163fb0\":[\"CLEANUP\",1,[],\"\"],\"643e2e1e\":[null,0,[],\"\"],\"64fe0dfe\":[\"DESTRUCTIVE\",0,[],\"\"],\"65b68f88\":[null,0,[],\"\"],\"65c36a4e\":[\"PLATFORM\",0,[],\"\"],\"6614401a\":[null,0,[],\"\"],\"6664fa8c\":[\"FIXTURE\",1,[],\"\"],\"666c9ba2\":[\"DESTRUCTIVE\",1,[\"fx_product2_id\"],\"\"],\"669397dd\":[null,0,[],\"\"],\"6710bb7d\":[null,0,[],\"\"],\"671f7074\":[\"NOTIFY\",1,[],\"\"],\"67277492\":[\"CLEANUP\",0,[],\"\"],\"679effaa\":[null,0,[],\"\"],\"67b60f86\":[\"FIXTURE\",1,[],\"\"],\"68637592\":[\"DESTRUCTIVE\",1,[\"fx_child_id\"],\"\"],\"69474e52\":[null,0,[],\"\"],\"69f1502d\":[null,0,[],\"\"],\"6b011dbe\":[null,0,[],\"\"],\"6b214945\":[null,0,[],\"\"],\"6b2f0b61\":[null,0,[],\"\"],\"6b3d8da3\":[\"SAFE\",0,[],\"\"],\"6b924bae\":[\"PLATFORM\",0,[],\"\"],\"6d1abf1d\":[null,0,[],\"\"],\"6def757f\":[\"FIXTURE\",1,[],\"\"],\"6df54f23\":[null,0,[],\"\"],\"6e164423\":[null,0,[],\"\"],\"6e311d86\":[null,0,[],\"\"],\"6e65db56\":[null,0,[],\"\"],\"6e68db73\":[\"PLATFORM\",0,[],\"\"],\"6e9516a6\":[null,0,[],\"\"],\"6ff93074\":[null,0,[],\"\"],\"705e11dc\":[null,0,[],\"\"],\"70c448c7\":[null,0,[],\"\"],\"7269f9be\":[null,0,[],\"\"],\"72cfea1b\":[null,0,[],\"\"],\"730ba940\":[null,0,[],\"\"],\"730e638e\":[null,0,[],\"\"],\"737e8f25\":[\"FIXTURE\",1,[],\"\"],\"7410c081\":[null,0,[],\"\"],\"742e01db\":[null,0,[],\"\"],\"749450ae\":[\"DESTRUCTIVE\",0,[],\"\"],\"74a0807b\":[null,0,[],\"\"],\"7588980f\":[\"FIXTURE\",1,[],\"\"],\"75d36715\":[\"DESTRUCTIVE\",1,[\"fx_product_id\",\"fx_product2_image_id\"],\"\"],\"7689bb96\":[\"FIXTURE\",1,[],\"\"],\"76d95d3e\":[null,0,[],\"\"],\"7723a211\":[\"OTP\",0,[],\"\"],\"7803fe88\":[\"FIXTURE\",1,[],\"\"],\"78042b10\":[null,0,[],\"\"],\"7858efe0\":[null,0,[],\"\"],\"7904bcb1\":[null,0,[],\"\"],\"79110449\":[null,0,[],\"\"],\"7951af79\":[null,0,[],\"\"],\"79720839\":[\"SESSION\",0,[],\"\"],\"79b52b98\":[null,0,[],\"\"],\"7a5de198\":[\"PLATFORM\",0,[],\"\"],\"7ad61ed2\":[null,0,[],\"\"],\"7aee79a1\":[\"FIXTURE\",1,[],\"\"],\"7ce6f657\":[null,0,[],\"\"],\"7d314db5\":[\"FIXTURE\",1,[],\"\"],\"7d39c418\":[null,0,[],\"\"],\"7d3dca7f\":[null,0,[],\"\"],\"7d67fcf5\":[\"FIXTURE\",1,[],\"\"],\"7dee57e2\":[null,0,[],\"\"],\"7e8b9752\":[\"FIXTURE\",1,[],\"\"],\"7f0c799e\":[null,0,[],\"\"],\"7f2ad6ee\":[null,0,[],\"\"],\"7f4417de\":[\"PLATFORM\",0,[],\"\"],\"7f953bd8\":[null,0,[],\"\"],\"7fd47a47\":[\"OTP\",0,[],\"\"],\"806dbd66\":[\"SESSION\",0,[],\"\"],\"807ee7e8\":[\"OTP\",0,[],\"\"],\"815a33a8\":[null,0,[],\"\"],\"81da8eee\":[null,0,[],\"\"],\"821bccfb\":[\"FIXTURE\",1,[],\"\"],\"83b13a23\":[\"OTP\",0,[],\"\"],\"83be9303\":[null,0,[],\"\"],\"840f3054\":[null,0,[],\"\"],\"84c3b2b4\":[null,0,[],\"\"],\"85a1ef5a\":[\"FIXTURE\",1,[],\"\"],\"866edba5\":[null,0,[],\"\"],\"8676cd24\":[null,0,[],\"\"],\"869fba9b\":[\"CLEANUP\",1,[],\"\"],\"874003ff\":[\"FIXTURE\",1,[],\"\"],\"87acbc84\":[\"FIXTURE\",0,[],\"\"],\"92799679\":[null,0,[],\"\"],\"89912e55\":[null,0,[],\"\"],\"88e42780\":[\"CANARY\",0,[],\"\"],\"8966fdcf\":[null,0,[],\"\"],\"8a13c953\":[\"DESTRUCTIVE\",1,[],\"\"],\"8af4a79f\":[null,0,[],\"\"],\"8b0986ce\":[null,0,[],\"\"],\"8b0a3997\":[null,0,[],\"\"],\"8b2c9e73\":[null,0,[],\"\"],\"8c84406d\":[\"PLATFORM-IMAGE\",0,[],\"\"],\"8ca700d1\":[null,0,[],\"\"],\"8cbe355a\":[null,0,[],\"\"],\"8d725753\":[\"SAFE\",0,[],\"\"],\"8d8586d6\":[null,0,[],\"\"],\"8dd854c2\":[null,0,[],\"\"],\"8e1b43c5\":[\"RATE-LIMIT\",0,[],\"\"],\"8e296b4e\":[\"FIXTURE\",1,[],\"\"],\"8ed626a7\":[\"SAFE\",0,[],\"\"],\"8ff8d8d6\":[\"CLEANUP\",1,[],\"\"],\"901b1a3f\":[\"FIXTURE\",1,[],\"\"],\"90b9bb40\":[\"FIXTURE\",1,[],\"\"],\"90bd0904\":[\"FIXTURE\",0,[],\"\"],\"911e2179\":[null,0,[],\"\"],\"9124d06e\":[\"FIXTURE\",1,[],\"\"],\"9132fc25\":[\"DESTRUCTIVE\",1,[\"fx_product2_id\",\"fx_product2_image_id\"],\"\"],\"915aab60\":[\"NOTIFY\",1,[],\"\"],\"91af4629\":[\"FIXTURE\",1,[],\"\"],\"927c4dd0\":[null,0,[],\"\"],\"92cf4344\":[\"OTP\",0,[],\"\"],\"9306f9de\":[null,0,[],\"\"],\"9329ac83\":[\"DESTRUCTIVE\",0,[],\"\"],\"94b98ac9\":[null,0,[],\"\"],\"9510e52f\":[\"DESTRUCTIVE\",1,[],\"\"],\"956feec1\":[null,0,[],\"\"],\"959a9549\":[null,0,[],\"\"],\"95ba92d0\":[\"FIXTURE\",1,[],\"\"],\"96352f49\":[null,0,[],\"\"],\"9668a66f\":[null,0,[],\"\"],\"9677af47\":[null,0,[],\"\"],\"968881cf\":[null,0,[],\"\"],\"9695daa4\":[null,0,[],\"\"],\"96ad2878\":[\"FIXTURE\",0,[],\"\"],\"970b0be0\":[\"FIXTURE\",1,[],\"\"],\"975be47b\":[null,0,[],\"\"],\"97b22f2a\":[\"FIXTURE\",1,[],\"\"],\"97d58279\":[\"DESTRUCTIVE\",1,[\"fx_supplier_id\"],\"\"],\"98f9b91d\":[null,0,[],\"\"],\"998cce12\":[null,0,[],\"\"],\"9a8ab348\":[\"FIXTURE\",1,[],\"\"],\"9aba9de4\":[\"CLEANUP\",1,[\"fx_parent_id\"],\"\"],\"9abc64cc\":[\"OTP\",0,[],\"\"],\"9b96cac8\":[null,0,[],\"\"],\"9cdf0bc5\":[null,0,[],\"\"],\"9de9b105\":[null,0,[],\"\"],\"9ef136b5\":[null,0,[],\"\"],\"9fd46a65\":[\"SAFE\",0,[],\"\"],\"a0204a03\":[\"FIXTURE\",1,[],\"\"],\"a06f86f3\":[\"CLEANUP\",1,[],\"\"],\"a147155b\":[\"DESTRUCTIVE\",1,[],\"\"],\"a1a334ce\":[null,0,[],\"\"],\"a1dcfdc9\":[\"FIXTURE\",1,[],\"\"],\"a2ce0cfd\":[\"FIXTURE\",1,[],\"\"],\"a308d9c3\":[\"FIXTURE\",1,[],\"\"],\"a30f1f35\":[\"FIXTURE\",1,[],\"\"],\"a360a8cb\":[null,0,[],\"\"],\"a3c6430b\":[null,0,[],\"\"],\"a468cd74\":[\"OTP\",0,[],\"\"],\"a4ceeba3\":[\"DESTRUCTIVE\",1,[\"fx_product2_id\"],\"\"],\"a4e24442\":[null,0,[],\"\"],\"a5674543\":[\"CATALOG-GEN\",1,[],\"\"],\"a5a18404\":[null,0,[],\"\"],\"a5bcfaab\":[\"FIXTURE\",1,[],\"\"],\"a5d75a47\":[\"DESTRUCTIVE\",1,[],\"\"],\"a714fe15\":[null,0,[],\"\"],\"a7af0edb\":[null,0,[],\"\"],\"a8e926ae\":[null,0,[],\"\"],\"a95f5f94\":[null,0,[],\"\"],\"a9eced32\":[\"FIXTURE\",1,[],\"\"],\"aa277452\":[null,0,[],\"\"],\"aab779b8\":[null,0,[],\"\"],\"aac5a996\":[null,0,[],\"\"],\"ad24dcc9\":[\"FIXTURE\",0,[],\"\"],\"ad7f499b\":[null,0,[],\"\"],\"ae400441\":[\"SETUP\",0,[],\"\"],\"af0bc1e2\":[\"RATE-LIMIT\",0,[],\"\"],\"afb4d9f4\":[\"FIXTURE\",1,[],\"\"],\"b0166940\":[\"FIXTURE\",1,[],\"\"],\"b03988f0\":[null,0,[],\"\"],\"b0505938\":[\"DESTRUCTIVE\",0,[],\"\"],\"b0a719be\":[null,0,[],\"\"],\"b0fadfab\":[\"OTP\",0,[],\"\"],\"b31aa434\":[null,0,[],\"\"],\"b32f68e8\":[\"SESSION\",0,[],\"\"],\"b3467873\":[null,0,[],\"\"],\"b40f0f1d\":[null,0,[],\"\"],\"b4115f6e\":[null,0,[],\"\"],\"b434203c\":[null,0,[],\"\"],\"b4f25044\":[null,0,[],\"\"],\"b54083bd\":[null,0,[],\"\"],\"b6045976\":[\"FIXTURE\",1,[],\"\"],\"b6469d24\":[null,0,[],\"\"],\"b656e5f3\":[null,0,[],\"\"],\"b66493eb\":[null,0,[],\"\"],\"b6f3342d\":[null,0,[],\"\"],\"b714f686\":[null,0,[],\"\"],\"b7263139\":[\"FIXTURE\",1,[],\"\"],\"b77b5109\":[\"FIXTURE\",1,[],\"\"],\"b8902787\":[null,0,[],\"\"],\"b901e85b\":[\"RATE-LIMIT\",0,[],\"\"],\"b97d17ef\":[\"RATE-LIMIT\",0,[],\"\"],\"b98133c3\":[\"CATALOG-GEN\",1,[],\"\"],\"b99fe060\":[null,0,[],\"\"],\"ba1c1c3f\":[null,0,[],\"\"],\"ba493636\":[null,0,[],\"\"],\"ba9dc920\":[null,0,[],\"\"],\"bab892a0\":[\"DESTRUCTIVE\",0,[],\"\"],\"bafd2424\":[\"SAFE\",0,[],\"\"],\"bb1b92c7\":[null,0,[],\"\"],\"bb53f64e\":[null,0,[],\"\"],\"bbc049fc\":[\"CLEANUP\",1,[],\"\"],\"bbd50f62\":[\"OTP\",0,[],\"\"],\"bd5fa9dc\":[null,0,[],\"\"],\"bd853ed6\":[\"CLEANUP\",0,[],\"\"],\"be647afd\":[\"FIXTURE\",1,[],\"\"],\"bea59d8d\":[null,0,[],\"\"],\"befed2a6\":[null,0,[],\"\"],\"bf3dd56c\":[\"DESTRUCTIVE\",0,[],\"\"],\"bf54fe26\":[\"FIXTURE\",1,[],\"\"],\"bf7c8882\":[null,0,[],\"\"],\"bfba5317\":[\"DESTRUCTIVE\",0,[],\"\"],\"c0a41765\":[null,0,[],\"\"],\"c0d404e2\":[\"FIXTURE\",0,[],\"\"],\"c0f7c3e0\":[null,0,[],\"\"],\"c12a82f6\":[\"DESTRUCTIVE\",1,[],\"\"],\"c1457dfa\":[null,0,[],\"\"],\"c160aed9\":[\"CLEANUP\",1,[],\"\"],\"c2f50d01\":[null,0,[],\"\"],\"c31c06f9\":[\"OTP\",0,[],\"\"],\"c41d9c20\":[\"DESTRUCTIVE\",1,[],\"\"],\"c4c0ffde\":[null,0,[],\"\"],\"c52fbdf2\":[null,0,[],\"\"],\"c549ce3d\":[\"FIXTURE\",1,[],\"\"],\"c5583f54\":[\"PLATFORM\",0,[],\"\"],\"c58a1316\":[null,0,[],\"\"],\"c6612a8c\":[null,0,[],\"\"],\"c6823423\":[null,0,[],\"\"],\"c6d97829\":[\"SAFE\",0,[],\"\"],\"c6ed9506\":[\"FIXTURE\",1,[],\"\"],\"c79bace8\":[\"SAFE\",0,[],\"\"],\"c87052c9\":[null,0,[],\"\"],\"c8c64a5e\":[null,0,[],\"\"],\"c9451593\":[\"CATALOG-GEN\",1,[],\"\"],\"c97461b1\":[\"FIXTURE\",1,[],\"\"],\"c9a23197\":[null,0,[],\"\"],\"ca21df30\":[\"SESSION\",0,[],\"\"],\"ca43db00\":[\"PLATFORM\",0,[],\"\"],\"ca6081c0\":[\"FIXTURE\",0,[],\"\"],\"cae2baf8\":[\"OTP\",0,[],\"\"],\"caf4f6e6\":[null,0,[],\"\"],\"cb647691\":[null,0,[],\"\"],\"cdcef0d7\":[null,0,[],\"\"],\"ce1343ed\":[null,0,[],\"\"],\"cf5faf56\":[\"FIXTURE\",1,[],\"\"],\"d04ef829\":[null,0,[],\"\"],\"d07ab427\":[\"SAFE\",0,[],\"\"],\"d07e1dde\":[null,0,[],\"\"],\"d12a1b62\":[\"FIXTURE\",0,[],\"\"],\"d17574cd\":[\"SAFE\",0,[],\"\"],\"d249e390\":[null,0,[],\"\"],\"d2950ca9\":[\"CATALOG-GEN\",1,[],\"\"],\"d3178066\":[null,0,[],\"\"],\"d3f664b7\":[null,0,[],\"\"],\"d47b4093\":[\"OTP\",0,[],\"\"],\"d4d80982\":[\"DESTRUCTIVE\",1,[\"fx_product_id\",\"fx_image_secondary_id\"],\"\"],\"d66f57fa\":[\"CLEANUP\",0,[],\"\"],\"d6849843\":[\"DESTRUCTIVE\",0,[],\"\"],\"d747d0f6\":[\"FIXTURE\",1,[],\"\"],\"d7f90acf\":[\"SAFE\",0,[],\"\"],\"d80f6252\":[null,0,[],\"\"],\"d872d375\":[\"OTP\",0,[],\"\"],\"d8a6c462\":[\"FIXTURE\",1,[],\"\"],\"d8b45b9f\":[\"FIXTURE\",1,[],\"\"],\"d92c7920\":[\"PLATFORM\",0,[],\"\"],\"d9b86bfb\":[\"FIXTURE\",1,[],\"\"],\"da2f77c6\":[null,0,[],\"\"],\"da781440\":[null,0,[],\"\"],\"dba96876\":[null,0,[],\"\"],\"dc7dc0fe\":[null,0,[],\"\"],\"dcd5c54c\":[null,0,[],\"\"],\"dd0000ba\":[null,0,[],\"\"],\"dd11cca1\":[\"FIXTURE\",1,[],\"\"],\"dd792142\":[null,0,[],\"\"],\"dd8f00a6\":[null,0,[],\"\"],\"ddbd801c\":[null,0,[],\"\"],\"dde28951\":[null,0,[],\"\"],\"de84faa0\":[\"SAFE\",0,[],\"\"],\"def774bd\":[null,0,[],\"\"],\"df94c7c3\":[\"DESTRUCTIVE\",1,[],\"\"],\"df9a2aba\":[\"PLATFORM\",0,[],\"\"],\"e01818ee\":[\"FIXTURE\",1,[],\"\"],\"e086ee89\":[\"CLEANUP\",1,[\"fx_supplier_id\"],\"\"],\"e10c094e\":[\"DESTRUCTIVE\",1,[],\"\"],\"e17552fa\":[null,0,[],\"\"],\"e19c958e\":[null,0,[],\"\"],\"e1c8cb31\":[\"FIXTURE\",1,[],\"\"],\"e233d2a2\":[null,0,[],\"\"],\"e23abfb1\":[\"OTP\",0,[],\"\"],\"e26cded5\":[\"SAFE\",0,[],\"\"],\"e27a4f38\":[\"FIXTURE\",1,[],\"\"],\"e2c51412\":[null,0,[],\"\"],\"e2ecb80b\":[\"DESTRUCTIVE\",1,[],\"\"],\"e337448e\":[null,0,[],\"\"],\"e37478c6\":[\"FIXTURE\",1,[],\"\"],\"e4383847\":[null,0,[],\"\"],\"e536f8a4\":[\"SAFE\",0,[],\"\"],\"e5fa575c\":[null,0,[],\"\"],\"e6156051\":[\"FIXTURE\",1,[],\"\"],\"e664040e\":[\"NOTIFY\",1,[],\"\"],\"e68c829d\":[null,0,[],\"\"],\"e6b6e46e\":[null,0,[],\"\"],\"e6dde689\":[\"FIXTURE\",1,[],\"\"],\"e77ed0a3\":[null,0,[],\"\"],\"e8798ed9\":[null,0,[],\"\"],\"e89087a5\":[null,0,[],\"\"],\"e8da465b\":[\"CLEANUP\",1,[],\"\"],\"e9cc845f\":[null,0,[],\"\"],\"ea1f9d1b\":[null,0,[],\"\"],\"ec527ddd\":[\"SAFE\",0,[],\"\"],\"ec969c48\":[null,0,[],\"\"],\"ed6a9034\":[\"FIXTURE\",1,[],\"\"],\"ed6fae32\":[\"FIXTURE\",0,[],\"\"],\"ed937144\":[null,0,[],\"\"],\"ee94b2a5\":[null,0,[],\"\"],\"ef17b192\":[\"SAFE\",0,[],\"\"],\"ef2e99c6\":[\"CLEANUP\",1,[],\"\"],\"efae0bf2\":[\"FIXTURE\",1,[],\"\"],\"f0ee09d0\":[null,0,[],\"\"],\"f18dbbfd\":[null,0,[],\"\"],\"f200d512\":[null,0,[],\"\"],\"f2b067f8\":[null,0,[],\"\"],\"f36c48a6\":[\"FIXTURE\",1,[],\"\"],\"f388aaf7\":[\"OTP\",0,[],\"\"],\"f3a7373d\":[null,0,[],\"\"],\"f3c04fad\":[\"CLEANUP\",1,[],\"\"],\"f3e759d2\":[\"FIXTURE\",1,[],\"\"],\"f42917a7\":[null,0,[],\"\"],\"f4568e13\":[\"CATALOG-GEN\",1,[],\"\"],\"f485f661\":[\"FIXTURE\",1,[],\"\"],\"f5f112d0\":[null,0,[],\"\"],\"f6201b45\":[null,0,[],\"\"],\"f62687d8\":[\"FIXTURE\",1,[],\"\"],\"f82c33c4\":[null,0,[],\"\"],\"f8a77dc1\":[\"FIXTURE\",1,[],\"\"],\"f9348397\":[null,0,[],\"\"],\"f9365a82\":[\"FIXTURE\",1,[],\"\"],\"f93ae9d6\":[\"PLATFORM\",0,[],\"\"],\"f96e0e6d\":[null,0,[],\"\"],\"f981e1cf\":[\"CLEANUP\",0,[],\"\"],\"fa2bdba0\":[\"FIXTURE\",1,[],\"\"],\"fb6938c9\":[null,0,[],\"\"],\"fb741278\":[\"FIXTURE\",1,[],\"\"],\"fba90132\":[\"SAFE\",0,[],\"\"],\"fc679338\":[null,0,[],\"\"],\"fd1f7faf\":[\"DESTRUCTIVE\",1,[\"fx_product2_id\"],\"\"],\"fde6bc24\":[null,0,[],\"\"],\"febb4095\":[null,0,[],\"\"],\"fed841e3\":[null,0,[],\"\"],\"feee926d\":[null,0,[],\"\"],\"ff2593f3\":[\"FIXTURE\",1,[],\"\"],\"ff303f3a\":[null,0,[],\"\"]};",
                     "  // fnv(request name) => [chain, starts the chain (0/1)]",
-                    "  const CHAINS = {\"00134a36\":[\"visibility\",0],\"023237ba\":[\"featured\",0],\"026f7015\":[\"images\",0],\"039aea16\":[\"cleanup_supplier\",0],\"042c194b\":[\"visibility\",0],\"04dd64fd\":[\"deletion\",0],\"05789322\":[\"deletion\",0],\"099702a9\":[\"otp_reset\",0],\"09d7f39e\":[\"otp_reset\",0],\"0b1348b1\":[\"catalog\",0],\"0b947da0\":[\"session\",0],\"0d0d54da\":[\"cleanup_supplier\",0],\"0db1056b\":[\"deletion\",0],\"0f05098a\":[\"featured\",0],\"0f39907e\":[\"supplier_updates\",0],\"104a1a9d\":[\"images\",0],\"10ca0bb8\":[\"otp_phone\",0],\"10e68bef\":[\"deletion\",0],\"1211049c\":[\"deletion\",0],\"135dca3a\":[\"featured\",0],\"136ec8b7\":[\"visibility\",0],\"14e70dbe\":[\"deletion\",0],\"15565d02\":[\"images\",0],\"15c7c885\":[\"deletion\",0],\"16033699\":[\"catalog\",1],\"16842f5a\":[\"visibility\",0],\"177405b4\":[\"deletion\",0],\"1801461f\":[\"catalog\",0],\"186900bb\":[\"deletion\",0],\"188f0b92\":[\"deletion\",0],\"1b9d6d80\":[\"deletion\",0],\"215e471e\":[\"deletion\",1],\"23b8c68c\":[\"session\",1],\"23bf2b39\":[\"otp_email\",0],\"2a52afcf\":[\"deletion\",0],\"2a93ecb5\":[\"supplier_updates\",0],\"2c0fe258\":[\"cleanup_parent\",0],\"2cfb27f1\":[\"cleanup_parent\",0],\"2ddf7e78\":[\"otp_phone\",0],\"2e6f5f1e\":[\"session\",0],\"308b71af\":[\"images\",0],\"3869f05c\":[\"otp_reset\",0],\"38894ca8\":[\"otp_reset\",0],\"38a111ce\":[\"deletion\",0],\"3a09b90d\":[\"cleanup_supplier\",0],\"3cf831b9\":[\"visibility\",0],\"3d3050ac\":[\"otp_email\",0],\"3d37984a\":[\"images\",0],\"3d690356\":[\"visibility\",0],\"3dddf9f0\":[\"session\",0],\"3e3d55db\":[\"session\",0],\"4003da2b\":[\"product_move\",0],\"41f6bbc6\":[\"images\",0],\"440c6295\":[\"images\",0],\"44abffde\":[\"visibility\",0],\"458dd761\":[\"cleanup_supplier\",0],\"45d15438\":[\"images\",0],\"484fb027\":[\"visibility\",0],\"49e41d92\":[\"deletion\",0],\"4aa3543b\":[\"cleanup_faq\",0],\"4b881e91\":[\"visibility\",0],\"4e594eec\":[\"deletion\",0],\"4e8c546e\":[\"otp_email\",0],\"531e8cf9\":[\"catalog\",0],\"542c570f\":[\"otp_email\",0],\"55366948\":[\"otp_reset\",0],\"55459bbc\":[\"deletion\",0],\"558415c6\":[\"deletion\",0],\"559b7fa8\":[\"otp_phone\",0],\"55b66414\":[\"featured\",0],\"5a124ca4\":[\"visibility\",0],\"5a32219c\":[\"session\",0],\"5a569b7c\":[\"featured\",1],\"5d6e1ac2\":[\"cleanup_parent_b\",0],\"60505b93\":[\"otp_reset\",0],\"61ea642c\":[\"deletion\",0],\"624719c1\":[\"featured\",0],\"64ba3800\":[\"deletion\",0],\"672af76f\":[\"otp_email\",0],\"675e81cb\":[\"otp_reset\",0],\"67c50490\":[\"images\",0],\"690524a7\":[\"deletion\",0],\"696f9eb6\":[\"cleanup_parent\",0],\"6a4849fe\":[\"deletion\",0],\"6b4764db\":[\"catalog\",0],\"6d723259\":[\"visibility\",0],\"6febdd5d\":[\"deletion\",0],\"706a37fc\":[\"deletion\",0],\"7072dd37\":[\"images\",0],\"70e179fd\":[\"visibility\",1],\"72c3999b\":[\"featured\",0],\"7527d870\":[\"catalog\",0],\"761d1018\":[\"catalog\",0],\"765cdbd2\":[\"supplier_updates\",1],\"765e215d\":[\"featured\",0],\"769878f4\":[\"visibility\",0],\"779663e4\":[\"deletion\",0],\"76e43512\":[\"deletion\",0],\"779d8dab\":[\"deletion\",0],\"7a48661d\":[\"otp_email\",0],\"7adf493e\":[\"deletion\",0],\"7c9dfe72\":[\"session\",0],\"7ecd63be\":[\"otp_reset\",1],\"803ff4ca\":[\"featured\",0],\"80a3fc22\":[\"supplier_updates\",0],\"81d6d517\":[\"session\",0],\"835b494b\":[\"featured\",0],\"84ddd5f4\":[\"otp_phone\",1],\"88ac4718\":[\"session\",0],\"8a9264b6\":[\"cleanup_supplier\",0],\"8b651ce4\":[\"deletion\",0],\"8b7385e9\":[\"supplier_updates\",0],\"8d4aa15d\":[\"catalog\",0],\"8e034b6f\":[\"cleanup_parent\",0],\"901c101e\":[\"deletion\",0],\"91abd2f4\":[\"cleanup_parent\",0],\"92209a96\":[\"cleanup_faq\",0],\"925fa7c6\":[\"session\",0],\"963b02c6\":[\"visibility\",0],\"991dc0a7\":[\"catalog\",0],\"9d325e2a\":[\"featured\",0],\"9db20b00\":[\"featured\",0],\"9f21b5e6\":[\"otp_phone\",0],\"a0265ea5\":[\"images\",0],\"a0d4bb11\":[\"deletion\",0],\"a379166d\":[\"deletion\",0],\"a38e69fe\":[\"images\",0],\"a4947a16\":[\"deletion\",0],\"a514aa9c\":[\"visibility\",0],\"a53127c7\":[\"cleanup_faq\",1],\"a7a61bb1\":[\"deletion\",0],\"a9945af9\":[\"visibility\",0],\"aa0418ee\":[\"product_move\",1],\"ac1d9344\":[\"otp_email\",1],\"ad37ff14\":[\"cleanup_supplier\",0],\"adbddc4b\":[\"cleanup_parent\",0],\"af42f667\":[\"images\",0],\"b075f374\":[\"deletion\",0],\"b6ccd484\":[\"deletion\",0],\"b869f8bb\":[\"visibility\",0],\"b8ca3f7a\":[\"images\",0],\"bbe159d0\":[\"session\",0],\"bcc1cf5a\":[\"deletion\",0],\"bd50b578\":[\"featured\",0],\"be65d65e\":[\"deletion\",0],\"c00be7aa\":[\"images\",1],\"c0607a70\":[\"deletion\",0],\"c1abce16\":[\"otp_phone\",0],\"c1c64e80\":[\"cleanup_parent\",1],\"c25a3fb2\":[\"otp_phone\",0],\"c41531ae\":[\"featured\",0],\"c71b84d0\":[\"featured\",0],\"c8162b16\":[\"cleanup_parent_b\",1],\"c839d4c3\":[\"deletion\",0],\"c9c58eab\":[\"deletion\",0],\"c9d87cff\":[\"visibility\",0],\"ca993ee9\":[\"cleanup_parent\",0],\"cac575c8\":[\"images\",0],\"cd5c4d8a\":[\"deletion\",0],\"ce414965\":[\"images\",0],\"ceaeb62d\":[\"supplier_updates\",0],\"cebe6dbc\":[\"otp_phone\",0],\"ced3cd2c\":[\"supplier_updates\",0],\"cf616656\":[\"deletion\",0],\"cfd5982c\":[\"deletion\",0],\"d25f297c\":[\"supplier_updates\",0],\"d29c1c7a\":[\"images\",0],\"d2e39aa7\":[\"session\",0],\"d3bade60\":[\"supplier_updates\",0],\"d5b8731a\":[\"deletion\",0],\"d6478fd4\":[\"visibility\",0],\"d69c8aa5\":[\"otp_email\",0],\"d72508c3\":[\"images\",0],\"d8c1a654\":[\"cleanup_supplier\",0],\"da0466e7\":[\"otp_email\",0],\"da53657b\":[\"cleanup_supplier\",1],\"db7a7bce\":[\"images\",0],\"dcd48b5f\":[\"otp_reset\",0],\"dda43ad1\":[\"catalog\",0],\"dde05d33\":[\"supplier_updates\",0],\"deb800bf\":[\"deletion\",0],\"dfc8fa0c\":[\"images\",0],\"e0358066\":[\"images\",0],\"e11415e7\":[\"catalog\",0],\"e1186470\":[\"cleanup_supplier\",0],\"e6f3204b\":[\"deletion\",0],\"ec3ec9c1\":[\"deletion\",0],\"eca5d6d8\":[\"deletion\",0],\"f0ad29ec\":[\"featured\",0],\"f123a74f\":[\"otp_reset\",0],\"f4a969e3\":[\"deletion\",0],\"f651b1b3\":[\"otp_email\",0],\"f6843f8e\":[\"deletion\",0],\"f7292d2c\":[\"deletion\",0],\"f79f848f\":[\"supplier_updates\",0],\"fa1a7306\":[\"featured\",0],\"fa1f2f6c\":[\"images\",0],\"fc1631fd\":[\"featured\",0],\"fd5c3e06\":[\"deletion\",0],\"fe81a7cc\":[\"visibility\",0],\"ff5103ba\":[\"deletion\",0]};",
+                    "  const CHAINS = {\"00134a36\":[\"visibility\",0],\"00422f46\":[\"product_delivery_days\",0],\"023237ba\":[\"featured\",0],\"026f7015\":[\"images\",0],\"039aea16\":[\"cleanup_supplier\",0],\"042c194b\":[\"visibility\",0],\"04dd64fd\":[\"deletion\",0],\"05789322\":[\"deletion\",0],\"068b7f47\":[\"product_delivery_days\",0],\"099702a9\":[\"otp_reset\",0],\"09d7f39e\":[\"otp_reset\",0],\"0b1348b1\":[\"catalog\",0],\"0b947da0\":[\"session\",0],\"0d0d54da\":[\"cleanup_supplier\",0],\"0db1056b\":[\"deletion\",0],\"0f05098a\":[\"featured\",0],\"0f39907e\":[\"supplier_updates\",0],\"104a1a9d\":[\"images\",0],\"10ca0bb8\":[\"otp_phone\",0],\"10e68bef\":[\"deletion\",0],\"1211049c\":[\"deletion\",0],\"135dca3a\":[\"featured\",0],\"136ec8b7\":[\"visibility\",0],\"139573f5\":[\"product_delivery_days\",0],\"146547d5\":[\"product_delivery_days\",0],\"14e70dbe\":[\"deletion\",0],\"15565d02\":[\"images\",0],\"15c7c885\":[\"deletion\",0],\"16033699\":[\"catalog\",1],\"16842f5a\":[\"visibility\",0],\"172f0728\":[\"product_delivery_days\",0],\"177405b4\":[\"deletion\",0],\"1801461f\":[\"catalog\",0],\"186900bb\":[\"deletion\",0],\"188f0b92\":[\"deletion\",0],\"1b9d6d80\":[\"deletion\",0],\"1eb68717\":[\"product_delivery_days\",1],\"215e471e\":[\"deletion\",1],\"23b8c68c\":[\"session\",1],\"23bf2b39\":[\"otp_email\",0],\"248cf7ca\":[\"product_delivery_days\",0],\"2723b449\":[\"product_delivery_days\",0],\"274edbfb\":[\"product_delivery_days\",0],\"2a52afcf\":[\"deletion\",0],\"2a93ecb5\":[\"supplier_updates\",0],\"2c0fe258\":[\"cleanup_parent\",0],\"2cfb27f1\":[\"cleanup_parent\",0],\"2ddf7e78\":[\"otp_phone\",0],\"2e6f5f1e\":[\"session\",0],\"308b71af\":[\"images\",0],\"3869f05c\":[\"otp_reset\",0],\"38894ca8\":[\"otp_reset\",0],\"38a111ce\":[\"deletion\",0],\"3a09b90d\":[\"cleanup_supplier\",0],\"3cf831b9\":[\"visibility\",0],\"3d3050ac\":[\"otp_email\",0],\"3d37984a\":[\"images\",0],\"3d690356\":[\"visibility\",0],\"3dddf9f0\":[\"session\",0],\"3e3d55db\":[\"session\",0],\"4003da2b\":[\"product_move\",0],\"41f6bbc6\":[\"images\",0],\"440c6295\":[\"images\",0],\"44abffde\":[\"visibility\",0],\"458dd761\":[\"cleanup_supplier\",0],\"45d15438\":[\"images\",0],\"484fb027\":[\"visibility\",0],\"49e41d92\":[\"deletion\",0],\"4a157022\":[\"product_delivery_days\",0],\"4aa3543b\":[\"cleanup_faq\",0],\"4b881e91\":[\"visibility\",0],\"4e594eec\":[\"deletion\",0],\"4e8c546e\":[\"otp_email\",0],\"529cad7d\":[\"product_delivery_days\",0],\"531e8cf9\":[\"catalog\",0],\"542c570f\":[\"otp_email\",0],\"55366948\":[\"otp_reset\",0],\"55459bbc\":[\"deletion\",0],\"558415c6\":[\"deletion\",0],\"559b7fa8\":[\"otp_phone\",0],\"55b66414\":[\"featured\",0],\"5a097049\":[\"product_delivery_days\",0],\"5a124ca4\":[\"visibility\",0],\"5a32219c\":[\"session\",0],\"5a569b7c\":[\"featured\",1],\"5d6e1ac2\":[\"cleanup_parent_b\",0],\"60505b93\":[\"otp_reset\",0],\"61ea642c\":[\"deletion\",0],\"624719c1\":[\"featured\",0],\"64ba3800\":[\"deletion\",0],\"672af76f\":[\"otp_email\",0],\"675e81cb\":[\"otp_reset\",0],\"67c50490\":[\"images\",0],\"690524a7\":[\"deletion\",0],\"696f9eb6\":[\"cleanup_parent\",0],\"699aa018\":[\"product_delivery_days\",0],\"6a4849fe\":[\"deletion\",0],\"6b4764db\":[\"catalog\",0],\"6d723259\":[\"visibility\",0],\"6febdd5d\":[\"deletion\",0],\"706a37fc\":[\"deletion\",0],\"7072dd37\":[\"images\",0],\"70e179fd\":[\"visibility\",1],\"72c3999b\":[\"featured\",0],\"7527d870\":[\"catalog\",0],\"761d1018\":[\"catalog\",0],\"765cdbd2\":[\"supplier_updates\",1],\"765e215d\":[\"featured\",0],\"769878f4\":[\"visibility\",0],\"779663e4\":[\"deletion\",0],\"76e43512\":[\"deletion\",0],\"779d8dab\":[\"deletion\",0],\"7a48661d\":[\"otp_email\",0],\"7adf493e\":[\"deletion\",0],\"7c9dfe72\":[\"session\",0],\"7ecd63be\":[\"otp_reset\",1],\"803ff4ca\":[\"featured\",0],\"80a3fc22\":[\"supplier_updates\",0],\"81d6d517\":[\"session\",0],\"835b494b\":[\"featured\",0],\"838ee4b0\":[\"product_delivery_days\",0],\"84ddd5f4\":[\"otp_phone\",1],\"8617c447\":[\"product_delivery_days\",0],\"88ac4718\":[\"session\",0],\"8a9264b6\":[\"cleanup_supplier\",0],\"8b651ce4\":[\"deletion\",0],\"8b7385e9\":[\"supplier_updates\",0],\"8d4aa15d\":[\"catalog\",0],\"8e034b6f\":[\"cleanup_parent\",0],\"901c101e\":[\"deletion\",0],\"91abd2f4\":[\"cleanup_parent\",0],\"92209a96\":[\"cleanup_faq\",0],\"925fa7c6\":[\"session\",0],\"963b02c6\":[\"visibility\",0],\"991dc0a7\":[\"catalog\",0],\"9b187639\":[\"product_delivery_days\",0],\"9d325e2a\":[\"featured\",0],\"9db20b00\":[\"featured\",0],\"9f21b5e6\":[\"otp_phone\",0],\"a0265ea5\":[\"images\",0],\"a0d4bb11\":[\"deletion\",0],\"a1881fb6\":[\"product_delivery_days\",0],\"a379166d\":[\"deletion\",0],\"a38e69fe\":[\"images\",0],\"a4947a16\":[\"deletion\",0],\"a514aa9c\":[\"visibility\",0],\"a53127c7\":[\"cleanup_faq\",1],\"a7a61bb1\":[\"deletion\",0],\"a9945af9\":[\"visibility\",0],\"aa0418ee\":[\"product_move\",1],\"ac1d9344\":[\"otp_email\",1],\"ad37ff14\":[\"cleanup_supplier\",0],\"adbddc4b\":[\"cleanup_parent\",0],\"af42f667\":[\"images\",0],\"b075f374\":[\"deletion\",0],\"b6ccd484\":[\"deletion\",0],\"b7beed14\":[\"product_delivery_days\",0],\"b869f8bb\":[\"visibility\",0],\"b8ca3f7a\":[\"images\",0],\"bbe159d0\":[\"session\",0],\"bcc1cf5a\":[\"deletion\",0],\"bd50b578\":[\"featured\",0],\"be65d65e\":[\"deletion\",0],\"c00be7aa\":[\"images\",1],\"c0607a70\":[\"deletion\",0],\"c1abce16\":[\"otp_phone\",0],\"c1c64e80\":[\"cleanup_parent\",1],\"c25a3fb2\":[\"otp_phone\",0],\"c41531ae\":[\"featured\",0],\"c71b84d0\":[\"featured\",0],\"c8162b16\":[\"cleanup_parent_b\",1],\"c839d4c3\":[\"deletion\",0],\"c9c58eab\":[\"deletion\",0],\"c9d87cff\":[\"visibility\",0],\"ca993ee9\":[\"cleanup_parent\",0],\"cac575c8\":[\"images\",0],\"cd5c4d8a\":[\"deletion\",0],\"ce414965\":[\"images\",0],\"ceaeb62d\":[\"supplier_updates\",0],\"cebe6dbc\":[\"otp_phone\",0],\"ced3cd2c\":[\"supplier_updates\",0],\"cf616656\":[\"deletion\",0],\"cfd5982c\":[\"deletion\",0],\"d25f297c\":[\"supplier_updates\",0],\"d29c1c7a\":[\"images\",0],\"d2e39aa7\":[\"session\",0],\"d3bade60\":[\"supplier_updates\",0],\"d5b8731a\":[\"deletion\",0],\"d6478fd4\":[\"visibility\",0],\"d69c8aa5\":[\"otp_email\",0],\"d72508c3\":[\"images\",0],\"d8c1a654\":[\"cleanup_supplier\",0],\"da0466e7\":[\"otp_email\",0],\"da53657b\":[\"cleanup_supplier\",1],\"db7a7bce\":[\"images\",0],\"dcd48b5f\":[\"otp_reset\",0],\"dda43ad1\":[\"catalog\",0],\"dde05d33\":[\"supplier_updates\",0],\"deb800bf\":[\"deletion\",0],\"dfc8fa0c\":[\"images\",0],\"e0358066\":[\"images\",0],\"e11415e7\":[\"catalog\",0],\"e1186470\":[\"cleanup_supplier\",0],\"e6f3204b\":[\"deletion\",0],\"ec3ec9c1\":[\"deletion\",0],\"eca5d6d8\":[\"deletion\",0],\"efc89aba\":[\"product_delivery_days\",0],\"f0ad29ec\":[\"featured\",0],\"f123a74f\":[\"otp_reset\",0],\"f4a969e3\":[\"deletion\",0],\"f651b1b3\":[\"otp_email\",0],\"f6843f8e\":[\"deletion\",0],\"f7244dcc\":[\"product_delivery_days\",0],\"f7292d2c\":[\"deletion\",0],\"f79f848f\":[\"supplier_updates\",0],\"fa1a7306\":[\"featured\",0],\"fa1f2f6c\":[\"images\",0],\"fc1631fd\":[\"featured\",0],\"fd5c3e06\":[\"deletion\",0],\"fe81a7cc\":[\"visibility\",0],\"fed69b29\":[\"product_delivery_days\",0],\"ff5103ba\":[\"deletion\",0]};",
                     "  const OWN_TTL_MS = 120000;",
                     "  const FX_TTL_MS = 1800000;",
                     "",
@@ -42228,6 +43535,12 @@
         },
         {
             "key": "chain_otp_reset",
+            "value": "",
+            "type": "string",
+            "description": "Runtime state set by the collection scripts (keep empty in the file)."
+        },
+        {
+            "key": "chain_product_delivery_days",
             "value": "",
             "type": "string",
             "description": "Runtime state set by the collection scripts (keep empty in the file)."
