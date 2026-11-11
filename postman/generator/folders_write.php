@@ -276,7 +276,7 @@ function product_cases(): array
         $create('price above the maximum', $with([['price', '100000000']]), ['price']),
         $create('price is not a number', $with([['price', 'abc']]), ['price']),
         $create('unknown supplier and category', $with([['supplier_id', '{{missing_id}}'], ['category_id', '{{missing_id}}']]), ['supplier_id', 'category_id']),
-        $create('delivery on without days', $with([['delivery_available', '1']]), ['delivery_from_days', 'delivery_to_days']),
+        $create('delivery on with only delivery_from_days', $with([['delivery_available', '1'], ['delivery_from_days', '3']]), ['delivery_to_days']),
         $create('delivery_to_days < delivery_from_days', $with([['delivery_available', '1'], ['delivery_from_days', '5'], ['delivery_to_days', '2']]), ['delivery_to_days']),
         $create('unknown delivery governorate', $with([['delivery_areas[]', '{{missing_id}}']]), ['delivery_areas.0']),
         $create('featured_from without a time zone', $with([['featured_from', '2026-10-16 10:00:00'], ['featured_until', '2026-10-17T10:00:00Z']]), ['featured_from']),

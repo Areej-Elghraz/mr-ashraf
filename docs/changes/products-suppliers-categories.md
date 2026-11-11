@@ -7,7 +7,7 @@
   - بيتحسب في SQL (`Product::ALL_GOVERNORATES_SQL`): `true` لو فيه محافظات في الجدول **و**المنتج مربوط بكل واحدة فيهم.
   - موجود في **كل** responses المنتج (index، show، nested، includes، الأدمن، والـ cursor pages) من غير N+1.
 - **حقول التوصيل:**
-  - `delivery_available`، و`delivery_from_days` / `delivery_to_days` (إجباريين لو التوصيل متاح، و`to` ≥ `from`)، و`delivery_areas[]`.
+  - `delivery_available`، و`delivery_from_days` / `delivery_to_days` (اختياريين: الاتنين أو ولا واحد، و`to` ≥ `from`؛ من غيرهم المدة "غير محدد" وبترجع `0..0`)، و`delivery_areas[]`.
   - الـ response: `delivery: {available, areas, all_governorates, period}`.
 - **Featured** (`445821f`): IMPLEMENTED AND VERIFIED.
   - `featured_from` / `featured_until` لازم يبقوا ISO 8601 **بـ `Z` أو offset**، وبيتخزنوا UTC.

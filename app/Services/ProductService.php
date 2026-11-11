@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductImage;
 use App\Models\Supplier;
+use App\Support\DeliveryPeriod;
 use App\Support\ImagePolicy;
 use App\Support\ImageStorage;
 use Carbon\Carbon;
@@ -32,10 +33,15 @@ class ProductService
 
         $deliveryAreas = $data['delivery_areas'] ?? [];
         if (isset($data['delivery_available']) && ! $data['delivery_available']) {
-            $data['delivery_from_days'] = null;
-            $data['delivery_to_days'] = null;
             $deliveryAreas = [];
         }
+
+        // Not available (false / omitted) => NULL days; available without a usable range
+        // (omitted, null or 0..0) => NULL = unspecified.
+        [$from, $to] = [$data[DeliveryPeriod::FROM] ?? null, $data[DeliveryPeriod::TO] ?? null];
+        $unspecified = empty($data['delivery_available']) || DeliveryPeriod::isUnspecified($from, $to);
+        $data[DeliveryPeriod::FROM] = $unspecified ? null : (int) $from;
+        $data[DeliveryPeriod::TO] = $unspecified ? null : (int) $to;
 
         // Validated shape: images[i] = ['file' => UploadedFile, 'is_primary' => bool-ish].
         $images = $this->normalizeCreateImages($data['images'] ?? []);
@@ -335,14 +341,66 @@ class ProductService
         }
     }
 
+    /**
+     * Final delivery days for an update, against the locked current row (UpdateProductRequest
+     * has validated the effective range):
+     * - delivery_available=false => NULL (as before); not available and not switched on => any
+     *   sent days are ignored (nothing written);
+     * - available and no day field sent => unchanged, except when delivery is being switched on:
+     *   then unspecified (NULL), never a value stored while delivery was off;
+     * - an omitted side keeps the stored value; an unspecified result (null / 0..0) is NULL,
+     *   unless the stored range already reads as unspecified (NULL, a legacy 0..0, or a legacy
+     *   incomplete / inverted range): then nothing is written, so legacy rows are not rewritten
+     *   and an unchanged form does not count as an edit.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function resolveDeliveryDays(Product $product, array $data): array
+    {
+        $sentDays = array_key_exists(DeliveryPeriod::FROM, $data) || array_key_exists(DeliveryPeriod::TO, $data);
+        $wasAvailable = (bool) $product->delivery_available;
+        $switchesAvailability = array_key_exists('delivery_available', $data);
+        $available = $switchesAvailability ? (bool) $data['delivery_available'] : $wasAvailable;
+        $storedFrom = $product->getAttributes()[DeliveryPeriod::FROM] ?? null;
+        $storedTo = $product->getAttributes()[DeliveryPeriod::TO] ?? null;
+
+        $from = array_key_exists(DeliveryPeriod::FROM, $data) ? $data[DeliveryPeriod::FROM] : ($wasAvailable ? $storedFrom : null);
+        $to = array_key_exists(DeliveryPeriod::TO, $data) ? $data[DeliveryPeriod::TO] : ($wasAvailable ? $storedTo : null);
+        unset($data[DeliveryPeriod::FROM], $data[DeliveryPeriod::TO]);
+
+        if (! $available) {
+            if ($switchesAvailability) {
+                $data[DeliveryPeriod::FROM] = $data[DeliveryPeriod::TO] = null;
+            }
+
+            return $data;
+        }
+
+        if ($wasAvailable && ! $sentDays) {
+            return $data;
+        }
+
+        if (DeliveryPeriod::isUnspecified($from, $to)) {
+            if (! ($wasAvailable && DeliveryPeriod::isUnspecified($storedFrom, $storedTo))) {
+                $data[DeliveryPeriod::FROM] = $data[DeliveryPeriod::TO] = null;
+            }
+
+            return $data;
+        }
+
+        $data[DeliveryPeriod::FROM] = (int) $from;
+        $data[DeliveryPeriod::TO] = (int) $to;
+
+        return $data;
+    }
+
     public function updateProduct(Product $product, array $data): Product
     {
         $deliveryAreas = $data['delivery_areas'] ?? null;
 
         if (array_key_exists('delivery_available', $data)) {
             if (! $data['delivery_available']) {
-                $data['delivery_from_days'] = null;
-                $data['delivery_to_days'] = null;
                 $deliveryAreas = [];
             }
         } elseif ($product->delivery_available === false) {
@@ -355,6 +413,8 @@ class ProductService
             // Work on the locked, current persisted row (no-op detection + New state).
             $product->setRawAttributes($this->lockProduct($product)->getAttributes(), true);
             $wasFeatured = $product->isFeaturedAt($editedAt);
+
+            $data = $this->resolveDeliveryDays($product, $data);
 
             unset($data['delivery_areas']);
 

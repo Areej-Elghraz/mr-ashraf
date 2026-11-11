@@ -27,7 +27,7 @@
 | | المواصفات الـ 6 (`base_material`، `color`، `size`، `style_pattern`، `pieces_count`، `manufacturing_origin_country`) | كل واحدة أقصاها **40**. `color` نص حر | `PRODUCT_SPECIFICATION_VALUE_MAX_LENGTH` |
 | | `images[]` | من **1** لـ **7**، وكل واحدة `{file, is_primary}`، وصورة primary واحدة بالظبط | `PRODUCT_MAX_IMAGES` |
 | | `featured_from` / `featured_until` | **ISO 8601 بـ `Z` أو offset** (مثلاً `2026-10-16T07:00:00Z` أو `+03:00`). التاريخ من غير توقيت أو التاريخ بس ⇒ 422. الاتنين مع بعض، و`until` ≥ `from` | `TimezoneAwareDateTime` |
-| | `delivery_available`، `delivery_from_days` / `to_days` | boolean، وأعداد ≥ 0 إجبارية لو التوصيل متاح، و`to` ≥ `from` | — |
+| | `delivery_available`، `delivery_from_days` / `to_days` | boolean، وأعداد ≥ 0 اختيارية (الاتنين أو ولا واحد، و`to` ≥ `from`؛ غير محدد ⇒ `0..0` في الـ response) | — |
 | | `delivery_areas[]` | IDs محافظات موجودة | — |
 | Admin Supplier Store/Update | `name` | أقصاه **50** | `SUPPLIER_NAME_MAX_LENGTH` |
 | | `description` | **إجباري ومش فاضي**، أقصاه **180** | `SUPPLIER_DESCRIPTION_MAX_LENGTH` |

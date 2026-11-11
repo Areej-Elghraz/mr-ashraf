@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\Product;
+use App\Support\DeliveryPeriod;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use LogicException;
@@ -82,10 +83,8 @@ class ProductResource extends JsonResource
         if ($this->delivery_available) {
             // Public representation only ({id, name}); omitted when not loaded (as before).
             $delivery['areas'] = DeliveryAreaResource::collection($this->whenLoaded('deliveryAreas'));
-            $delivery['period'] = [
-                'from_days' => $this->delivery_from_days,
-                'to_days' => $this->delivery_to_days,
-            ];
+            // Unspecified (NULL, 0..0 or a legacy incomplete / inverted range) => 0..0.
+            $delivery['period'] = DeliveryPeriod::forResponse($this->delivery_from_days, $this->delivery_to_days);
         }
 
         $isAdmin = $request->routeIs('admin.*') || $request->is('api/v1/admin/*');

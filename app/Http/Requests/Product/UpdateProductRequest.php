@@ -6,8 +6,10 @@ use App\Models\Product;
 use App\Rules\MaxLengthUnlessUnchanged;
 use App\Rules\MaxUtf8Bytes;
 use App\Rules\TimezoneAwareDateTime;
+use App\Support\DeliveryPeriod;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class UpdateProductRequest extends FormRequest
 {
@@ -43,8 +45,9 @@ class UpdateProductRequest extends FormRequest
                 MaxUtf8Bytes::forTextColumn(),
             ],
             'delivery_available' => 'nullable|boolean',
-            'delivery_from_days' => 'nullable|integer|min:0|max:2147483647|required_if:delivery_available,true',
-            'delivery_to_days' => 'nullable|integer|min:0|max:2147483647|gte:delivery_from_days|required_if:delivery_available,true',
+            // Optional; the EFFECTIVE range (merged with the stored one) is checked in after().
+            'delivery_from_days' => 'nullable|integer|min:0|max:2147483647',
+            'delivery_to_days' => 'nullable|integer|min:0|max:2147483647',
 
             // Specifications (values; the limit is config('mr_ashraf.content_limits.product_specification_value'))
             ...$this->specificationRules($product),
@@ -86,6 +89,43 @@ class UpdateProductRequest extends FormRequest
         }
 
         return $rules;
+    }
+
+    /**
+     * Delivery days: when the request sends either day field and delivery ends up available,
+     * the effective range (an omitted side = the stored value, or none when delivery was off)
+     * must be both-or-neither with from <= to. A request that sends no day field never fails
+     * on a stored legacy range.
+     *
+     * @return array<int, callable>
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator) {
+                $product = $this->product();
+
+                if ($product === null || $validator->errors()->has('delivery_available')
+                    || (! $this->has(DeliveryPeriod::FROM) && ! $this->has(DeliveryPeriod::TO))) {
+                    return;
+                }
+
+                $wasAvailable = (bool) $product->delivery_available;
+                $available = $this->has('delivery_available') ? $this->boolean('delivery_available') : $wasAvailable;
+
+                if (! $available) {
+                    return; // ignored: delivery is not available => stored as NULL
+                }
+
+                $stored = fn (string $field) => $wasAvailable ? $product->getRawOriginal($field) : null;
+
+                DeliveryPeriod::validate(
+                    $validator,
+                    $this->has(DeliveryPeriod::FROM) ? $this->input(DeliveryPeriod::FROM) : $stored(DeliveryPeriod::FROM),
+                    $this->has(DeliveryPeriod::TO) ? $this->input(DeliveryPeriod::TO) : $stored(DeliveryPeriod::TO),
+                );
+            },
+        ];
     }
 
     /**

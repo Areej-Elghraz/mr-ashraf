@@ -5,6 +5,7 @@ namespace App\Http\Requests\Product;
 use App\Models\Product;
 use App\Rules\MaxUtf8Bytes;
 use App\Rules\TimezoneAwareDateTime;
+use App\Support\DeliveryPeriod;
 use App\Support\ImagePolicy;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -36,8 +37,9 @@ class StoreProductRequest extends FormRequest
             // Characters from config; the byte bound still protects the TEXT column.
             'description' => ['nullable', 'string', 'max:'.config('mr_ashraf.content_limits.product_description'), MaxUtf8Bytes::forTextColumn()],
             'delivery_available' => 'nullable|boolean',
-            'delivery_from_days' => 'nullable|integer|min:0|max:2147483647|required_if:delivery_available,true',
-            'delivery_to_days' => 'nullable|integer|min:0|max:2147483647|gte:delivery_from_days|required_if:delivery_available,true',
+            // Optional: both or neither, from <= to (DeliveryPeriod, after()). Omitted / null / 0..0 = unspecified.
+            'delivery_from_days' => 'nullable|integer|min:0|max:2147483647',
+            'delivery_to_days' => 'nullable|integer|min:0|max:2147483647',
 
             // Specifications (values; the limit is config('mr_ashraf.content_limits.product_specification_value'))
             ...$this->specificationRules(),
@@ -88,7 +90,8 @@ class StoreProductRequest extends FormRequest
     }
 
     /**
-     * Exactly one submitted image must be marked primary.
+     * Exactly one submitted image must be marked primary; an available delivery range is
+     * both-or-neither with from <= to.
      *
      * @return array<int, callable>
      */
@@ -110,6 +113,14 @@ class StoreProductRequest extends FormRequest
                 if ($primaries !== 1) {
                     $validator->errors()->add('images', 'يجب تحديد صورة رئيسية واحدة فقط من بين الصور المرفوعة.');
                 }
+            },
+            function (Validator $validator) {
+                // Days sent while delivery is not available are ignored (stored as NULL).
+                if ($validator->errors()->has('delivery_available') || ! $this->boolean('delivery_available')) {
+                    return;
+                }
+
+                DeliveryPeriod::validate($validator, $this->input(DeliveryPeriod::FROM), $this->input(DeliveryPeriod::TO));
             },
         ];
     }

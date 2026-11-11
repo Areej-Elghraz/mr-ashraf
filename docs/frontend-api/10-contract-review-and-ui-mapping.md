@@ -414,7 +414,7 @@ $includes = array_values(array_intersect($request->includes, ['supplier','catego
 | منتجات مشابهة | `GET /public/products/{id}/similar-products` | `limit=8&includes[]=mainImage` (cursor أو `paginate=0`) |
 | من نفس المورد | `GET /public/products/{id}/supplier-other-products` | نفسه |
 
-- **الحقول:** `name`, `price` ("يبدأ من" 🎨), `description` (ممكن `null`), `specifications` (object بالمفاتيح الظاهرة؛ ترجم المفاتيح في الفرونت: `base_material`, `color`, `size`, `style_pattern`, `pieces_count`, `manufacturing_origin_country`), `delivery.available`, `delivery.period.from_days/to_days`, `delivery.areas[].name` (⚠️ C)، `is_new`, `is_featured`, `mainImage`, `galleryImages[]`، `supplier.{name, logo, phone, whatsapp, is_verified}`، `category.name` + `category.parent?.name` (breadcrumb).
+- **الحقول:** `name`, `price` ("يبدأ من" 🎨), `description` (ممكن `null`), `specifications` (object بالمفاتيح الظاهرة؛ ترجم المفاتيح في الفرونت: `base_material`, `color`, `size`, `style_pattern`, `pieces_count`, `manufacturing_origin_country`), `delivery.available`, `delivery.period.from_days/to_days` (`0..0` = "غير محدد")، `delivery.areas[].name` (⚠️ C)، `is_new`, `is_featured`, `mainImage`, `galleryImages[]`، `supplier.{name, logo, phone, whatsapp, is_verified}`، `category.name` + `category.parent?.name` (breadcrumb).
 - **Empty:** `galleryImages: []` ⇒ صورة واحدة؛ `specifications: {}` ⇒ اخفي جدول المواصفات؛ similar `[]` ⇒ اخفي السكشن.
 - **Error:** **404** (`غير موجود.`) لو المنتج مش موجود **أو** مخفي/مورده أو تصنيفه مخفي ⇒ صفحة 404/"المنتج غير متاح".
 - **مش مدعوم:** سلة/شراء/طلب، مفضلة، تقييمات/مراجعات، مشاركة بعدد مشاهدات، سعر قبل/بعد خصم، `price_to`، اختيار لون/مقاس (المواصفات نص حر للعرض بس)، ترتيب الصور (الرئيسية الأول ثم الباقي حسب الـ id)، فيديو.

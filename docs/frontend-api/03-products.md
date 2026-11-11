@@ -86,7 +86,7 @@
 | `price` | number (JSON). ممكن يبقى int (`18500`) أو float (`18500.5`) — اتعامل معاه كـ number. ده سعر "يبدأ من" |
 | `description` | string أو `null` |
 | `delivery.available` | boolean |
-| `delivery.period` | `{from_days, to_days}` أو `null` لو التوصيل مش متاح |
+| `delivery.period` | `null` لو التوصيل مش متاح. لو متاح ⇒ **دايماً** `{from_days, to_days}` بأرقام صحيحة (عمرها ما بتبقى `null` جوه). **`{"from_days": 0, "to_days": 0}` بالظبط = المدة "غير محدد"** (الأدمن ما حددهاش) — اعرض "غير محدد". أي قيمة تانية مدة حقيقية، حتى `0..3` (من نفس اليوم لـ 3 أيام) |
 | `delivery.areas` | ⚠️ لو `available=false` ⇒ دايماً `[]`. لو `available=true` ⇒ **المفتاح بيظهر بس لو طلبت `includes[]=deliveryAreas`** (وإلا مش موجود خالص). Admin store/update بيرجّعه دايماً |
 | `delivery.all_governorates` | boolean، **موجود دايماً** جوه `delivery` في كل المسارات (Public/Admin/Trashed، show، collections، nested، والمنتجات جوه المورد أو التصنيف)، **من غير** أي include. `true` بس لو `available=true` **و** المنتج مربوط بكل المحافظات الموجودة في السيستم دلوقتي. `false` لو التوصيل مش متاح، أو لو مفيش محافظات في السيستم خالص، أو لو ناقصه ولو محافظة واحدة. لو اتضافت محافظة جديدة، المنتجات اللي كانت `true` بتبقى `false` لوحدها. **مش بديل** لـ `delivery.areas`: القايمة الكاملة لسه بترجع في `areas` بنفس قواعد الـ include اللي فوق. مثال للعرض: لو `true` اكتب "كل المحافظات"، وإلا اعرض `areas` |
 | `specifications` (Public) | **دايماً JSON object**: فيه بس الحقول اللي `visible=true` وقيمتها مش null. لو مفيش ولا حقل ظاهر ⇒ `{}` — في كل المسارات (show، cursor lists، `paginate=0`، similar، supplier-other، supplier products، nested includes) |
@@ -276,8 +276,8 @@ GET /api/v1/public/products/1?includes[]=supplier&includes[]=category&includes[]
 | `category_id` | int | required، تصنيف موجود وغير محذوف (Parent أو Child). لو Child وأبوه محذوف ⇒ 422 على `category_id` |
 | `description` | string | nullable، max **180** حرف (`PRODUCT_DESCRIPTION_MAX_LENGTH`) ⇒ 422 `يجب ألا يكون طول الوصف أكبر من 180 حرفًا.`، وكمان حد بالـ bytes لعمود TEXT (~64KB) |
 | `delivery_available` | boolean | nullable |
-| `delivery_from_days` | int | ≥ 0، **required لو `delivery_available=1`** |
-| `delivery_to_days` | int | ≥ `delivery_from_days`، required لو delivery |
+| `delivery_from_days` | int | nullable، ≥ 0، **اختياري**. الاتنين مع بعض أو ولا واحد. من غيرهم (أو `null`، أو `0` و `0`) ⇒ المدة "غير محدد" |
+| `delivery_to_days` | int | nullable، ≥ `delivery_from_days`. لازم يتبعت مع `delivery_from_days`. لو `delivery_available` مش `1` الأيام بتتجاهل |
 | `delivery_areas[]` | int[] | ids من `GET /api/v1/admin/governorates` |
 | `base_material` | string | nullable, max 40 |
 | `color` | string | nullable, max 40 (نص حر) |
@@ -388,12 +388,29 @@ fd.append('featured_until', '2026-10-15T20:59:59Z');
 | `images.N.file` | `حقل ملف الصورة مطلوب.` / حجم / نوع |
 | `supplier_id` | `إن المورد المحدد غير صالح.` |
 | `price` | `يجب أن يكون السعر رقمًا.` / `يجب أن يكون السعر على الأقل 0.` |
-| `delivery_from_days` | `حقل أقل مدة للتوصيل بالأيام مطلوب عندما يكون توفر التوصيل هو true.` |
-| `delivery_to_days` | `حقل أقصى مدة للتوصيل بالأيام مطلوب عندما يكون توفر التوصيل هو true.` |
+| `delivery_from_days` / `delivery_to_days` (الناقص منهم) | `يجب تحديد أقل مدة وأقصى مدة للتوصيل معاً، أو تركهما فارغتين (غير محدد).` (اتبعت واحد بس) |
 | `delivery_to_days` | `يجب أن يكون أقصى مدة للتوصيل بالأيام أكبر من أو يساوي 5.` (الرقم = `delivery_from_days` المبعوت) |
+| `delivery_from_days` / `delivery_to_days` | `يجب أن يكون أقل مدة للتوصيل بالأيام على الأقل 0.` / `يجب أن يكون أقل مدة للتوصيل بالأيام عددًا صحيحًا.` |
 | `color` (وأي مواصفة) | `يجب ألا يكون طول اللون أكبر من 40 حرفًا.` |
 
 **F.** الـ UI: 1..7 صور، radio لاختيار الرئيسية، اقفل الزرار لو مفيش primary.
+
+**مدة التوصيل (اختيارية):**
+
+| الطلب (`delivery_available=1`) | `data.delivery.period` |
+|---|---|
+| من غير `delivery_from_days` / `delivery_to_days` | `{"from_days": 0, "to_days": 0}` ⇒ "غير محدد" |
+| `delivery_from_days=0` و `delivery_to_days=0` | `{"from_days": 0, "to_days": 0}` ⇒ "غير محدد" |
+| `delivery_from_days=3` و `delivery_to_days=7` | `{"from_days": 3, "to_days": 7}` |
+| `delivery_from_days=3` بس | 422 على `delivery_to_days` |
+| `delivery_available=0` أو من غيره (+ أي أيام) | `null` — الأيام بتتجاهل |
+
+```js
+// "غير محدد": ما تبعتش حقلي الأيام (أو ابعت الاتنين فاضيين)
+fd.append('delivery_available', '1');
+```
+- العرض (React / Flutter): `period === null` ⇒ "التوصيل غير متاح"؛ `period.from_days === 0 && period.to_days === 0` ⇒ "غير محدد"؛ غير كده اعرض المدة.
+- فورم الأدمن: لو المدة `0..0` اعرض الحقلين فاضيين. لو بعتّها `0..0` تاني مش مشكلة (معناها برضه "غير محدد").
 
 **G.** لو المورد أو التصنيف مخفي، المنتج بيتعمل بس بيبقى مخفي من الـ public (بيرث الإخفاء) — `is_visible` بيعكس ده.
 
@@ -430,7 +447,8 @@ fd.append('featured_until', '2026-10-15T20:59:59Z');
 `name` (≤ 50) و `description` (≤ 180): قيمة جديدة أو متعدلة لازم تلتزم بالحد؛ قيمة قديمة أطول من الحد لو اتبعتت **زي ما هي بالظبط** بتعدّي (full payload مش بيقع)، ولو اتعدلت ولسه أطول من الحد ⇒ 422.
 | spec fields (`color`, …) | مفيش تغيير | **يمسح القيمة**. قيمة جديدة أو متعدلة لازم ≤ 40 حرف؛ قيمة قديمة أطول من 40 لو اتبعتت **زي ما هي بالظبط** بتعدّي (full payload مش بيقع) |
 | `<spec>_visible` | مفيش تغيير | — |
-| `delivery_available` | مفيش تغيير | — . `false` ⇒ بيمسح المدة والمناطق |
+| `delivery_available` | مفيش تغيير | — . `false` ⇒ بيمسح المدة والمناطق. `true` من غير أيام على منتج كان التوصيل فيه مقفول ⇒ المدة "غير محدد" (`0..0`) |
+| `delivery_from_days` / `delivery_to_days` | مفيش تغيير | `null` للاتنين (أو `0` و `0`) ⇒ "غير محدد". تقدر تبعت واحد بس: التاني بياخد القيمة المتخزنة، و**المدة النهائية** لازم تكون الاتنين أو ولا واحد و `from ≤ to`، غير كده 422. لو التوصيل مش متاح الأيام بتتجاهل |
 | `delivery_areas[]` | مفيش تغيير | `[]` ⇒ يمسح المناطق |
 | `featured_from` / `featured_until` | مفيش تغيير | `null` للاتنين ⇒ يلغي جدول التمييز. واحد بس null والتاني لا ⇒ 422 `featured` |
 | `is_visible` | مفيش تغيير | مفيش تغيير. `false` = يضيف سبب إخفاء مصدره المنتج (زي `hide`)؛ `true` = يشيل سبب الإخفاء اللي مصدره المنتج بس — ⚠️ **مش زي `POST …/show`** (شوف تحت) |
@@ -449,9 +467,8 @@ fd.append('featured_until', '2026-10-15T20:59:59Z');
 | Field | message |
 |---|---|
 | `price` | `يجب أن يكون السعر على الأقل 0.` |
-| `delivery_from_days` | `حقل أقل مدة للتوصيل بالأيام مطلوب عندما يكون توفر التوصيل هو true.` |
-| `delivery_to_days` | `حقل أقصى مدة للتوصيل بالأيام مطلوب عندما يكون توفر التوصيل هو true.` |
-| `delivery_to_days` | `يجب أن يكون أقصى مدة للتوصيل بالأيام أكبر من أو يساوي 5.` (الرقم = `delivery_from_days`) |
+| `delivery_from_days` / `delivery_to_days` (الناقص منهم) | `يجب تحديد أقل مدة وأقصى مدة للتوصيل معاً، أو تركهما فارغتين (غير محدد).` (مثلاً `{"delivery_from_days": null}` والمتخزن `3..7`) |
+| `delivery_to_days` | `يجب أن يكون أقصى مدة للتوصيل بالأيام أكبر من أو يساوي 10.` (الرقم = `delivery_from_days` النهائي، مثلاً `{"delivery_from_days": 10}` والمتخزن `3..7`) |
 | `color` (وأي مواصفة) | `يجب ألا يكون طول اللون أكبر من 40 حرفًا.` |
 | `featured` | `يجب تحديد تاريخ بداية ونهاية فترة التمييز معاً.` |
 | `featured_until` | `يجب أن يكون تاريخ نهاية التمييز بعد أو مساوياً لتاريخ البداية.` |
@@ -471,7 +488,10 @@ fd.append('featured_until', '2026-10-15T20:59:59Z');
 **G.**
 - تعديل جدول التمييز بيلغي أي `featured_cancelled_at` قديم (جدول جديد).
 - لو المنتج لسه "جديد" وحصل تعديل فعلي ⇒ فترة الـ 72 ساعة بتبدأ من جديد.
-- `delivery_available: true` لازم معاه المدتين لو مش موجودين أصلاً.
+- مدة التوصيل اختيارية: `{ "delivery_available": true }` من غير أيام ⇒ `period` = `{"from_days": 0, "to_days": 0}` ("غير محدد").
+- `{ "delivery_from_days": null, "delivery_to_days": null }` ⇒ ترجع المدة "غير محدد"؛ و `{ "delivery_from_days": 2, "delivery_to_days": 4 }` ⇒ `{"from_days": 2, "to_days": 4}`.
+- بعت المدة `0..0` تاني وهي أصلاً "غير محدد" مش بيعتبر تعديل (فترة "جديد" مش بتبدأ من جديد).
+- منتجات قديمة متخزن فيها `0..0` (أو مدة ناقصة / مقلوبة من قبل التحديث ده) بترجع `0..0` ("غير محدد") ومش بتتعدل في الداتابيز لحد ما الأدمن يحدد مدة جديدة.
 
 ---
 
