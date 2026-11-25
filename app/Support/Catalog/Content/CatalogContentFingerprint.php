@@ -26,7 +26,8 @@ use LogicException;
  *
  * Canonical form (schema 1): nested lists in document order with a fixed field order, encoded as
  * JSON without floats (UTF-8 unescaped). Normalization:
- * - prices: the rendered string (CatalogFormatter::price), never a float;
+ * - prices: the rendered string (CatalogFormatter::price), never a float; null when the price is
+ *   not announced (schema 3; the template hides that product's price line);
  * - strings: byte-for-byte, no trimming or Unicode normalization (any difference may render
  *   differently: invalidating is the safe side);
  * - description / phone / whatsapp: null and '' are one value (the template hides both);
@@ -38,7 +39,7 @@ use LogicException;
  */
 class CatalogContentFingerprint
 {
-    public const SCHEMA = 2;
+    public const SCHEMA = 3;
 
     public function __construct(private readonly CatalogAssetFingerprint $assets) {}
 
@@ -94,13 +95,13 @@ class CatalogContentFingerprint
             )],
             $page instanceof CategoryCoverPage => ['category_cover', $page->number, $page->index, $page->name, $this->image($page->image)],
             $page instanceof ProductGridPage => ['products', $page->number, $page->categoryName, array_map(
-                fn (GridProduct $product) => [$product->name, CatalogFormatter::price($product->price), $this->image($product->image)],
+                fn (GridProduct $product) => [$product->name, $this->price($product->price), $this->image($product->image)],
                 $page->products,
             )],
             $page instanceof FeaturedProductPage => [
                 'featured', $page->number,
                 $page->product->name,
-                CatalogFormatter::price($page->product->price),
+                $this->price($page->product->price),
                 $this->image($page->product->hero),
                 array_map(fn (FeaturedSpecCard $card) => [$card->icon, $card->label, $card->text], $page->product->specCards),
             ],
@@ -117,6 +118,12 @@ class CatalogContentFingerprint
         }
 
         return [$image->path, $image->size, $image->lastModified, $image->ctime, $image->inode];
+    }
+
+    /** The rendered price, or null when it is not announced (the price line is hidden). */
+    private function price(?string $price): ?string
+    {
+        return $price === null ? null : CatalogFormatter::price($price);
     }
 
     private function optional(?string $value): ?string

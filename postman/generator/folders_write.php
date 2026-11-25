@@ -234,7 +234,7 @@ function supplier_cases(): array
             'tests' => [t('derived Parent category A (product on Child → its Parent)', "pm.expect(j.data.categories.map((c) => String(c.id))).to.include(pm.variables.get('fx_parent_id')); pm.expect(j.data.parent_categories_count).to.eql(1);"), t('catalog_cover exposed to Admin', "pm.expect(j.data).to.have.property('catalog_cover');")]]),
         adm(['route' => 'GET admin/suppliers/{id}/delete-impact', 'path' => 'admin/suppliers/{{fx_supplier_id}}/delete-impact', 'title' => 'products affected', 'status' => 200, 'tests' => [t('products_count = 2', 'pm.expect(j.data.products_count).to.eql(2);')]]),
         pub(['route' => 'GET public/suppliers/{supplier}', 'path' => 'public/suppliers/{{fx_supplier_id}}', 'title' => 'fixture supplier publicly', 'status' => 200, 'tests' => [t('2 eligible products, no catalog_cover', "pm.expect(j.data.products_count).to.eql(2); pm.expect(j.data).to.not.have.property('catalog_cover');")]]),
-        pub(['route' => 'GET public/suppliers/{supplier}/products', 'path' => 'public/suppliers/{{fx_supplier_id}}/products', 'title' => 'fixture supplier products', 'status' => 200, 'query' => [['limit', '16']], 'tests' => [t('total_count 2', 'pm.expect(j.meta.total_count).to.eql(2);')]]),
+        pub(['route' => 'GET public/suppliers/{supplier}/products', 'path' => 'public/suppliers/{{fx_supplier_id}}/products', 'title' => 'fixture supplier products', 'status' => 200, 'query' => [['limit', '16']], 'tests' => [t('total_count 2, filterable_count 2 (both priced)', 'pm.expect(j.meta.total_count).to.eql(2); pm.expect(j.meta.filterable_count).to.eql(2);')]]),
         pub(['route' => 'GET public/suppliers/{supplier}/categories', 'path' => 'public/suppliers/{{fx_supplier_id}}/categories', 'title' => 'fixture supplier categories', 'status' => 200, 'tests' => [t_ids_include('fx_parent_id')]]),
 
         ...chain('supplier_updates', fn () => [
@@ -315,8 +315,9 @@ function product_cases(): array
         pub(['route' => 'GET public/products', 'path' => 'public/products', 'title' => 'Child filter is that Child only (fixtures)', 'status' => 200, 'query' => [['search', '{{fx_prefix}}'], ['category_ids[]', '{{fx_child_id}}'], ['paginate', '0'], ['limit', '16']], 'tests' => [t_ids_include('fx_product_id'), t_ids_include('fx_product2_id', false)]]),
         pub(['route' => 'GET public/products', 'path' => 'public/products', 'title' => 'exact price range (fixtures)', 'status' => 200, 'query' => [['search', '{{fx_prefix}}'], ['price_ranges[0][min]', '{{fx_product_price}}'], ['price_ranges[0][max]', '{{fx_product_price}}'], ['paginate', '0']], 'tests' => [t_ids_include('fx_product_id'), t_ids_include('fx_product2_id', false)]]),
 
-        $patch('description null clears it; price at 0', 200, "{\n    \"description\": null,\n    \"price\": 0\n}", [t('description null, price 0', 'pm.expect(j.data.description).to.eql(null); pm.expect(j.data.price).to.eql(0);')]),
+        $patch('description null clears it; price 0 is accepted (Admin returns 0)', 200, "{\n    \"description\": null,\n    \"price\": 0\n}", [t('description null, Admin price 0', 'pm.expect(j.data.description).to.eql(null); pm.expect(j.data.price).to.eql(0);')]),
         $patch('price at the maximum 99999999.99', 200, ['price' => 99999999.99], [t('price kept', 'pm.expect(Number(j.data.price)).to.eql(99999999.99);')]),
+        ...price_cases($patch, $pp),
         $patch('name null is rejected', 422, "{\n    \"name\": null\n}", [t_errors(['name'])]),
         $patch('name and spec value exactly at the limits', 200, ['name' => '{{str_product_name_max}}', 'color' => '{{str_spec_max}}', 'description' => '{{str_product_description_max}}'],
             [t('stored unchanged', "pm.expect(j.data.name).to.eql(pm.variables.get('str_product_name_max')); pm.expect(j.data.specifications.color.value).to.eql(pm.variables.get('str_spec_max'));")]),
@@ -379,6 +380,71 @@ function delivery_days_cases(callable $patch, string $pp): array
         $admin('Admin shows 0–0 after re-enabling', [$period('0–0 (unspecified)', $zero)]),
         $public('Public shows 0–0 after re-enabling', [$period('0–0 (unspecified)', $zero)]),
         $patch('delivery days: off again (state before this chain)', 200, ['delivery_available' => false], [$off]),
+    ]);
+}
+
+/**
+ * Optional price on fixture product 1, one ordered chain (a failed step skips the rest).
+ * Contract: an omitted price keeps the stored one; null (or an empty value) clears it; NULL and 0
+ * are "not announced": Public responses omit the `price` key, Admin responses always return the
+ * stored value (null / 0 / price), `price_ranges` never matches it and the collection
+ * `meta.filterable_count` excludes it while `meta.total_count` still counts it.
+ * Fixture product 2 keeps its price (25000). The chain ends on 1500, the value product 1 was
+ * created with, so later folders see the same product.
+ */
+function price_cases(callable $patch, string $pp): array
+{
+    $absent = t('Public: price key omitted', "pm.expect(j.data).to.not.have.property('price');");
+    // Admin always returns the stored value: null, 0 or the price (the dashboard form needs it).
+    $raw = fn (string $js, string $label) => t("Admin: price is $label (key present)", "pm.expect(j.data).to.have.property('price'); pm.expect(j.data.price).to.eql($js);");
+    $adminNull = $raw('null', 'null');
+    $adminZero = $raw('0', '0');
+    $adminList = fn (string $js, string $label) => t("Admin list: product 1 price $label, product 2 25000 (keys present)", "const p1 = j.data.find((p) => String(p.id) === pm.variables.get('fx_product_id')); const p2 = j.data.find((p) => String(p.id) === pm.variables.get('fx_product2_id')); pm.expect(p1).to.have.property('price'); pm.expect(p1.price).to.eql($js); pm.expect(p2.price).to.eql(25000);");
+    $shown = fn (int $price) => t("price $price", "pm.expect(Number(j.data.price)).to.eql($price);");
+    $admin = fn (string $title, array $tests) => adm(['route' => 'GET admin/products/{product}', 'path' => $pp, 'title' => "optional price: $title", 'status' => 200, 'tests' => $tests]);
+    $public = fn (string $title, array $tests) => pub(['route' => 'GET public/products/{product}', 'path' => 'public/products/{{fx_product_id}}', 'title' => "optional price: $title", 'status' => 200, 'tests' => $tests]);
+    $list = fn (string $title, array $query, array $tests) => pub(['route' => 'GET public/products', 'path' => 'public/products', 'title' => "optional price: $title", 'status' => 200, 'query' => [['search', '{{fx_prefix}}'], ...$query], 'tests' => $tests]);
+    $counts = fn (int $total, int $filterable, string $why = '') => t("total_count $total, filterable_count $filterable".($why === '' ? '' : " ($why)"), "pm.expect(j.meta.total_count).to.eql($total); pm.expect(j.meta.filterable_count).to.eql($filterable);");
+    // Product 1 (Child category) has no announced price; product 2 (Parent A) keeps 25000.
+    $mixed = t('product 1 has no price key, product 2 keeps 25000', "const p1 = j.data.find((p) => String(p.id) === pm.variables.get('fx_product_id')); const p2 = j.data.find((p) => String(p.id) === pm.variables.get('fx_product2_id')); pm.expect(p1, 'product 1 listed').to.be.an('object'); pm.expect(p1).to.not.have.property('price'); pm.expect(Number(p2.price)).to.eql(25000);");
+    $p1Only = t('only product 1, without a price key', "pm.expect(j.data).to.have.lengthOf(1); pm.expect(String(j.data[0].id)).to.eql(pm.variables.get('fx_product_id')); pm.expect(j.data[0]).to.not.have.property('price');");
+
+    return chain('product_optional_price', fn () => [
+        // State "0": a stored 0 is not announced publicly (and is never rewritten to NULL).
+        $patch('optional price: 0 is accepted (Admin returns 0)', 200, ['price' => 0], [$adminZero]),
+        $admin('price 0: Admin show returns 0', [$adminZero]),
+        $public('price 0: Public omits the price', [$absent]),
+        $list('price 0: product 1 counted in total_count only', [['paginate', '0'], ['limit', '16']], [$mixed, $counts(2, 1, 'a 0 price is not filterable')]),
+        adm(['route' => 'GET admin/products', 'path' => 'admin/products', 'title' => 'optional price: price 0 in the Admin list', 'status' => 200, 'query' => [['search', '{{fx_prefix}}'], ['paginate', '0'], ['limit', '16']], 'tests' => [$adminList('0', '0'), $counts(2, 1)]]),
+        // State "NULL".
+        $patch('optional price: null clears it (Admin returns null)', 200, "{\n    \"price\": null\n}", [$adminNull]),
+        $admin('NULL: Admin show returns null', [$adminNull]),
+        $public('NULL: Public omits the price', [$absent]),
+        $list('NULL: product 1 without price, product 2 with', [['paginate', '0'], ['limit', '16']], [$mixed, $counts(2, 1)]),
+        $list('cursor page 1 (limit 1): counts are for the whole set', [['limit', '1']], [
+            $counts(2, 1, 'not the page'), t('one item, a next cursor', 'pm.expect(j.meta.count).to.eql(1); pm.expect(j.meta.next_cursor).to.be.a(\'string\');'),
+            save('price_cursor', 'j.meta.next_cursor'), save('price_frt', 'j.meta.featured_reference_time'), save('price_first_id', 'j.data[0].id'),
+        ]),
+        $list('cursor page 2: the same counts, the other product', [['limit', '1'], ['cursor', '{{price_cursor}}'], ['featured_reference_time', '{{price_frt}}']], [
+            $counts(2, 1, 'unchanged across pages'), t('the other product, no repeat', "pm.expect(j.meta.count).to.eql(1); pm.expect(String(j.data[0].id)).to.not.eql(pm.variables.get('price_first_id')); pm.expect(j.meta.next_cursor).to.eql(null);"),
+        ]),
+        $list('limit 16: the same counts (page size has no effect)', [['limit', '16']], [$counts(2, 1), t('both items on one page', 'pm.expect(j.meta.count).to.eql(2);')]),
+        $list('Child category filter: product 1 only', [['category_ids[]', '{{fx_child_id}}'], ['paginate', '0'], ['limit', '16']], [$p1Only, $counts(1, 0)]),
+        $list('Parent filter (expands to the Child): both', [['category_ids[]', '{{fx_parent_id}}'], ['paginate', '0'], ['limit', '16']], [$mixed, $counts(2, 1)]),
+        $list('supplier filter: both', [['supplier_ids[]', '{{fx_supplier_id}}'], ['limit', '16']], [$mixed, $counts(2, 1)]),
+        $list('a price filter never returns an unannounced price (min 0)', [['price_ranges[0][min]', '0'], ['paginate', '0'], ['limit', '16']], [
+            t_ids_include('fx_product_id', false), t_ids_include('fx_product2_id'), $counts(1, 1, 'both describe the filtered result'),
+        ]),
+        $list('a price filter below product 2: nothing', [['price_ranges[0][max]', '1000'], ['paginate', '0'], ['limit', '16']], [t('no item', 'pm.expect(j.data).to.eql([]);'), $counts(0, 0)]),
+        pub(['route' => 'GET public/suppliers/{supplier}/products', 'path' => 'public/suppliers/{{fx_supplier_id}}/products', 'title' => 'optional price: supplier products', 'status' => 200, 'query' => [['limit', '16']], 'tests' => [$mixed, $counts(2, 1)]]),
+        pub(['route' => 'GET public/products/{product}/supplier-other-products', 'path' => 'public/products/{{fx_product2_id}}/supplier-other-products', 'title' => 'optional price: supplier-other products of product 2', 'status' => 200, 'query' => [['limit', '16']], 'tests' => [$p1Only, $counts(1, 0)]]),
+        adm(['route' => 'GET admin/products', 'path' => 'admin/products', 'title' => 'optional price: NULL in the Admin list', 'status' => 200, 'query' => [['search', '{{fx_prefix}}'], ['paginate', '0'], ['limit', '16']], 'tests' => [$adminList('null', 'null'), $counts(2, 1)]]),
+        $patch('optional price: an omitted price stays null', 200, ['description' => '{{fx_prefix}} بدون سعر'], [$adminNull]),
+        $patch('optional price: a negative price is still rejected', 422, ['price' => -1], [t_errors(['price'])]),
+        $patch('optional price: add a price back (1500)', 200, ['price' => 1500], [$shown(1500)]),
+        $admin('Admin shows 1500 again', [$shown(1500)]),
+        $public('Public shows 1500 again', [$shown(1500)]),
+        $list('both priced again', [['paginate', '0'], ['limit', '16']], [$counts(2, 2), t('both prices shown', 'j.data.forEach((p) => pm.expect(p.price).to.be.above(0));')]),
     ]);
 }
 
@@ -523,7 +589,8 @@ MD, [
             $del('DELETE admin/products/{product}', 'admin/products/{{fx_product2_id}}', 'confirm=false', 422, ['confirm' => false], [t_errors(['confirm'])]),
             $del('DELETE admin/products/{product}', 'admin/products/{{fx_product2_id}}', 'soft delete product 2', 200, confirm(), [$deleted(true)]),
             adm(['route' => 'GET admin/products/{product}', 'path' => 'admin/products/{{fx_product2_id}}', 'title' => 'trashed product is not in the active admin show', 'status' => 404]),
-            adm(['route' => 'GET admin/products/trashed', 'path' => 'admin/products/trashed', 'title' => 'trash contains product 2', 'status' => 200, 'query' => [['search', '{{fx_prefix}}'], ['paginate', '0']], 'tests' => [t_ids_include('fx_product2_id'), t('total_trashed ≥ 1', 'pm.expect(j.meta.total_trashed).to.be.at.least(1);')]]),
+            adm(['route' => 'GET admin/products/trashed', 'path' => 'admin/products/trashed', 'title' => 'trash contains product 2', 'status' => 200, 'query' => [['search', '{{fx_prefix}}'], ['paginate', '0']], 'tests' => [t_ids_include('fx_product2_id'), t('total_trashed ≥ 1', 'pm.expect(j.meta.total_trashed).to.be.at.least(1);'),
+                t('trash counts: product 2 (25000) is priced, so filterable_count ≥ 1 and ≤ total_count', 'pm.expect(j.meta.filterable_count).to.be.within(1, j.meta.total_count); const p2 = j.data.find((p) => String(p.id) === pm.variables.get(\'fx_product2_id\')); pm.expect(Number(p2.price)).to.eql(25000);')]]),
             adm(['route' => 'GET admin/trashed-counts', 'path' => 'admin/trashed-counts', 'title' => 'products badge ≥ 1', 'status' => 200, 'tests' => [t('products ≥ 1', 'pm.expect(j.data.products).to.be.at.least(1);')]]),
             $post('POST admin/products/{id}/restore', 'DESTRUCTIVE', 'admin/products/{{fx_product2_id}}/restore', 'restore product 2', 200, [$deleted(false)]),
             $post('POST admin/products/{id}/restore', 'DESTRUCTIVE', 'admin/products/{{fx_product2_id}}/restore', 'restore again (not in trash)', 404),

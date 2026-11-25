@@ -26,6 +26,8 @@ Flutter مسؤول عن **تطبيق الموبايل العام بس**: الت�
 | التصنيفات (منيو/شجرة) | `public/categories?parent_only=1&includes[]=children&paginate=0&limit=16`، `/{category}`، `/{category}/children` | [02](02-categories.md) |
 | قايمة المنتجات + البحث والفلاتر | `public/products` (`search`، `category_ids[]`، `supplier_ids[]`، `price_ranges[]`، `new`، `featured`) | [03](03-products.md)، [07 §9](07-complete-frontend-flows.md#9-public-browsing--search--filter--pagination) |
 | صفحة المنتج + المشابه + منتجات أخرى للمورد | `public/products/{product}`، `/similar-products`، `/supplier-other-products` | [03](03-products.md) |
+
+> ⚠️ **السعر اختياري (2026-11):** المفتاح `price` ممكن **يختفي** من أي منتج (مفيش سعر معلن). في الـ model خليه `double? price` واقراه بـ `(json['price'] as num?)?.toDouble()`؛ ممنوع cast إجباري (`json['price'] as num`) لأنه هيعمل crash. لو `null` اخفي سطر "السعر يبدأ من". قوايم المنتجات فيها `meta.filterable_count` جديد (إضافة بس) — [03 G](03-products.md).
 | الموردين وصفحة المورد | `public/suppliers`، `/{supplier}`، `/{supplier}/products`، `/{supplier}/categories` | [04](04-suppliers.md) |
 | محتوى المنصة (حسب تصميم التطبيق) | `public/platform/about`، `contact-information`، `statistics`، `social-links`، `faqs`، `hero` | [05](05-platform-content.md)، [06](06-hero.md) |
 

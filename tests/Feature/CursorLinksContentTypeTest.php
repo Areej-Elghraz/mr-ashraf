@@ -252,7 +252,7 @@ class CursorLinksContentTypeTest extends TestCase
     {
         $response = $this->send('/api/v1/public/products?paginate=0&limit=4', $jsonContentType, false)->assertOk();
 
-        $this->assertSame(['total_count' => 11, 'count' => 4], $response->json('meta'));
+        $this->assertSame(['total_count' => 11, 'filterable_count' => 11, 'count' => 4], $response->json('meta'));
         $this->assertArrayNotHasKey('links', $response->json());
     }
 

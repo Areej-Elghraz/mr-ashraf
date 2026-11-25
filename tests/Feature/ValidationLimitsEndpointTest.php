@@ -41,6 +41,7 @@ class ValidationLimitsEndpointTest extends TestCase
                         'images_min_count' => 1,
                         'price_min' => 0,
                         'price_max' => 99999999.99,
+                        'price_required' => false,
                     ],
                     'category' => ['name_max_length' => 20],
                     'supplier' => ['name_max_length' => 50, 'description_max_length' => 180, 'manager_max_length' => 255, 'catalog_cover_required' => false],

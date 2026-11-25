@@ -109,11 +109,32 @@ function t_msg(string $m): string
  * $cursor true => cursor meta + links; false => paginate=0 shape (no links, no cursor keys).
  * $frt true/false => meta.featured_reference_time present/absent; null => not checked.
  */
+/**
+ * Product collections only (Public index / Supplier products / similar / supplier-other, Admin
+ * index / trashed): meta.filterable_count is an integer in [0, total_count] and at least the number
+ * of items on this page with a price > 0. Public items: `price` omitted unless > 0. Admin items:
+ * `price` ALWAYS present with the stored value (null, 0 or a positive number).
+ * Any other collection must not carry filterable_count. Decided by the request path at run time.
+ */
+function t_filterable_count(): string
+{
+    return <<<'JS'
+pm.test('meta.filterable_count: product lists only (0 ≤ filterable ≤ total); price: Admin raw, Public omitted unless > 0', () => { const __path = pm.request.url.getPath(); const __admin = /\/admin\/products(\/trashed)?$/.test(__path); const __product = __admin || /\/(public\/products(\/[^\/]+\/(similar-products|supplier-other-products))?|public\/suppliers\/[^\/]+\/products)$/.test(__path); if (!__product) { pm.expect(j.meta).to.not.have.property('filterable_count'); return; } pm.expect(Number.isInteger(j.meta.filterable_count), 'filterable_count is an integer').to.be.true; pm.expect(j.meta.filterable_count).to.be.within(0, j.meta.total_count); pm.expect(j.data.filter((p) => typeof p.price === 'number' && p.price > 0).length).to.be.at.most(j.meta.filterable_count); j.data.forEach((p) => { if (__admin) { pm.expect(p, 'admin product ' + p.id).to.have.property('price'); pm.expect(p.price === null || (typeof p.price === 'number' && p.price >= 0), 'admin price null / 0 / positive: ' + p.price).to.be.true; } else if ('price' in p) { pm.expect(p.price, 'public product ' + p.id).to.be.above(0); } }); });
+JS;
+}
+
+/** meta.total_count and meta.filterable_count equal the values saved by an earlier request (same filters). */
+function t_same_counts(string $totalVar, string $filterableVar, string $label): string
+{
+    return "pm.test('$label: total_count and filterable_count unchanged', () => { pm.expect(String(j.meta.total_count)).to.eql(pm.variables.get('$totalVar')); pm.expect(String(j.meta.filterable_count)).to.eql(pm.variables.get('$filterableVar')); });";
+}
+
 function t_collection(?bool $cursor = true, ?bool $frt = null, ?int $maxCount = null): array
 {
     $l = [
         "pm.test('data is an array', () => pm.expect(j.data).to.be.an('array'));",
         "pm.test('meta.count = data.length, meta.total_count is a number', () => { pm.expect(j.meta.count).to.eql(j.data.length); pm.expect(j.meta.total_count).to.be.a('number'); pm.expect(j.meta.total_count).to.be.at.least(j.meta.count); });",
+        t_filterable_count(),
     ];
     if ($cursor === true) {
         $l[] = "pm.test('cursor meta + top-level links', () => { pm.expect(j.meta).to.include.keys('next_cursor', 'prev_cursor', 'per_page'); pm.expect(j.links).to.be.an('object').that.includes.keys('next', 'prev'); });";

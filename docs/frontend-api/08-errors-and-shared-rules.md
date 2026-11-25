@@ -166,10 +166,10 @@ Content-Type: multipart/form-data        ← ملفات (سيبه للـ browser
 
 ### Cursor (الافتراضي)
 - Params: `limit` (1..16، default 4)، `cursor`.
-- `meta`: `path`, `per_page`, `next_cursor`, `prev_cursor`, `total_count`, `count` (+ `featured_reference_time` للمنتجات).
+- `meta`: `path`, `per_page`, `next_cursor`, `prev_cursor`, `total_count`, `count` (+ `featured_reference_time` و `filterable_count` للمنتجات).
 - `links`: `first: null`, `last: null`, `prev`, `next` (URLs كاملة بكل الـ query params).
 - **مفيش page numbers** ولا `last_page` — الـ UI يبقى "تحميل المزيد"/infinite scroll.
-- `total_count` = إجمالي المطابق للفلتر (مش الصفحة).
+- `total_count` = إجمالي المطابق للفلتر (مش الصفحة). في قوايم المنتجات بس: `filterable_count` = اللي ليهم سعر معلن (`price > 0`) من نفس المجموعة ([03 G](03-products.md)).
 
 <a id="invalid_cursor"></a>
 ### Cursor مش صالح — `INVALID_CURSOR` (كل الـ collections: Public و Admin)
@@ -192,7 +192,7 @@ Content-Type: multipart/form-data        ← ملفات (سيبه للـ browser
 
 ### `paginate=0`
 - بيرجع أول `limit` عنصر (default 4، **max 16**) — **مش الكل**.
-- `meta`: `{ total_count, count }` بس. مفيش `links`، مفيش cursor، مفيش `featured_reference_time`.
+- `meta`: `{ total_count, count }` بس (والمنتجات: `{ total_count, filterable_count, count }`). مفيش `links`، مفيش cursor، مفيش `featured_reference_time`.
 - ⚠️ لو `total_count > count` ⇒ فيه عناصر تانية مش راجعة؛ استخدم cursor أو search.
 
 ### Limits
@@ -294,7 +294,7 @@ price_ranges[0][min]=1000&price_ranges[0][max]=5000
 | Datetime input (`featured_from/until`) | **ISO 8601 بمنطقة زمنية صريحة (إجباري):** `Z` أو offset (`+03:00` / `+0300`). الثواني والكسور (لحد 6 أرقام) اختيارية | `2026-10-16T07:00:00Z`، `2026-10-16T07:00:00.000Z`، `2026-10-16T10:00:00+03:00`. من غير offset (`2026-10-16 10:00:00`) أو تاريخ بس (`2026-10-16`) ⇒ **422** |
 | `featured_reference_time` | **unix seconds (int)** | `1791490507` |
 | IDs | int | |
-| `price` | number (int أو float) | `18500`, `9500.5` |
+| `price` | number (int أو float)، **ممكن المفتاح يختفي** (منتج من غير سعر معلن) | `18500`, `9500.5` |
 | Counts | int | |
 
 **عقد التوقيت (Dashboard ⇐ Backend ⇐ Flutter/React):**

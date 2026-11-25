@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Models\Product;
 use App\Support\DeliveryPeriod;
+use App\Support\ProductPrice;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use LogicException;
@@ -103,7 +104,11 @@ class ProductResource extends JsonResource
         $response = [
             'id' => $this->id,
             'name' => $this->name,
-            'price' => (float) $this->price,
+            // Admin: always present with the stored value (null, 0 or the price) so the dashboard
+            // form can tell "not set" from 0. Public: omitted entirely while not announced (NULL / 0).
+            'price' => $isAdmin
+                ? ($this->price === null ? null : (float) $this->price)
+                : $this->when(ProductPrice::isAnnounced($this->price), fn () => (float) $this->price),
             'description' => $this->description,
             'delivery' => $delivery,
             'specifications' => (object) $specifications,

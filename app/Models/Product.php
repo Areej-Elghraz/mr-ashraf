@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\LikeSearch;
+use App\Support\ProductPrice;
 use App\Support\QueryContext;
 use App\Support\SearchRelevance;
 use App\Traits\PaginatesCollections;
@@ -239,6 +240,25 @@ class Product extends Model
         return $query->where('products.new_started_at', '<', self::newWindowThreshold($at ?? now()));
     }
 
+    /**
+     * Products whose price is announced (> 0; SQL already excludes NULL). The same rule as
+     * ProductPrice::isAnnounced: used by `price_ranges` and the collection `filterable_count`.
+     */
+    public function scopeWithAnnouncedPrice($query)
+    {
+        return $query->where(ProductPrice::COLUMN, '>', 0);
+    }
+
+    /**
+     * `meta.filterable_count` of a Product collection: the products of the SAME query (search and
+     * every filter applied, before sorting and pagination) whose price is announced. Pass the
+     * query before applyIndexSort, exactly like `total_count`.
+     */
+    public static function filterableCount($query): int
+    {
+        return (clone $query)->withAnnouncedPrice()->distinct()->count('products.id');
+    }
+
     public static function resolveFeaturedReferenceTime($request)
     {
         $time = $request->has('featured_reference_time')
@@ -315,6 +335,11 @@ class Product extends Model
         }
 
         if ($request->has('price_ranges')) {
+            // A price filter never matches an unannounced price (NULL or 0).
+            if (is_array($request->price_ranges) && $request->price_ranges !== []) {
+                $query->withAnnouncedPrice();
+            }
+
             $query->where(function ($q) use ($request) {
                 foreach ($request->price_ranges as $range) {
                     $q->orWhere(function ($priceQuery) use ($range) {

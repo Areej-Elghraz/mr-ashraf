@@ -9,6 +9,11 @@
 - **حقول التوصيل:**
   - `delivery_available`، و`delivery_from_days` / `delivery_to_days` (اختياريين: الاتنين أو ولا واحد، و`to` ≥ `from`؛ من غيرهم المدة "غير محدد" وبترجع `0..0`)، و`delivery_areas[]`.
   - الـ response: `delivery: {available, areas, all_governorates, period}`.
+- **السعر الاختياري** (`feature/optional-product-price`): IMPLEMENTED AND VERIFIED (`ProductOptionalPriceTest`، `CatalogOptionalPriceTest`).
+  - `products.price` بقى `DECIMAL(10,2) NULL` (migration `2026_11_24_000000`؛ تعديل الـ nullability بس، ومفيش قيمة بتتغير). الإنشاء من غير سعر أو بـ `null` / فاضي ⇒ `NULL`. في الـ PATCH: مش مبعوت ⇒ زي ما هو، `null` / فاضي ⇒ يتمسح. الـ validation زي ما هي (`0` لسه مقبول).
+  - **`NULL` و `0` الاتنين = "مفيش سعر معلن"** (`App\Support\ProductPrice`): المفتاح `price` بيختفي من responses المنتج **العامة (Public)**، أما responses الأدمن (`/admin/*`: القوايم والـ trash والـ show وردود الكتابة والـ includes) فبترجّع القيمة المتخزنة **دايماً** (`null` أو `0` أو السعر) عشان فورم الداشبورد (مش `null` ولا `0`)، وسطر السعر بيختفي من الكتالوج للمنتج ده بس. الـ `0` المتخزن عمره ما بيتحول `NULL`.
+  - `price_ranges` عمره ما بيرجّع منتج مالوش سعر معلن (`Product::scopeWithAnnouncedPrice`، `price > 0`).
+  - كل قوايم المنتجات (Public index و nested و similar و supplier-other، Admin index و trashed) بقى فيها **`meta.filterable_count`** جنب `total_count` (اللي ما اتغيرش): عدد اللي ليهم سعر معلن من نفس المجموعة المفلترة، قبل الـ pagination، بـ aggregate query واحدة إضافية (`Product::filterableCount`).
 - **Featured** (`445821f`): IMPLEMENTED AND VERIFIED.
   - `featured_from` / `featured_until` لازم يبقوا ISO 8601 **بـ `Z` أو offset**، وبيتخزنوا UTC.
   - المقارنة UTC (`Product::scopeFeatured`). الحالة = الـ schedule فيه الوقت المرجعي **و**مش ملغي (`featured_cancelled_at`).

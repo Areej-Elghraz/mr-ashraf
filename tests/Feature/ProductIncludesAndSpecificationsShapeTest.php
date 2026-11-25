@@ -252,7 +252,7 @@ class ProductIncludesAndSpecificationsShapeTest extends TestCase
         $this->assertSame(['success', 'message', 'data', 'meta', 'links'], array_keys($response->json()));
         $this->assertTrue(array_is_list($response->json('data')));
         $this->assertSame(
-            ['path', 'per_page', 'next_cursor', 'prev_cursor', 'featured_reference_time', 'total_count', 'count'],
+            ['path', 'per_page', 'next_cursor', 'prev_cursor', 'featured_reference_time', 'total_count', 'filterable_count', 'count'],
             array_keys($response->json('meta'))
         );
         $this->assertSame(['first', 'last', 'prev', 'next'], array_keys($response->json('links')));
@@ -274,7 +274,7 @@ class ProductIncludesAndSpecificationsShapeTest extends TestCase
 
         $flat = $this->getJson('/api/v1/public/products?paginate=0')->assertOk();
         $this->assertSame(['success', 'message', 'data', 'meta'], array_keys($flat->json()));
-        $this->assertSame(['total_count' => 1, 'count' => 1], $flat->json('meta'));
+        $this->assertSame(['total_count' => 1, 'filterable_count' => 1, 'count' => 1], $flat->json('meta'));
 
         $empty = $this->getJson('/api/v1/public/products?search=no-such-product')->assertOk();
         $this->assertStringContainsString('"data":[]', $empty->getContent());

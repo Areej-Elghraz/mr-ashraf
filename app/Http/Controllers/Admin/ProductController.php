@@ -33,11 +33,13 @@ class ProductController extends Controller
 
         $query = Product::query()->applyIndexFilters($request, 'admin', $referenceTime);
         $totalCount = (clone $query)->distinct()->count('products.id');
+        $filterableCount = Product::filterableCount($query);
 
         $query->applyIndexSort($request, $referenceTime);
         $products = $query->paginateOrLimit($request);
         $data = ProductResource::formatCollectionData($products, $products instanceof CursorPaginator ? $referenceTime : null);
         $data['meta']['total_count'] = $totalCount;
+        $data['meta']['filterable_count'] = $filterableCount;
 
         return $this->successResponse(
             $data,
@@ -65,6 +67,8 @@ class ProductController extends Controller
             ->distinct()
             ->count('products.id');
 
+        $filterableCount = Product::filterableCount($query);
+
         $query->applyIndexSort($request, $referenceTime, 'trashed');
 
         $products = $query->paginateOrLimit($request);
@@ -78,6 +82,7 @@ class ProductController extends Controller
 
         $data['meta']['total_trashed'] = $totalTrashed;
         $data['meta']['total_count'] = $totalCount;
+        $data['meta']['filterable_count'] = $filterableCount;
 
         return $this->successResponse(
             $data,

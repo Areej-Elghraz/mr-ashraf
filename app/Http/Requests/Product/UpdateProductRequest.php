@@ -37,7 +37,8 @@ class UpdateProductRequest extends FormRequest
                 'sometimes',
                 Rule::exists('categories', 'id')->whereNull('deleted_at'),
             ],
-            'price' => 'sometimes|numeric|min:0|max:'.config('mr_ashraf.validation.price_max'),
+            // Omitted keeps the stored price; null or an empty value clears it (App\Support\ProductPrice).
+            'price' => 'sometimes|nullable|numeric|min:0|max:'.config('mr_ashraf.validation.price_max'),
             'description' => [
                 'nullable',
                 'string',

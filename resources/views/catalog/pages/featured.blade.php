@@ -9,10 +9,12 @@
                     <span class="featured__badge">منتج مميز</span>
                     <h1 class="featured__title">{{ $page->product->name }}</h1>
                     <span class="featured__bar"></span>
+@if ($page->product->price !== null)
                     <div class="featured__price">
                         <span class="featured__price-label">السعر يبدأ من</span>
                         <span class="featured__price-value">{{ \App\Support\Catalog\Html\CatalogFormatter::price($page->product->price) }} <span class="featured__price-currency">جنيه</span></span>
                     </div>
+@endif
                 </div>
 
                 <div class="featured__specs">

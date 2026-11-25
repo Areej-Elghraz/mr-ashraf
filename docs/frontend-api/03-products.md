@@ -83,7 +83,7 @@
 
 | Field | ملاحظة |
 |---|---|
-| `price` | number (JSON). ممكن يبقى int (`18500`) أو float (`18500.5`) — اتعامل معاه كـ number. ده سعر "يبدأ من" |
+| `price` | number (JSON), **اختياري**. ممكن يبقى int (`18500`) أو float (`18500.5`) — اتعامل معاه كـ number. ده سعر "يبدأ من". **Public: لو المنتج مالوش سعر معلن (متخزن `NULL` أو `0`) المفتاح بيختفي خالص** (مش `null` ولا `0`). **Admin (`/admin/*`): المفتاح موجود دايماً بالقيمة المتخزنة: `null` (مش متحدد) أو `0` أو السعر** — الفورم يعرض فاضي لـ `null`: اختبر `'price' in product` واخفي سطر السعر (أو اعرض "السعر عند الطلب" لو التصميم عايز) — ممنوع `price \|\| 0` أو `format(undefined)` |
 | `description` | string أو `null` |
 | `delivery.available` | boolean |
 | `delivery.period` | `null` لو التوصيل مش متاح. لو متاح ⇒ **دايماً** `{from_days, to_days}` بأرقام صحيحة (عمرها ما بتبقى `null` جوه). **`{"from_days": 0, "to_days": 0}` بالظبط = المدة "غير محدد"** (الأدمن ما حددهاش) — اعرض "غير محدد". أي قيمة تانية مدة حقيقية، حتى `0..3` (من نفس اليوم لـ 3 أيام) |
@@ -107,7 +107,7 @@
 | `search` | string | nullable، **max 100 حرف** (Unicode code points) | بيدور (contains، literal) في: اسم المنتج، اسم المورد، مسؤول المورد (`manager`)، اسم التصنيف، واسم التصنيف الأب. **مش** في الوصف |
 | `category_ids[]` | int[] | **max 50 عنصر** | OR. Parent ⇒ هو + أبناؤه المباشرين. Child ⇒ هو بس |
 | `supplier_ids[]` | int[] | **max 50 عنصر** | OR |
-| `price_ranges[i][min]` / `price_ranges[i][max]` | number ≥ 0 | `max ≥ min`، **max 50 range** | كل range: `min ≤ price ≤ max`؛ الـ ranges بينهم OR. ينفع range بـ min بس أو max بس |
+| `price_ranges[i][min]` / `price_ranges[i][max]` | number ≥ 0 | `max ≥ min`، **max 50 range** | كل range: `min ≤ price ≤ max`؛ الـ ranges بينهم OR. ينفع range بـ min بس أو max بس. **أي فلتر سعر بيستبعد المنتجات اللي مالهاش سعر معلن** (`NULL` أو `0`)، حتى `min=0` |
 | `new` | boolean | | `1` جديد بس، `0` غير الجديد بس |
 | `featured` | boolean | | `1` المميز حالياً بس، `0` غير المميز بس |
 | `includes[]` | | `supplier`, `category`, `images`, `mainImage`, `galleryImages`, `deliveryAreas` | |
@@ -192,6 +192,7 @@ GET /api/v1/public/products?search=دولاب%20زان
     "prev_cursor": null,
     "featured_reference_time": 1791490507,
     "total_count": 4,
+    "filterable_count": 3,
     "count": 2
   },
   "links": {
@@ -205,12 +206,12 @@ GET /api/v1/public/products?search=دولاب%20زان
 
 **D. 200 (`paginate=0`)**
 ```json
-{ "success": true, "message": "تم جلب المنتجات بنجاح.", "data": [ … ], "meta": { "total_count": 4, "count": 4 } }
+{ "success": true, "message": "تم جلب المنتجات بنجاح.", "data": [ … ], "meta": { "total_count": 4, "filterable_count": 3, "count": 4 } }
 ```
 
 **D. 200 (فاضي)**
 ```json
-{ "success": true, "message": "تم جلب المنتجات بنجاح.", "data": [], "meta": { "total_count": 0, "count": 0 } }
+{ "success": true, "message": "تم جلب المنتجات بنجاح.", "data": [], "meta": { "total_count": 0, "filterable_count": 0, "count": 0 } }
 ```
 
 **E. 422**
@@ -222,6 +223,13 @@ GET /api/v1/public/products?search=دولاب%20زان
 | `includes.0` | `إن البيان المضمن المحدد غير صالح.` |
 
 **F.** Infinite scroll: خزّن `links.next` واطلبه لما توصل للآخر؛ لما يبقى `null` خلاص. `meta.total_count` لعرض "X منتج".
+
+**G. `meta.filterable_count`** (كل قوايم المنتجات: Public و Admin والـ Trash والـ nested): عدد المنتجات **اللي ليها سعر معلن (`price > 0`)** من **نفس** مجموعة النتايج اللي بيعدّها `total_count`. الاتنين:
+- بيتحسبوا **بعد** البحث وكل الفلاتر (بما فيهم `price_ranges`) و**قبل** الـ pagination — مش عدد الصفحة، ومش بيتأثروا بـ `limit` ولا بالـ cursor (ثابتين طول الـ traversal).
+- `total_count` بيعد كل المنتجات (بسعر ومن غير سعر)؛ `filterable_count ≤ total_count`.
+- مع فلتر سعر: النتايج نفسها كلها بسعر معلن ⇒ `filterable_count = total_count`.
+- استخدامه: مثلاً تعطيل/إخفاء فلتر السعر لو `filterable_count = 0`، أو "Y من X منتج بسعر معلن".
+- `count` = عدد العناصر في الصفحة دي (زي ما هو). باقي الـ meta (`per_page`, `next_cursor`, `prev_cursor`, `featured_reference_time`, `total_trashed`) من غير تغيير.
 
 **G.** فلتر/بحث جديد = traversal جديد (من غير cursor) ⇒ reference time جديد.
 
@@ -271,7 +279,7 @@ GET /api/v1/public/products/1?includes[]=supplier&includes[]=category&includes[]
 | Field | Type | Rules |
 |---|---|---|
 | `name` | string | required, max **50** حرف (`PRODUCT_NAME_MAX_LENGTH`) ⇒ 422 `يجب ألا يكون طول الاسم أكبر من 50 حرفًا.` (مفيش قص تلقائي) |
-| `price` | number | required, 0 .. 99999999.99 |
+| `price` | number | **اختياري** (nullable)، 0 .. 99999999.99. مش مبعوت أو فاضي ⇒ منتج من غير سعر معلن (`NULL`). `0` لسه مقبول ومتخزن `0` بس بيتعامل كـ "مالوش سعر معلن" في العرض |
 | `supplier_id` | int | required، مورد موجود وغير محذوف (مخفي مسموح) |
 | `category_id` | int | required، تصنيف موجود وغير محذوف (Parent أو Child). لو Child وأبوه محذوف ⇒ 422 على `category_id` |
 | `description` | string | nullable، max **180** حرف (`PRODUCT_DESCRIPTION_MAX_LENGTH`) ⇒ 422 `يجب ألا يكون طول الوصف أكبر من 180 حرفًا.`، وكمان حد بالـ bytes لعمود TEXT (~64KB) |
@@ -441,7 +449,8 @@ fd.append('delivery_available', '1');
 
 | Field | omitted | `null` صريح |
 |---|---|---|
-| `name`, `price`, `supplier_id`, `category_id` | مفيش تغيير | ❌ غير مسموح (422) |
+| `name`, `supplier_id`, `category_id` | مفيش تغيير | ❌ غير مسموح (422) |
+| `price` | مفيش تغيير | **يمسح السعر** (`NULL`) ⇒ رد الأدمن `"price": null`، والمفتاح بيختفي من الـ Public والكتالوج. في multipart ابعت `price=` فاضي. ولإضافة سعر لمنتج مالوش سعر ابعت القيمة عادي |
 | `description` | مفيش تغيير | **يمسح الوصف** |
 
 `name` (≤ 50) و `description` (≤ 180): قيمة جديدة أو متعدلة لازم تلتزم بالحد؛ قيمة قديمة أطول من الحد لو اتبعتت **زي ما هي بالظبط** بتعدّي (full payload مش بيقع)، ولو اتعدلت ولسه أطول من الحد ⇒ 422.
@@ -509,7 +518,7 @@ fd.append('delivery_available', '1');
 
 الترتيب: ⚠️ نفس ترتيب الـ index العادي (المميّز حالياً ← الأحدث **إنشاءً** ← `id`)، **مش** الأحدث حذفاً زي سلة التصنيفات والموردين (`deleted_at` تنازلي).
 ```json
-{ "success": true, "message": "تم جلب المنتجات المحذوفة بنجاح.", "data": [ { "id": 3, "…": "…", "deleted_at": "2026-10-08T20:15:07.000000Z" } ], "meta": { "total_trashed": 1, "total_count": 1, "count": 1 } }
+{ "success": true, "message": "تم جلب المنتجات المحذوفة بنجاح.", "data": [ { "id": 3, "…": "…", "deleted_at": "2026-10-08T20:15:07.000000Z" } ], "meta": { "total_trashed": 1, "total_count": 1, "filterable_count": 1, "count": 1 } }
 ```
 
 ## 11) POST `/api/v1/admin/products/{id}/restore`

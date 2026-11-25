@@ -51,6 +51,7 @@
 | مقاس عنوان المنتج المميز | **IMPLEMENTED**: `.featured__title` بـ 28px / 40px، bold، `IBM Plex Sans Arabic` |
 | الخطوط | **IMPLEMENTED**: IBM Plex Sans Arabic (Regular / Medium / Bold، woff2) + Playfair Display (الأرقام والسنة)، مدمجين في الـ HTML (4 مراجع، والـ builder بيتأكد من العدد) |
 | كارت المنتج | **IMPLEMENTED**: شبكة **4 منتجات في الصفحة** (`GRID_PRODUCTS_PER_PAGE`)، ومساحة صورة 240px (`object-fit: cover`)، وفهرس **6 صفوف في الصفحة** |
+| سعر غير معلن | **IMPLEMENTED AND TESTED** (`CatalogOptionalPriceTest`): منتج سعره `NULL` أو `0` ⇒ سطر السعر بيختفي من كارته أو من صفحة المميز بتاعته بس (باقي الكارت والصفحة زي ما هما، وباقي المنتجات بأسعارها). الـ content key schema بقى **3** (السعر `null` لما مايتعرضش) |
 | المنتجات المميزة | **IMPLEMENTED**: صفحة لكل منتج مميز حالياً، بالصورة الأولى فقط (صورة كبيرة بعرض الصفحة؛ بدون معرض صور) |
 | الـ overlay | **IMPLEMENTED**: `.bleed__overlay` بـ gradient-ين. أفقي `rgba(0,0,0,.4)` ثم `.15` ثم `0`، ورأسي `.78` ثم `.45` ثم `.38` ثم `.35` (`catalog.css:147–166`) |
 | حاوية لوجو المورد | **IMPLEMENTED**: `.about__logo` بـ 56×56، و`padding: 8px`، و`border-radius: 14px`، وخلفية cream، و`object-fit: cover` (من غير تشويه) |

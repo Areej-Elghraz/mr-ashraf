@@ -23,7 +23,7 @@
 |---|---|---|---|
 | Admin Product Store/Update | `name` | إجباري في الإنشاء، أقصاه **50** | `PRODUCT_NAME_MAX_LENGTH` |
 | | `description` | اختياري، أقصاه **180** + حد بايتات TEXT، و`null` بيمسحه | `PRODUCT_DESCRIPTION_MAX_LENGTH` |
-| | `price` | إجباري، من 0 لـ **99,999,999.99** | ثابت (`validation.price_max`، DECIMAL(10,2)) |
+| | `price` | **اختياري** (nullable)، من 0 لـ **99,999,999.99**. `NULL` أو `0` = مفيش سعر معلن (المفتاح بيختفي من الـ response العام؛ الأدمن بيرجّع `null` / `0` / السعر) | ثابت (`validation.price_max`، DECIMAL(10,2) NULL) |
 | | المواصفات الـ 6 (`base_material`، `color`، `size`، `style_pattern`، `pieces_count`، `manufacturing_origin_country`) | كل واحدة أقصاها **40**. `color` نص حر | `PRODUCT_SPECIFICATION_VALUE_MAX_LENGTH` |
 | | `images[]` | من **1** لـ **7**، وكل واحدة `{file, is_primary}`، وصورة primary واحدة بالظبط | `PRODUCT_MAX_IMAGES` |
 | | `featured_from` / `featured_until` | **ISO 8601 بـ `Z` أو offset** (مثلاً `2026-10-16T07:00:00Z` أو `+03:00`). التاريخ من غير توقيت أو التاريخ بس ⇒ 422. الاتنين مع بعض، و`until` ≥ `from` | `TimezoneAwareDateTime` |
@@ -71,7 +71,7 @@
 
 ## 4. `GET /api/v1/admin/validation-limits` (Admin `access` token)
 - **بيرجع:**
-  - `product`، `category`، `supplier`، `hero`، `faq`، `about`، `contact`، `links`، `auth` (`password_min_length`، `otp_length`)، `phone`؛
+  - `product`، `category`، `supplier`، `hero`، `faq`، `about`، `contact`، `links`، `auth` (`password_min_length`، `otp_length`)، `phone`؛ (`product.price_required: false` اتضاف مع السعر الاختياري)
   - `images` (`max_size_kb`، `mimes`، `max_width/height/pixels/megapixels`، `color.rejected`، `icc_profile_max_kb`، والتوصيات لكل نوع).
   - **`collections`** (اتضاف بعد الـ audit بموافقتك): حدود الـ query params اللي كانت ناقصة، كلها من نفس المصدر اللي الـ Form Requests بتستخدمه (`LimitPolicy` والـ config):
 

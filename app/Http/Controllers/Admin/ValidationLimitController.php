@@ -37,6 +37,8 @@ class ValidationLimitController extends Controller
                 'images_min_count' => $rules['product_images_min'],
                 'price_min' => 0,
                 'price_max' => $rules['price_max'],
+                // The price is optional; an omitted / null / 0 price is shown as "no announced price".
+                'price_required' => false,
             ],
             'category' => [
                 'name_max_length' => $limits['category_name'],

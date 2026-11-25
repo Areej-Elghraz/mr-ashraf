@@ -7,6 +7,7 @@ use App\Models\Product;
 use App\Models\ProductImage;
 use App\Models\Supplier;
 use App\Support\Catalog\Images\SourceIdentity;
+use App\Support\ProductPrice;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Closure;
@@ -168,7 +169,7 @@ class CatalogSnapshotLoader
                 id: $product->id,
                 categoryId: (int) $product->category_id,
                 name: $product->name,
-                price: (string) $product->price,
+                price: ProductPrice::isAnnounced($product->price) ? (string) $product->price : null,
                 isFeatured: $isFeatured,
                 images: $images,
                 specSlots: array_map(

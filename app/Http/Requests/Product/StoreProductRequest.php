@@ -33,7 +33,8 @@ class StoreProductRequest extends FormRequest
                 'required',
                 Rule::exists('categories', 'id')->whereNull('deleted_at'),
             ],
-            'price' => 'required|numeric|min:0|max:'.config('mr_ashraf.validation.price_max'),
+            // Optional. NULL and 0 both mean "no announced price" (App\Support\ProductPrice).
+            'price' => 'nullable|numeric|min:0|max:'.config('mr_ashraf.validation.price_max'),
             // Characters from config; the byte bound still protects the TEXT column.
             'description' => ['nullable', 'string', 'max:'.config('mr_ashraf.content_limits.product_description'), MaxUtf8Bytes::forTextColumn()],
             'delivery_available' => 'nullable|boolean',
